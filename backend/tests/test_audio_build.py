@@ -75,3 +75,71 @@ def test_hashes_are_hex_sha256() -> None:
     for h in (s, c):
         assert len(h) == 64
         assert all(ch in "0123456789abcdef" for ch in h)
+
+
+# ---- 读诵腔的句间停顿（2026-11-29，「可以跟着诵」）----
+
+
+def test_pause_does_not_change_synth_hash() -> None:
+    """⭐ 停顿只改拼接：换停顿长度不能让已合成的 WAV 分片失联、重新付费。"""
+    assert synth_hash_of(CFG, RAW, PRON) == synth_hash_of({**CFG, "pause_ms": 600}, RAW, PRON)
+
+
+def test_pause_changes_content_hash_but_zero_is_identity() -> None:
+    """有停顿的成品必须换 URL；pause_ms=0 与不写完全一致（已上线心經的 URL 不能变）。"""
+    s = synth_hash_of(CFG, RAW, PRON)
+    assert content_hash_of(s, {**CFG, "pause_ms": 600}) != content_hash_of(s, CFG)
+    assert content_hash_of(s, {**CFG, "pause_ms": 0}) == content_hash_of(s, CFG)
+
+
+def _write_wav(path, ms, rate=32000):
+    import contextlib
+    import wave
+
+    with contextlib.closing(wave.open(str(path), "wb")) as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"\x01\x00" * int(rate * ms / 1000))
+
+
+def test_build_juan_inserts_pause_between_segments_and_shifts_cues(tmp_path, monkeypatch) -> None:
+    import scripts.audio.build_audio as ba
+
+    raw = "般若波羅蜜多心經\n\n觀自在菩薩，行深般若波羅蜜多時，照見五蘊皆空，度一切苦厄。\n\n舍利子，色不異空，空不異色，色即是空，空即是色，受想行識亦復如是。"
+    monkeypatch.setattr(ba, "fetch_juan", lambda *a, **k: raw)
+
+    def fake_synth(text, out, **kw):
+        _write_wav(out, 1000)  # 每段 1 秒
+        return {"usage_characters": len(text)}
+
+    monkeypatch.setattr(ba, "synthesize", fake_synth)
+    captured = {}
+
+    def fake_concat(parts, out_path, bitrate="64k"):
+        captured["parts"] = [p.name for p in parts]
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_bytes(b"ID3")
+
+    monkeypatch.setattr(ba, "concat_to_mp3", fake_concat)
+
+    meta = ba.build_juan({**CFG, "pause_ms": 500}, 9, 1, "http://x", tmp_path, key="k")
+    n = len(meta["cues"])
+    assert n >= 2
+    # 段与段之间各一段静音，最后一段之后没有
+    assert captured["parts"].count("silence-500.wav") == n - 1
+    assert not captured["parts"][-1].startswith("silence")
+    # 第 k 段的起点 = k × (1 秒语音 + 0.5 秒停顿)
+    assert [c["time_ms"] for c in meta["cues"]] == [k * 1500 for k in range(n)]
+    assert meta["duration_ms"] == n * 1000 + (n - 1) * 500
+
+
+def test_build_juan_without_pause_has_no_silence(tmp_path, monkeypatch) -> None:
+    import scripts.audio.build_audio as ba
+
+    monkeypatch.setattr(ba, "fetch_juan", lambda *a, **k: "般若波羅蜜多心經\n\n觀自在菩薩，行深般若波羅蜜多時，照見五蘊皆空，度一切苦厄。")
+    monkeypatch.setattr(ba, "synthesize", lambda text, out, **kw: (_write_wav(out, 1000), {"usage_characters": 1})[1])
+    captured = {}
+    monkeypatch.setattr(ba, "concat_to_mp3", lambda parts, out, bitrate="64k": (captured.setdefault("p", [p.name for p in parts]), out.parent.mkdir(parents=True, exist_ok=True), out.write_bytes(b"ID3")))
+    ba.build_juan(CFG, 9, 1, "http://x", tmp_path, key="k")
+    assert not any(n.startswith("silence") for n in captured["p"])

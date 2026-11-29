@@ -68,6 +68,19 @@ def wav_ms(path: Path) -> int:
         return int(w.getnframes() / w.getframerate() * 1000)
 
 
+def make_silence(like: Path, ms: int, out: Path) -> Path:
+    """与分片同采样率/声道/位深的静音 WAV（拼接要求格式一致）。"""
+    with contextlib.closing(wave.open(str(like))) as w:
+        params = w.getparams()
+    n = int(params.framerate * ms / 1000)
+    with contextlib.closing(wave.open(str(out), "wb")) as o:
+        o.setnchannels(params.nchannels)
+        o.setsampwidth(params.sampwidth)
+        o.setframerate(params.framerate)
+        o.writeframes(b"\x00" * n * params.nchannels * params.sampwidth)
+    return out
+
+
 def concat_to_mp3(parts: list[Path], out_path: Path, bitrate: str = DEFAULT_BITRATE) -> None:
     """WAV 分片无损拼接后一次性编码为 MP3。"""
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -121,6 +134,9 @@ def content_hash_of(synth_hash: str, cfg: dict) -> str:
             "synth": synth_hash,
             "bitrate": cfg.get("bitrate", DEFAULT_BITRATE),
             "format": cfg.get("audio_format", "mp3"),
+            # 句间停顿只改拼接、不改分片：放在成品身份里，不进合成身份（换停顿不重新付费）。
+            # 只在非零时出现，已上线心經（无停顿）的 content_hash 逐字节不变。
+            **({"pause_ms": int(cfg["pause_ms"])} if cfg.get("pause_ms") else {}),
         },
         ensure_ascii=False, sort_keys=True,
     )
@@ -152,6 +168,8 @@ def build_juan(
     parts: list[Path] = []
     cues: list[dict] = []
     elapsed = 0
+    pause_ms = int(cfg.get("pause_ms", 0) or 0)
+    silence: Path | None = None
     billed = 0
     for i, seg in enumerate(segs):
         part = work / f"{i:04d}.wav"
@@ -180,6 +198,12 @@ def build_juan(
                      "time_ms": elapsed, "kind": seg.kind})
         elapsed += wav_ms(part)
         parts.append(part)
+        # 读诵腔：句与句之间留出换气的停顿，方便跟诵（最后一段之后不加）
+        if pause_ms and i < len(segs) - 1:
+            if silence is None:
+                silence = make_silence(part, pause_ms, work / f"silence-{pause_ms}.wav")
+            parts.append(silence)
+            elapsed += wav_ms(silence)
         if (i + 1) % 20 == 0:
             log(f"  …{i + 1}/{len(segs)} 段，累计 {elapsed / 1000:.0f}s")
 
