@@ -1,5 +1,6 @@
 """Dynamic sitemap.xml endpoints for SEO."""
 
+import logging
 import math
 from datetime import date
 from urllib.parse import quote
@@ -14,6 +15,7 @@ from app.models.knowledge_graph import KGEntity
 from app.services.seo_lang import lang_url
 from app.services.text import get_all_text_ids_with_dates
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["sitemap"])
 
 BASE_URL = "https://fojin.app"
@@ -124,6 +126,7 @@ async def sitemap_index() -> Response:
         sitemaps.append(f"  <sitemap><loc>{BASE_URL}/sitemap-persons-{i}.xml</loc></sitemap>")
     for i in range(dict_batches):
         sitemaps.append(f"  <sitemap><loc>{BASE_URL}/sitemap-dict-{i}.xml</loc></sitemap>")
+    sitemaps.append(f"  <sitemap><loc>{BASE_URL}/sitemap-history-people.xml</loc></sitemap>")
     sitemaps.append("</sitemapindex>")
 
     return _xml_response("\n".join(sitemaps))
@@ -146,6 +149,29 @@ async def sitemap_static() -> Response:
         lines.append("  </url>")
     lines.append("</urlset>")
 
+    return _xml_response("\n".join(lines))
+
+
+@router.api_route("/sitemap-history-people.xml", methods=["GET", "HEAD"])
+async def sitemap_history_people() -> Response:
+    """佛教史长卷 372 位人物的独立页（app/api/seo_history_people.py），附三种语言的 hreflang。"""
+    from app.api.seo_history import _data
+
+    try:
+        people = (await _data("history-people.json")).get("people", [])
+    except Exception as e:  # 前端静态文件取不到时给空表，不让整个站点地图 500
+        logger.warning("history people sitemap: data unavailable: %s", e)
+        people = []
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>', _URLSET_WITH_XHTML]
+    for p in people:
+        path = f"/history/people/{p['id']}"
+        lines.append("  <url>")
+        lines.append(f"    <loc>{BASE_URL}{path}</loc>")
+        lines.extend(_alternate_lines(path))
+        lines.append("    <changefreq>monthly</changefreq>")
+        lines.append("    <priority>0.6</priority>")
+        lines.append("  </url>")
+    lines.append("</urlset>")
     return _xml_response("\n".join(lines))
 
 

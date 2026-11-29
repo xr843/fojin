@@ -7,7 +7,8 @@ import "maplibre-gl/dist/maplibre-gl.css";
 /**
  * 佛教史长卷旁边的地图（借鉴「江山时序」时间与地图联动）。只画有出处的点：
  * - 籍贯 / 葬地：DILA 人名库的 placeOfOrigin / placeOfBurial → DILA 地名库坐标；
- * - 导览各站：该站说明里写到的地点（historyTours.json 的 pl）。
+ * - 导览各站：该站说明里写到的地点（historyTours.json 的 pl）；
+ * - 本传行迹：DILA 高僧传标注的人—地关系点，逐站附本传原文（history-journeys.json）。
  * 底图与 /map 同一个 MapTiler key（限 fojin.app 来源）。
  */
 
@@ -28,6 +29,8 @@ export interface MapPoint {
   n?: number;
   /** 点到哪个人 */
   person?: string;
+  /** 本传行迹的第几站（0 起）：点它选中这一站 */
+  stop?: number;
 }
 
 export interface MapEdge {
@@ -55,6 +58,7 @@ export default function HistoryMap({
   dark,
   traditional = false,
   onPick,
+  onPickStop,
   attribution,
   overlay = null,
 }: {
@@ -66,6 +70,8 @@ export default function HistoryMap({
   /** 繁体界面：底图地名优先用繁体 */
   traditional?: boolean;
   onPick: (personId: string) => void;
+  /** 点了行迹的某一站 */
+  onPickStop?: (i: number) => void;
   attribution: string;
   /** 地图右下角的大字年份（如「645 · 唐」），播放年份时看时代流转 */
   overlay?: string | null;
@@ -94,7 +100,7 @@ export default function HistoryMap({
       features: points.map((p) => ({
         type: "Feature" as const,
         geometry: { type: "Point" as const, coordinates: [p.lon, p.lat] },
-        properties: { id: p.id, label: p.label, kind: p.kind, n: p.n ?? 0, person: p.person ?? "" },
+        properties: { id: p.id, label: p.label, kind: p.kind, n: p.n ?? 0, person: p.person ?? "", stop: p.stop ?? -1 },
       })),
     }),
     [points],
@@ -144,6 +150,11 @@ export default function HistoryMap({
 
   const onClick = (e: MapLayerMouseEvent) => {
     const f = e.features?.[0];
+    const stop = Number(f?.properties?.stop ?? -1);
+    if (stop >= 0 && onPickStop) {
+      onPickStop(stop);
+      return;
+    }
     const person = f?.properties?.person as string | undefined;
     if (person) onPick(person);
   };

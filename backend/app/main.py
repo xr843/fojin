@@ -92,6 +92,7 @@ from app.api import (
     seo,
     seo_dict,
     seo_history,
+    seo_history_people,
     seo_persons,
     share,
     sitemap,
@@ -640,6 +641,7 @@ app.include_router(seo_dict.router)
 # SEO / share cards for /history（中国佛教史长卷）: per ?p= / ?e= / ?r= / ?tour= og:* so a shared
 # person or event isn't carded as the homepage.
 app.include_router(seo_history.router)
+app.include_router(seo_history_people.router)  # /history/people/{DILA 编号}：长卷人物的可收录独立页
 
 
 # Observability: instrument HTTP metrics and mount /metrics (network-internal;

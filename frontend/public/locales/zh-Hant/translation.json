@@ -2187,5 +2187,15 @@
   "install.android_text": "加到桌面，像 App 一樣開啟",
   "install.android_btn": "加入",
   "install.ios_text": "加入主畫面：點底部「分享」按鈕，再選「加入主畫面」",
-  "install.dismiss": "關閉"
+  "install.dismiss": "關閉",
+  "history.journey_title": "本傳行跡",
+  "history.journey_note": "按《{{b}}》原文先後排列；年份只標原文記載的。點一站在地圖上看。",
+  "history.journey_read": "原文",
+  "history.journey_year": "{{y}} 年",
+  "history.journey_also": "到過這裡的還有",
+  "history.journey_source_before": "行跡據法鼓文理學院 ",
+  "history.journey_source_link": "佛教傳記文學標註",
+  "history.journey_source_after": "（CC BY-SA 3.0），引文出自佛津所藏本傳原文。",
+  "history.map_journey": "{{n}} · 本傳所記行跡",
+  "history.person_page": "人物頁"
 }

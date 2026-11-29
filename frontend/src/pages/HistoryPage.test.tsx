@@ -118,10 +118,43 @@ const TR: TranslationData = {
   ],
 };
 
+// 本传行迹：慧能三站，第二站法性寺玄奘也到过（点地溯源）
+const JR = {
+  source: "DILA",
+  source_url: "https://github.com/DILA-edu/biographies",
+  license: "CC BY-SA 3.0",
+  license_url: "https://creativecommons.org/licenses/by-sa/3.0/",
+  journeys: {
+    A001719: {
+      b: "宋高僧傳 · 慧能傳",
+      stops: [
+        { pl: "PL1", n: "新興", lon: 112.2, lat: 22.7, q: "其本新興人也。", u: "/texts/72/read?juan=8&anchor=p0754c10" },
+        { pl: "PL2", n: "法性寺", lon: 113.3, lat: 23.1, y: 676, q: "至南海法性寺。", u: "/texts/72/read?juan=8&anchor=p0755a01" },
+        { pl: "PL3", n: "曹溪", lon: 113.6, lat: 24.6, q: "歸曹溪。", u: "/texts/72/read?juan=8&anchor=p0755a09" },
+      ],
+    },
+  },
+  places: {
+    PL2: {
+      n: "法性寺",
+      lon: 113.3,
+      lat: 23.1,
+      v: [
+        { p: "A001719", q: "至南海法性寺。", u: "/texts/72/read?juan=8&anchor=p0755a01" },
+        { p: "A000294", q: "（測試）", u: "/texts/71/read?juan=4&anchor=p0446c08" },
+      ],
+    },
+  },
+};
+
 beforeEach(() => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string) => new Response(JSON.stringify(String(url).includes("translations") ? TR : DATA), { status: 200 })),
+    vi.fn(async (url: string) => {
+      const u = String(url);
+      const body = u.includes("translations") ? TR : u.includes("journeys") ? JR : DATA;
+      return new Response(JSON.stringify(body), { status: 200 });
+    }),
   );
   Element.prototype.scrollTo = vi.fn();
 });
@@ -143,6 +176,25 @@ describe("佛教史长卷", () => {
     expect(within(dialog).getByRole("link", { name: "成唯识论" })).toHaveAttribute("href", "/texts/44");
     expect(within(dialog).getByText(/約602–664|约602–664/)).toBeInTheDocument();
     expect(screen.getByTestId("loc").textContent).toContain("p=A000294");
+  });
+
+  it("本传行迹：卡片按原文先后列站、每站有原文链接，地图标出各站；点一站高亮并列出到过这里的人，点名字换人", async () => {
+    renderPage("/history?p=A001719");
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("本传行迹");
+    const stops = within(dialog).getAllByRole("listitem").filter((li) => li.hasAttribute("data-stop"));
+    expect(stops).toHaveLength(3);
+    expect(within(stops[0]).getByRole("link", { name: "原文" })).toHaveAttribute("href", "/texts/72/read?juan=8&anchor=p0754c10");
+    expect(within(stops[1]).getByText("676 年")).toBeInTheDocument();
+    const map = within(await screen.findByTestId("map"));
+    expect(map.getByText("新兴")).toBeInTheDocument();
+    expect(map.getByText("曹溪")).toBeInTheDocument();
+
+    expect(within(dialog).queryByText("到过这里的还有")).toBeNull();
+    fireEvent.click(within(stops[1]).getByRole("button", { name: /法性寺/ }));
+    await waitFor(() => expect(stops[1]).toHaveClass("is-active"));
+    fireEvent.click(within(stops[1]).getByRole("button", { name: "玄奘" }));
+    await waitFor(() => expect(screen.getByTestId("loc").textContent).toContain("p=A000294"));
   });
 
   it("人物卡里点弟子：换成弟子的卡片", async () => {
