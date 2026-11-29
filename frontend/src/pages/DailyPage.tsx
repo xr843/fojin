@@ -10,6 +10,7 @@ import { lunarLabel } from "../utils/lunar";
 import { renderShareCard } from "../utils/shareCard";
 import { localizeHan, localizeTitle } from "../utils/hanScript";
 import "../styles/daily.css";
+import { trackWhenReady } from "../analyticsSignals";
 
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -108,7 +109,7 @@ export default function DailyPage() {
         ))}
       </blockquote>
       <div className="daily-source">
-        —— <Link to={passage.reader_path} data-umami-event="daily_open_source">{sourceLine}</Link>
+        —— <Link to={passage.reader_path} onClick={() => trackWhenReady("daily_open_source")}>{sourceLine}</Link>
         <span className="daily-verified">{t("daily.verified")}</span>
       </div>
 
