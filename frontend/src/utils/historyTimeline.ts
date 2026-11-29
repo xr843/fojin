@@ -270,6 +270,8 @@ export interface JourneyStop {
   u: string;
   /** 葬地（DILA 人名库 placeOfBurial，且本传原文写到安葬） */
   burial?: 1;
+  /** 年份据引文里的年号换算（DILA 时间规范库） */
+  yq?: 1;
 }
 
 export interface Journey {
@@ -286,6 +288,19 @@ export interface PlaceVisits {
   v: Array<{ p: string; y?: number; q: string; u: string }>;
 }
 
+/** 相遇：两位（佛津收录的）人物在某地同在一句传文里（history-journeys.json 的 meets） */
+export interface Meet {
+  /** 对方 */
+  p: string;
+  pl: string;
+  n: string;
+  lon: number;
+  lat: number;
+  y?: number;
+  q: string;
+  u: string;
+}
+
 export interface JourneyData {
   source: string;
   source_url: string;
@@ -293,6 +308,8 @@ export interface JourneyData {
   license_url: string;
   journeys: Record<string, Journey>;
   places: Record<string, PlaceVisits>;
+  /** 旧数据没有这个字段 */
+  meets?: Record<string, Meet[]>;
 }
 
 /** 地图上靠得很近（约 50 公里内）的站合成一组：同一座城里的寺、城郊的寺（草堂寺离长安城约 30 公里）、来回到过的地方。

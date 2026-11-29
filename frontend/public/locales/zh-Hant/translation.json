@@ -2200,5 +2200,6 @@
   "history.person_page": "人物頁",
   "history.map_stops": "第 {{n}} 站",
   "history.map_more_places": "等 {{n}} 處",
-  "history.journey_burial": "葬"
+  "history.journey_burial": "葬",
+  "history.meets_title": "相遇"
 }

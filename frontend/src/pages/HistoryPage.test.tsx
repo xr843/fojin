@@ -134,6 +134,11 @@ const JR = {
       ],
     },
   },
+  meets: {
+    A001719: [
+      { p: "A000294", pl: "PL2", n: "法性寺", lon: 113.3, lat: 23.1, y: 676, q: "（測試）相遇一句。", u: "/texts/72/read?juan=8&anchor=p0755a02" },
+    ],
+  },
   places: {
     PL2: {
       n: "法性寺",
@@ -194,6 +199,16 @@ describe("佛教史长卷", () => {
     fireEvent.click(within(stops[1]).getByRole("button", { name: /法性寺/ }));
     await waitFor(() => expect(stops[1]).toHaveClass("is-active"));
     fireEvent.click(within(stops[1]).getByRole("button", { name: "玄奘" }));
+    await waitFor(() => expect(screen.getByTestId("loc").textContent).toContain("p=A000294"));
+  });
+
+  it("相遇：卡片列出相遇的人、地点、年份与原文链接，点名字换人", async () => {
+    renderPage("/history?p=A001719");
+    const dialog = await screen.findByRole("dialog");
+    const sec = (await within(dialog).findByText("相遇")).closest("section")!;
+    expect(within(sec).getByText(/法性寺 · 676 年/)).toBeInTheDocument();
+    expect(within(sec).getByRole("link", { name: "原文" })).toHaveAttribute("href", "/texts/72/read?juan=8&anchor=p0755a02");
+    fireEvent.click(within(sec).getByRole("button", { name: "玄奘" }));
     await waitFor(() => expect(screen.getByTestId("loc").textContent).toContain("p=A000294"));
   });
 

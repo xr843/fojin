@@ -19,7 +19,8 @@ BY_ID = {p["id"]: p for p in PEOPLE["people"]}
 
 def _page(pid: str, lang: str = "zh") -> str:
     return render_person_page(
-        BY_ID[pid], JOURNEYS["journeys"].get(pid), JOURNEYS["places"], BY_ID, "https://fojin.app", lang
+        BY_ID[pid], JOURNEYS["journeys"].get(pid), JOURNEYS["places"], BY_ID, "https://fojin.app", lang,
+        JOURNEYS.get("meets", {}).get(pid),
     )
 
 
@@ -105,3 +106,30 @@ def test_xuanzang_journey_ends_with_death_at_yuhua_and_burial():
     stops = JOURNEYS["journeys"]["A000294"]["stops"]
     assert stops[-1]["n"] == "樊川" and stops[-1].get("burial") == 1 and "葬" in stops[-1]["q"]
     assert stops[-2]["n"] == "玉華"
+
+
+def test_kumarajiva_encounters_and_quote_year():
+    """相遇：罗什与僧肇在姑臧（「後羅什至姑臧，肇自遠從之」）；引文年号换算：卒于长安 409（弘始十一年）。"""
+    html = _page("A001583")
+    assert "<h2>相遇</h2>" in html and "/history/people/A001598" in html  # 僧肇
+    meets = JOURNEYS["meets"]["A001583"]
+    assert any(m["p"] == "A001598" and m["n"] == "姑臧" for m in meets)
+    last = JOURNEYS["journeys"]["A001583"]["stops"][-1]
+    assert last["n"] == "長安" and last["y"] == 409 and last.get("yq") == 1
+
+
+def test_meet_rule_cases_from_review():
+    """11-29 逐条核对相遇时定下的规则，用当时的真句子钉住。"""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "bhj", pathlib.Path(__file__).resolve().parents[1] / "scripts" / "build_history_journeys.py"
+    )
+    bhj = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bhj)
+    ok = bhj.meet_ok
+    assert ok("後羅什至姑臧，肇自遠從之。", "姑臧", {"羅什", "什"}, {"肇", "僧肇"})  # 单字名在句首
+    assert ok("時沙門釋道安立寺於太行恒山，弘贊像法，聲甚著聞，遠遂往歸之。", "太行恒山", {"道安"}, {"遠", "慧遠"})
+    assert not ok("沼師知是千里之駿，學恐失時，聞長安基師新造疏章，門生填委，聲振天下。", "長安", {"沼", "慧沼"}, {"基師", "窺基"})
+    assert not ok("甞典客大陽，與客論趙州宗旨，客曰：法眼禪師昔解后覺銕觜於金陵。", "金陵", {"法眼"}, {"趙州"})
+    assert not ok("十八年，於大薦福寺又出《曼殊室利五字心陀羅尼》，沙門智藏譯語，一行筆受。", "大薦福寺", {"一行"}, {"智"})
