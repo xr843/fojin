@@ -27,6 +27,8 @@ export interface MapPoint {
   kind: "base" | "alive" | "focus" | "related" | "burial" | "tour" | "current";
   /** 导览站序（1 起） */
   n?: number;
+  /** 圆点里显示的站号文字（合并的几站：「9–11」「1·5·7」）；不给就用 n */
+  nl?: string;
   /** 点到哪个人 */
   person?: string;
   /** 本传行迹的第几站（0 起）：点它选中这一站 */
@@ -100,7 +102,7 @@ export default function HistoryMap({
       features: points.map((p) => ({
         type: "Feature" as const,
         geometry: { type: "Point" as const, coordinates: [p.lon, p.lat] },
-        properties: { id: p.id, label: p.label, kind: p.kind, n: p.n ?? 0, person: p.person ?? "", stop: p.stop ?? -1 },
+        properties: { id: p.id, label: p.label, kind: p.kind, n: p.n ?? 0, nl: p.nl ?? String(p.n ?? ""), person: p.person ?? "", stop: p.stop ?? -1 },
       })),
     }),
     [points],
@@ -211,7 +213,12 @@ export default function HistoryMap({
           filter={["in", ["get", "kind"], ["literal", ["tour", "current"]]]}
           paint={{
             "circle-color": colorExpr,
-            "circle-radius": ["match", ["get", "kind"], "current", 11, 8],
+            // 合并的几站（「9–11」）字多：圆点按字数放大，免得数字溢出
+            "circle-radius": [
+              "+",
+              ["match", ["get", "kind"], "current", 11, 8],
+              ["*", 2.6, ["max", 0, ["-", ["length", ["get", "nl"]], 2]]],
+            ],
             "circle-stroke-color": "#ffffff",
             "circle-stroke-width": 1.5,
           }}
@@ -221,7 +228,7 @@ export default function HistoryMap({
           type="symbol"
           // n=0 是大事地点（没有站序），不写数字
           filter={["all", ["in", ["get", "kind"], ["literal", ["tour", "current"]]], [">", ["get", "n"], 0]]}
-          layout={{ "text-field": ["to-string", ["get", "n"]], "text-size": 10, "text-allow-overlap": true, "text-font": ["Noto Sans Regular"] }}
+          layout={{ "text-field": ["get", "nl"], "text-size": 10, "text-allow-overlap": true, "text-font": ["Noto Sans Regular"] }}
           paint={{ "text-color": "#ffffff" }}
         />
         <Layer
