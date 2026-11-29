@@ -8,7 +8,13 @@ import "@ant-design/v5-patch-for-react-19";
 // (en-US) can't flip tests to a backend-loaded locale.
 import "./pinUiLang";
 import i18n from "../i18n";
+import { configure } from "@testing-library/react";
 i18n.changeLanguage("zh");
+
+// findBy*/waitFor 默认只等 1 秒：机器忙时（CI 并行、本机同时跑别的）懒加载页面渲染慢，
+// ReadPage「续论疏部」、HistoryPage「玄奘」等用例会偶发超时（2026-11-29 本机三次里红一次）。放宽到 3 秒；
+// 正常情况下元素一出现就返回，不会拖慢测试。
+configure({ asyncUtilTimeout: 3000 });
 
 // jsdom ships no matchMedia. antd's responsive Grid/useBreakpoint and
 // useTheme's prefers-color-scheme probe call it on mount and throw without this.

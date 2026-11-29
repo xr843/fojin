@@ -43,8 +43,11 @@ jobs:
           --cov=app.services.citation_guard
           --cov-report=term
 
-  frontend:
-    name: Frontend build
+  # 前端检查拆成并行（2026-11-29 实测：原单项 348 秒，其中 Vitest 242 秒、装依赖 50 秒）：
+  # 规范/类型/i18n/打包一项，测试按 --shard 分 3 份同时跑；最后由「Frontend build」汇总。
+  # 分支保护里的必需检查名仍是「Frontend build」——汇总项只有在上面几项全部成功时才通过，合并规则不变。
+  frontend-checks:
+    name: Frontend lint, types, build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -70,11 +73,45 @@ jobs:
       - name: Type check
         run: npx tsc -b --noEmit
 
-      - name: Unit tests (Vitest)
-        run: npx vitest run
-
       - name: Build (Vite)
         run: npx vite build
+
+  frontend-tests:
+    name: Frontend tests (${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests (Vitest, shard ${{ matrix.shard }}/3)
+        run: npx vitest run --shard=${{ matrix.shard }}/3
+
+  frontend:
+    name: Frontend build
+    runs-on: ubuntu-latest
+    needs: [frontend-checks, frontend-tests]
+    if: always()
+    steps:
+      - name: All frontend jobs passed
+        run: |
+          echo "checks=${{ needs.frontend-checks.result }} tests=${{ needs.frontend-tests.result }}"
+          test "${{ needs.frontend-checks.result }}" = success
+          test "${{ needs.frontend-tests.result }}" = success
 
   worker-prerender:
     name: Worker prerender typecheck
