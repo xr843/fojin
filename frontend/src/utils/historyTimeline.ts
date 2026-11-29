@@ -253,3 +253,43 @@ export function personRole(p: HistoryPerson): "translator" | "monk" | "nun" | "l
   if (p.nun) return "nun";
   return p.monk ? "monk" : "lay";
 }
+
+/** 本传行迹的一站（history-journeys.json，见 backend/scripts/build_history_journeys.py） */
+export interface JourneyStop {
+  /** DILA 地名编号 */
+  pl: string;
+  /** 原文里的地名写法 */
+  n: string;
+  lon: number;
+  lat: number;
+  /** 关系点明确记的年份（约一成有；没有就不显示，不推算） */
+  y?: number;
+  /** 本传原文那一句（佛津经文库切出，逐字一致） */
+  q: string;
+  /** 阅读页那一行 */
+  u: string;
+}
+
+export interface Journey {
+  /** 所据本传，如「梁高僧傳 · 鳩摩羅什傳」 */
+  b: string;
+  stops: JourneyStop[];
+}
+
+export interface PlaceVisits {
+  n: string;
+  lon: number;
+  lat: number;
+  /** 本传里到过这里的（佛津收录的）人 */
+  v: Array<{ p: string; y?: number; q: string; u: string }>;
+}
+
+export interface JourneyData {
+  source: string;
+  source_url: string;
+  license: string;
+  license_url: string;
+  journeys: Record<string, Journey>;
+  places: Record<string, PlaceVisits>;
+}
+

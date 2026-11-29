@@ -2187,5 +2187,15 @@
   "install.android_text": "Add FoJin to your home screen and open it like an app",
   "install.android_btn": "Add",
   "install.ios_text": "Add to Home Screen: tap the Share button at the bottom, then choose “Add to Home Screen”",
-  "install.dismiss": "Close"
+  "install.dismiss": "Close",
+  "history.journey_title": "Journey in the biography",
+  "history.journey_note": "In the order of the biography ({{b}}); years only where the text records them. Click a stop to see it on the map.",
+  "history.journey_read": "Source",
+  "history.journey_year": "{{y}}",
+  "history.journey_also": "Also here",
+  "history.journey_source_before": "Journey from DILA ",
+  "history.journey_source_link": "Chinese Buddhist Biographies markup",
+  "history.journey_source_after": " (CC BY-SA 3.0); quotations are from the biography text in FoJin.",
+  "history.map_journey": "{{n}} · places in the biography",
+  "history.person_page": "Person page"
 }

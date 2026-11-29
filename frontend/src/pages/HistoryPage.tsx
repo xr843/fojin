@@ -20,7 +20,10 @@ import {
   type TranslationItem,
   type HistoryData,
   type HistoryPerson,
+  type Journey,
+  type JourneyData,
   type PersonSpan,
+  type PlaceVisits,
 } from "../utils/historyTimeline";
 import TOURS_DATA from "../data/historyTours.json";
 import EVENTS_DATA from "../data/historyEvents.json";
@@ -116,6 +119,13 @@ async function fetchHistory(): Promise<HistoryData> {
   return r.json();
 }
 
+/** 本传行迹 + 点地溯源（约 370KB）：选中人物时才取 */
+async function fetchJourneys(): Promise<JourneyData> {
+  const r = await fetch("/history-journeys.json");
+  if (!r.ok) throw new Error(`history journeys ${r.status}`);
+  return r.json();
+}
+
 /** 开元录译出年份（译经长河），见 backend/scripts/build_history_translations.py */
 async function fetchTranslations(): Promise<TranslationData> {
   const r = await fetch("/history-translations.json");
@@ -189,6 +199,25 @@ export default function HistoryPage() {
   const selRiver = riverIdx >= 0 && river[riverIdx]?.length ? riverIdx : -1;
 
   const selected = selectedId ? byId.get(selectedId) ?? null : null;
+  // 本传行迹：选中过人物才取（约 370KB），取过就留着
+  const { data: jData } = useQuery({
+    queryKey: ["history-journeys"],
+    queryFn: fetchJourneys,
+    staleTime: Infinity,
+    enabled: !!selectedId,
+  });
+  const journey: Journey | undefined = selected ? jData?.journeys?.[selected.id] : undefined;
+  // 行迹里选中的那一站（换人就清掉：记的是「谁的第几站」）
+  const [stopSel, setStopSel] = useState<{ p: string; i: number } | null>(null);
+  const activeStop = stopSel && selected && stopSel.p === selected.id ? stopSel.i : null;
+  const pickStop = useCallback(
+    (i: number, via: string) => {
+      if (!selected) return;
+      setStopSel({ p: selected.id, i });
+      track("history_journey_stop", { via });
+    },
+    [selected],
+  );
   const related = useMemo(() => new Set(selected ? [...selected.te, ...selected.st] : []), [selected]);
 
   const xOf = (year: number) => PAD + (year - TIMELINE_START) * px;
@@ -515,6 +544,29 @@ export default function HistoryPage() {
         caption: t("history.map_tour"),
       };
     }
+    if (selected && journey) {
+      // 本传行迹：按原文先后编号、连线；选中某站就飞过去
+      const pts: MapPoint[] = journey.stops.map((st, i) => ({
+        id: `j${i}`,
+        lon: st.lon,
+        lat: st.lat,
+        label: L(st.n),
+        kind: i === activeStop ? ("current" as const) : ("tour" as const),
+        n: i + 1,
+        stop: i,
+      }));
+      const edges: MapEdge[] = journey.stops.slice(1).map((st, i) => ({
+        from: [journey.stops[i].lon, journey.stops[i].lat] as [number, number],
+        to: [st.lon, st.lat] as [number, number],
+      }));
+      const cur = activeStop !== null ? journey.stops[activeStop] : null;
+      return {
+        points: pts,
+        edges,
+        focus: cur ? [[cur.lon, cur.lat]] : pts.map((x) => [x.lon, x.lat] as [number, number]),
+        caption: t("history.map_journey", { n: L(selected.n) }),
+      };
+    }
     if (selected) {
       const pts: MapPoint[] = [];
       const edges: MapEdge[] = [];
@@ -553,7 +605,7 @@ export default function HistoryPage() {
       focus: [],
       caption: t("history.map_base"),
     };
-  }, [data, tour, stepIdx, selected, cursor, alive, shown, byId, L, t, playing, selEvent]);
+  }, [data, tour, stepIdx, selected, journey, activeStop, cursor, alive, shown, byId, L, t, playing, selEvent]);
 
   const options = useMemo(() => {
     const q = search.trim();
@@ -1004,6 +1056,7 @@ export default function HistoryPage() {
                 dark={dark}
                 traditional={scriptForLanguage(lang) === "traditional"}
                 onPick={(id) => openPerson(id, "map")}
+                onPickStop={(i) => pickStop(i, "map")}
                 attribution={t("history.map_attribution")}
                 overlay={!tour && !selected && cursor !== null ? `${cursor} · ${L(dynastyAt(cursor)?.name ?? "")}` : null}
               />
@@ -1046,6 +1099,11 @@ export default function HistoryPage() {
             L={L}
             kindNote={kindNote(spans.get(selected.id))}
             onOpen={(id) => openPerson(id, "lineage")}
+            journey={journey}
+            places={jData?.places ?? undefined}
+            activeStop={activeStop}
+            onStop={(i) => pickStop(i, "card")}
+            onOpenFromPlace={(id) => openPerson(id, "place")}
           />
         )}
       </Drawer>
@@ -1132,6 +1190,11 @@ function PersonCard({
   L,
   kindNote,
   onOpen,
+  journey,
+  places,
+  activeStop,
+  onStop,
+  onOpenFromPlace,
 }: {
   p: HistoryPerson;
   span: PersonSpan | null;
@@ -1139,6 +1202,11 @@ function PersonCard({
   L: (s: string) => string;
   kindNote: string | null;
   onOpen: (id: string) => void;
+  journey?: Journey;
+  places?: Record<string, PlaceVisits>;
+  activeStop: number | null;
+  onStop: (i: number) => void;
+  onOpenFromPlace: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const years = formatYears(p, t("history.approx"));
@@ -1193,6 +1261,19 @@ function PersonCard({
         </section>
       )}
 
+      {journey && (
+        <JourneyList
+          p={p}
+          journey={journey}
+          places={places}
+          byId={byId}
+          L={L}
+          activeStop={activeStop}
+          onStop={onStop}
+          onOpenPerson={onOpenFromPlace}
+        />
+      )}
+
       {(p.bios.length > 0 || p.men.length > 0) && (
         <section>
           <h4>{p.bios.length > 0 ? t("history.bios") : t("history.mentions")}</h4>
@@ -1230,8 +1311,89 @@ function PersonCard({
         <a href={`https://authority.dila.edu.tw/person/search.php?aid=${p.id}`} target="_blank" rel="noopener noreferrer">
           {t("history.dila_link")}
         </a>
+        {" · "}
+        {/* 可被搜索引擎收录的独立页（服务端整页渲染，app/api/seo_history_people.py） */}
+        <a href={`/history/people/${p.id}`} onClick={() => track("history_link", { kind: "person_page" })}>
+          {t("history.person_page")}
+        </a>
       </p>
     </div>
+  );
+}
+
+/**
+ * 本传行迹（借鉴「江山时序」的点人溯事）：按本传原文先后列出到过的地方，每站附原文一句、点「原文」到阅读页那一行；
+ * 同一地点佛津还收了谁到过，列在下面（点地溯源），点名字换人。
+ * 数据：DILA 高僧传 TEI 的人—地关系点，引文从佛津经文库按行号切出（backend/scripts/build_history_journeys.py）。
+ */
+function JourneyList({
+  p,
+  journey,
+  places,
+  byId,
+  L,
+  activeStop,
+  onStop,
+  onOpenPerson,
+}: {
+  p: HistoryPerson;
+  journey: Journey;
+  places?: Record<string, PlaceVisits>;
+  byId: Map<string, HistoryPerson>;
+  L: (s: string) => string;
+  activeStop: number | null;
+  onStop: (i: number) => void;
+  onOpenPerson: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const listRef = useRef<HTMLOListElement>(null);
+  // 从地图上点了某站：把卡片里那一站滚进视野
+  useEffect(() => {
+    if (activeStop === null) return;
+    listRef.current?.querySelector(`[data-stop="${activeStop}"]`)?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [activeStop]);
+  return (
+    <section className="history-journey">
+      <h4>{t("history.journey_title")}</h4>
+      <p className="history-journey-note">{t("history.journey_note", { b: L(journey.b) })}</p>
+      <ol ref={listRef}>
+        {journey.stops.map((st, i) => {
+          const others = (places?.[st.pl]?.v ?? []).filter((v) => v.p !== p.id && byId.has(v.p)).slice(0, 6);
+          return (
+            <li key={`${st.pl}-${i}`} data-stop={i} className={i === activeStop ? "is-active" : undefined}>
+              <button type="button" className="history-journey-head" onClick={() => onStop(i)} aria-pressed={i === activeStop}>
+                <span className="history-journey-n">{i + 1}</span>
+                <span className="history-journey-place">{L(st.n)}</span>
+                {st.y !== undefined && <span className="history-journey-y">{t("history.journey_year", { y: st.y })}</span>}
+              </button>
+              <p className="history-journey-q">
+                「{L(st.q)}」
+                <Link to={st.u} onClick={() => track("history_link", { kind: "journey" })}>
+                  {t("history.journey_read")}
+                </Link>
+              </p>
+              {i === activeStop && others.length > 0 && (
+                <div className="history-card-row history-journey-also">
+                  <span className="history-card-k">{t("history.journey_also")}</span>
+                  {others.map((v) => (
+                    <button key={v.p} type="button" className="history-chip" onClick={() => onOpenPerson(v.p)}>
+                      {L(byId.get(v.p)!.n)}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <p className="history-card-src">
+        {t("history.journey_source_before")}
+        <a href="https://github.com/DILA-edu/biographies" target="_blank" rel="noopener noreferrer">
+          {t("history.journey_source_link")}
+        </a>
+        {t("history.journey_source_after")}
+      </p>
+    </section>
   );
 }
 

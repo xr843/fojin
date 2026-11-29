@@ -1,0 +1,302 @@
+"""佛教史长卷（/history）的「高僧行迹」与「点地溯源」数据 → frontend/public/history-journeys.json
+
+数据来源：法鼓文理学院 DILA「佛教傳記文學」高僧传 TEI 标记（人名、地名、时间及其「关系点」linkGrp）
+  https://github.com/DILA-edu/biographies （由 https://github.com/ddbc/Chinese-Buddhist-Biographies 迁来，
+  原仓库声明 Creative Commons Attribution-ShareAlike 3.0 Unported；2026-11-28 核对）
+地点坐标：DILA 地名规范库 https://github.com/DILA-edu/Authority-Databases （CC BY-SA 3.0 Unported）
+引文：佛津自己的经文库（text_contents + text_line_anchors），按关系点所在的 CBETA 行号切出——必然逐字一致，
+      每站都能点到阅读页那一行。
+
+做法（2026-11-28 实测：佛津 372 人里 214 人可得 3 站以上）：
+1. 每人用佛津已链接的本传（history-people.json 的 bios[].lh 行首）对上 DILA 的那一篇传记文件——只用这一篇，
+   避免梁传、出三藏记集各记一遍造成重复；
+2. 取该篇里「含本人 + 含地点」的关系点，按原文行序排列；地名用原文写法（姑臧、罽賓），没有就用规范库正名；
+3. 剔除朝代名（唐、晉……DILA 把朝代也收作地点）；相邻同地合并；只留 ≥3 个不同地点的人；
+4. 年份只用关系点里明确记的（约 8.5% 有），没有的不编。
+
+用法（一次性容器，生产库只读）：
+  docker run --rm --network fojin_default --env-file /home/admin/fojin/.env -e PYTHONPATH=/app -w /app \\
+    -v /home/admin/fojin/backend:/app:ro -v /tmp/hist:/work fojin-backend \\
+    python /work/build_history_journeys.py /work/biographies /work/place.xml /work/history-people.json /work/history-journeys.json
+"""
+
+from __future__ import annotations
+
+import asyncio
+import glob
+import json
+import os
+import pathlib
+import re
+import sys
+import xml.etree.ElementTree as ET
+from collections import defaultdict
+
+NS = "{http://www.tei-c.org/ns/1.0}"
+XML_NS = "{http://www.w3.org/XML/1998/namespace}"
+
+# DILA 传记集目录 → CBETA 经号（佛津 buddhist_texts.cbeta_id）
+COLLECTIONS = {
+    "Liang_GSZ": "T2059",
+    "Tang_GSZ": "T2060",
+    "Song_GSZ": "T2061",
+    "Ming_GSZ": "T2062",
+    "biQiuNi": "T2063",
+    "chuSanZangJiJi": "T2145",
+    "Mingsengzhuanchao": "X1523",
+    "Buxu_GSZ": "X1524",
+    "Jushi_Zhuan": "X1646",
+    "Xinxu_GSZ": "B0151",
+}
+# DILA 地名库把朝代也收作「地点」（唐、晉……，坐标落在都城）：当行迹站点会画出假路线
+DYNASTIES = set(
+    "秦 漢 西漢 東漢 後漢 魏 曹魏 北魏 東魏 西魏 晉 西晉 東晉 宋 劉宋 齊 南齊 北齊 梁 陳 周 北周 隋 唐 "
+    "後梁 後唐 後晉 後周 遼 金 元 明 清 吳 蜀 前秦 後秦 前涼 後涼 北涼 西涼 南涼 南燕 後燕 前燕 夏 大唐 大宋 大明 "
+    "中國 中華 震旦 華夏 東土 漢地".split()
+)
+MIN_PLACES = 3
+MAX_STOPS = 24
+QUOTE_MAX = 60
+WIDEN_CHARS = 60  # 约前后各 3 行（每行约 17–20 字）
+LINE_RE = re.compile(r"_p(\d{4}[abc]\d{2})")
+
+
+def _tidy_quote(q: str) -> str:
+    """去掉切句留下的孤立引号：句首的「」」（上一句对白的收尾）、句末没配上的「「」。"""
+    q = q.lstrip("」』”’）) 　")
+    while q.count("「") > q.count("」") and q.endswith(("「", "『")):
+        q = q[:-1]
+    if q.count("」") > q.count("「"):
+        q = q.replace("」", "", q.count("」") - q.count("「"))
+    if q.count("「") > q.count("」"):
+        q = q + "」"
+    return q
+
+
+def load_places(path: str) -> dict[str, tuple[float, float, str, list[str]]]:
+    """PL 编号 → (经度, 纬度, 繁体正名, 其他中文别名)。"""
+    out: dict[str, tuple[float, float, str, list[str]]] = {}
+    for _, el in ET.iterparse(path, events=("end",)):
+        if el.tag != NS + "place":
+            continue
+        geo = el.find(f"{NS}location/{NS}geo")
+        if geo is not None and (geo.text or "").strip():
+            lon, lat = (float(x) for x in geo.text.split()[:2])
+            names = [(n.get("type"), n.get(XML_NS + "lang") or "", (n.text or "").strip()) for n in el.findall(NS + "placeName")]
+            main = next((t for ty, lang, t in names if ty is None and lang.startswith("zho") and t), "")
+            main = main or next((t for _, lang, t in names if lang.startswith("zho") and t), "")
+            alts = [t for _, lang, t in names if lang.startswith("zho") and t and t != main]
+            out[el.get(XML_NS + "id")] = (round(lon, 3), round(lat, 3), main, alts)
+        el.clear()
+    return out
+
+
+def parse_bio(path: str) -> dict:
+    """一篇传记：首末行号、原文地名写法、关系点。"""
+    s = pathlib.Path(path).read_text(encoding="utf-8", errors="replace")
+    lines = re.findall(r'<lb[^>]*\sn="(\d{4}[abc]\d{2})"', s)
+    surface: dict[str, str] = {}
+    for m in re.finditer(r'<placeName key="(PL\d+)"[^>]*>([^<]+)</placeName>', s):
+        surface.setdefault(m.group(1), m.group(2).strip())
+    times = {m.group(1): int(m.group(2)) for m in re.finditer(r'<date key="([^"]+)" from-iso="([+-]\d{4})', s)}
+    nexus = []
+    for g in re.finditer(r"<linkGrp>(.*?)</linkGrp>", s, re.S):
+        body = g.group(1)
+        lt = re.search(r'<link targets="#(\d{4}[abc]\d{2})(?: #(\d{4}[abc]\d{2}))?"', body)
+        places = re.findall(r'target="#(PL\d+)" type="place"', body)
+        if not lt or not places:
+            continue
+        nexus.append({
+            "l0": lt.group(1),
+            "l1": lt.group(2) or lt.group(1),
+            "persons": set(re.findall(r'target="#(A\d+)" type="person"', body)),
+            "places": places,
+            "years": [times[t] for t in re.findall(r'target="#([^"]+)" type="time"', body) if t in times],
+        })
+    return {"first": min(lines) if lines else None, "last": max(lines) if lines else None, "surface": surface, "nexus": nexus}
+
+
+def find_bio_file(bios: dict[str, list[tuple[str, str, str]]], work: str, line: str) -> str | None:
+    """佛津本传行首落在哪一篇 DILA 传记文件里（同一部书内按行号区间判断）。"""
+    for path, first, last in bios.get(work, []):
+        if first and first <= line <= last:
+            return path
+    return None
+
+
+async def build(bio_dir: str, place_path: str, people_path: str, out_path: str) -> None:
+    from sqlalchemy import text as sql
+
+    from app.database import async_session
+    from app.services.urn import reader_path
+
+    places = load_places(place_path)
+    people = json.loads(pathlib.Path(people_path).read_text(encoding="utf-8"))["people"]
+
+    # 每部书的传记文件及其行号区间
+    files: dict[str, list[tuple[str, str, str]]] = defaultdict(list)
+    parsed: dict[str, dict] = {}
+    for coll, work in COLLECTIONS.items():
+        for path in sorted(glob.glob(os.path.join(bio_dir, coll, "*.xml"))):
+            b = parse_bio(path)
+            parsed[path] = b
+            files[work].append((path, b["first"], b["last"]))
+
+    async with async_session() as db:
+        ids = {
+            r[0]: r[1]
+            for r in (await db.execute(sql("SELECT cbeta_id, id FROM buddhist_texts WHERE cbeta_id = ANY(:w)"),
+                                       {"w": list(COLLECTIONS.values())})).all()
+        }
+        # 行号 → (卷, 字符起点)；行文 = 本行起点到下一行起点
+        anchors: dict[tuple[int, str], tuple[int, int]] = {}
+        nexts: dict[tuple[int, str], int] = {}
+        for tid in ids.values():
+            rows = (await db.execute(sql(
+                "SELECT juan_num, line_ref, char_offset FROM text_line_anchors WHERE text_id=:t ORDER BY juan_num, char_offset"),
+                {"t": tid})).all()
+            for i, (juan, ref, off) in enumerate(rows):
+                anchors[(tid, ref)] = (juan, off)
+                if i + 1 < len(rows) and rows[i + 1][0] == juan:
+                    nexts[(tid, ref)] = rows[i + 1][2]
+        content_cache: dict[tuple[int, int], str] = {}
+
+        async def content(tid: int, juan: int) -> str:
+            if (tid, juan) not in content_cache:
+                content_cache[(tid, juan)] = (await db.execute(sql(
+                    "SELECT content FROM text_contents WHERE text_id=:t AND juan_num=:j AND lang='lzh'"),
+                    {"t": tid, "j": juan})).scalar_one_or_none() or ""
+            return content_cache[(tid, juan)]
+
+        async def quote(tid: int, l0: str, l1: str, names: list[str]) -> tuple[str, int, str] | None:
+            """关系点那几行（前后各放宽 WIDEN 行）里，找原文真写着的那个地名（标注写法、正名、别名依次试），
+            截出含它的那一句（≤QUOTE_MAX 字）。返回 (引文, 卷, 原文用的地名)。"""
+            a = anchors.get((tid, l0))
+            if not a:
+                return None
+            juan, start = a
+            end = nexts.get((tid, l1), start + 400)
+            body = await content(tid, juan)
+            # 放宽：关系点的行区间常只覆盖动作那一句，地名在前一两行
+            start = max(0, start - WIDEN_CHARS)
+            end = min(len(body), end + WIDEN_CHARS)
+            text = body[start:end]
+            if not text.strip():
+                return None
+            name = next((n for n in names if n and n in text), None)
+            if name is None:
+                return None
+            sentences = [x for x in re.split(r"(?<=[。！？；])", text.replace("\n", "")) if x.strip()]
+            # 只认原文里真写着这个地名的站：关系点常把地点挂在整段上，切出的那几行未必提到它，
+            # 引文里不见地名，读者就看不出这一站说的是什么（11-28 首版实测「沒。」「開霽矣。」）
+            idx = next((i for i, x in enumerate(sentences) if name and name in x), None)
+            if idx is None:
+                return None
+            hit = sentences[idx].strip()
+            if len(hit) < 8 and idx > 0:  # 「荊楊等州。」这类太短：带上前一句
+                hit = sentences[idx - 1].strip() + hit
+            # 放宽窗口时可能命中更远处同名的一句：引文必须落在原关系点附近（找出的就是它）
+            hit = _tidy_quote(hit)
+            if len(hit) > QUOTE_MAX:
+                i = hit.find(name) if name else 0
+                lo = max(0, min(i - QUOTE_MAX // 3, len(hit) - QUOTE_MAX))
+                hit = ("…" if lo else "") + hit[lo:lo + QUOTE_MAX] + "…"
+            return hit, juan, name
+
+        journeys: dict[str, dict] = {}
+        for p in people:
+            pid = p["id"]
+            chosen = None
+            for b in p.get("bios", []):
+                m = LINE_RE.search(b.get("lh", ""))
+                work = b.get("lh", "").split("_")[0]
+                work = re.sub(r"^([A-Z]{1,2})\d{2,3}n", r"\1", work)  # T50n2059 → T2059
+                if not m or work not in ids:
+                    continue
+                path = find_bio_file(files, work, m.group(1))
+                if path:
+                    chosen = (b, work, path)
+                    break
+            if not chosen:
+                continue
+            b, work, path = chosen
+            tid = ids[work]
+            bio = parsed[path]
+            stops: list[dict] = []
+            for nx in sorted(bio["nexus"], key=lambda x: x["l0"]):
+                if pid not in nx["persons"]:
+                    continue
+                for pl in nx["places"]:
+                    if pl not in places:
+                        continue
+                    lon, lat, main, alts = places[pl]
+                    if main in DYNASTIES:
+                        continue
+                    surface = bio["surface"].get(pl, "")
+                    # 单字只收规范正名（鄴）；「城」「京」「之」多是泛称或标错。长名先试，免得「涼」抢了「涼州」
+                    cands = [n for n in dict.fromkeys([surface, main, *alts]) if n and n not in DYNASTIES
+                             and (len(n) > 1 or n == main)]
+                    cands.sort(key=len, reverse=True)
+                    if not cands:
+                        continue
+                    if stops and stops[-1]["pl"] == pl:
+                        if nx["years"] and "y" not in stops[-1]:
+                            stops[-1]["y"] = nx["years"][0]
+                        continue
+                    q = await quote(tid, nx["l0"], nx["l1"], cands)
+                    if not q:
+                        continue
+                    # 本传回述旧事（「初什在龜茲」「先在龜茲」）不是新的一站：已到过的地点、地名前紧挨「初/先」就跳过
+                    i = q[0].find(q[2])
+                    if any(x["pl"] == pl for x in stops) and re.search(r"[初先昔嘗曾]", q[0][max(0, i - 4):i]):
+                        continue
+                    # 同一句引文已用作上一站（一句里提到两个地方，后一个多半是别人的去处）
+                    if stops and stops[-1]["q"] == q[0]:
+                        continue
+                    stop = {"pl": pl, "n": q[2], "lon": lon, "lat": lat, "q": q[0],
+                            "u": reader_path(tid, q[1], f"p{nx['l0']}"), "lh": f"{work}_p{nx['l0']}"}
+                    if nx["years"]:
+                        stop["y"] = nx["years"][0]
+                    stops.append(stop)
+            # 年份只在不倒退时显示：本传里回述旧事（「初什在龜茲」）带的年份不是到达那里的时间
+            last_y = None
+            for st in stops:
+                if "y" in st:
+                    if last_y is not None and st["y"] < last_y:
+                        del st["y"]
+                    else:
+                        last_y = st["y"]
+            if len({s["pl"] for s in stops}) < MIN_PLACES:
+                continue
+            if len(stops) > MAX_STOPS:  # 来回太多：每地只留第一次出现
+                seen: set[str] = set()
+                stops = [s for s in stops if not (s["pl"] in seen or seen.add(s["pl"]))][:MAX_STOPS]
+            journeys[pid] = {"b": b["t"], "stops": stops}
+
+    # 点地溯源：一个地点有哪些（佛津收录的）人在本传里到过
+    visits: dict[str, dict] = {}
+    for pid, j in journeys.items():
+        for s in j["stops"]:
+            v = visits.setdefault(s["pl"], {"n": s["n"], "lon": s["lon"], "lat": s["lat"], "v": []})
+            if not any(x["p"] == pid for x in v["v"]):
+                v["v"].append({"p": pid, **({"y": s["y"]} if "y" in s else {}), "q": s["q"], "u": s["u"]})
+    place_cards = {k: v for k, v in visits.items() if len(v["v"]) >= 2}
+
+    out = {
+        "source": "DILA 佛教傳記文學（高僧傳 TEI 標記）；地名坐標：DILA 地名規範資料庫",
+        "source_url": "https://github.com/DILA-edu/biographies",
+        "license": "CC BY-SA 3.0",
+        "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+        "journeys": journeys,
+        "places": place_cards,
+    }
+    pathlib.Path(out_path).write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    n_stops = sum(len(j["stops"]) for j in journeys.values())
+    print(f"行迹 {len(journeys)} 人、{n_stops} 站；带年份 {sum(1 for j in journeys.values() for s in j['stops'] if 'y' in s)} 站；"
+          f"地点卡 {len(place_cards)} 处 → {out_path}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 5:
+        sys.exit("用法：build_history_journeys.py <biographies 目录> <place.xml> <history-people.json> <输出 json>")
+    asyncio.run(build(*sys.argv[1:]))
