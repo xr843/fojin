@@ -49,10 +49,12 @@ vi.mock("../components/ReaderParallelPanel", () => ({
   default: () => <div data-testid="parallel-open" />,
 }));
 
-/** 手机（≤768）同时也是窄屏（≤1024）；桌面一律不命中。 */
-function installMatchMedia(width: "phone" | "desktop") {
+/** 手机（≤768）同时也是窄屏（≤1024）；平板只命中窄屏；桌面一律不命中。 */
+function installMatchMedia(width: "phone" | "tablet" | "desktop") {
   window.matchMedia = ((query: string) => ({
-    matches: width === "phone" && (query === "(max-width: 1024px)" || query === "(max-width: 768px)"),
+    matches:
+      (width !== "desktop" && query === "(max-width: 1024px)") ||
+      (width === "phone" && query === "(max-width: 768px)"),
     media: query,
     onchange: null,
     addListener: () => {},
@@ -167,23 +169,34 @@ describe("单卷经不显示翻卷按钮", () => {
     expect(prevNextButtons()).toHaveLength(0);
   });
 
-  it("多卷经照常显示两组（顶部 + 经末）", async () => {
-    installMatchMedia("phone");
+  it("多卷经：桌面照常显示两组（顶部 + 经末）", async () => {
+    installMatchMedia("desktop");
     await renderReader();
     expect(prevNextButtons()).toHaveLength(4);
+  });
+
+  // 手机阅读外壳（2026-11-29）：顶栏只留「返回 · 经名 · 卷」，翻卷靠顶栏的卷选择与经末这一组
+  it("多卷经：手机只在经末显示一组（顶栏是卷选择）", async () => {
+    installMatchMedia("phone");
+    const { container } = await renderReader();
+    expect(prevNextButtons()).toHaveLength(2);
+    expect(container.querySelector(".reader-bottom-nav")).not.toBeNull();
   });
 });
 
 describe("手机工具栏收成一行 + 「更多」菜单", () => {
-  it("手机：收藏/标注/引用/导出/校勘/跨藏对照/高丽藏/字号不再平铺在工具栏上", async () => {
+  it("手机：收藏/标注/引用/导出/校勘/跨藏对照/高丽藏/字号不平铺，收在底部工具栏的「更多」里", async () => {
     installMatchMedia("phone");
     vi.mocked(getTextDetail).mockResolvedValue(detail({ goryeo_k: "K0154", kabc_url: "https://kabc.dongguk.edu/content/view?dataId=ABC_IT_K0154" }));
     const { container } = await renderReader();
-    const nav = container.querySelector(".reader-nav") as HTMLElement;
+    expect(container.querySelector(".reader-nav")).toBeNull();
+    const top = container.querySelector(".reader-m-topbar") as HTMLElement;
+    const bar = container.querySelector(".reader-m-toolbar") as HTMLElement;
     for (const name of [/收藏/, /标注/, /引用/, /导出/, /校勘/, /跨藏对照/, /高丽藏/, /A\+/, /A-/]) {
-      expect(within(nav).queryByRole("button", { name })).toBeNull();
+      expect(within(top).queryByRole("button", { name })).toBeNull();
+      expect(within(bar).queryByRole("button", { name })).toBeNull();
     }
-    expect(within(nav).getByRole("button", { name: /更多/ })).toBeTruthy();
+    expect(within(bar).getByRole("button", { name: /更多/ })).toBeTruthy();
   });
 
   it("桌面：工具栏原样平铺，没有「更多」", async () => {
@@ -229,20 +242,21 @@ describe("手机工具栏收成一行 + 「更多」菜单", () => {
     expect(open).toHaveBeenCalledWith(expect.stringContaining("ABC_IT_K0154_T_001"), "_blank", "noopener");
   });
 
-  it("菜单里的字号按钮能调字号且不关菜单", async () => {
+  it("手机：字号在底部工具栏「字号与日夜」面板里，能调字号且不关面板", async () => {
     installMatchMedia("phone");
     localStorage.removeItem("fojin-reader-font-size");
     const { container } = await renderReader();
-    const menuRoot = (await openMore()).closest(".ant-dropdown") as HTMLElement;
-    fireEvent.click(within(menuRoot).getByRole("button", { name: /A\+/ }));
+    fireEvent.click(screen.getByRole("button", { name: /字号与日夜/ }));
+    const sheet = (await screen.findByText("跟随系统")).closest(".ant-drawer") as HTMLElement;
+    fireEvent.click(within(sheet).getByRole("button", { name: /A\+/ }));
     const body = container.querySelector(".reader-body") as HTMLElement;
     await waitFor(() => expect(body.style.getPropertyValue("--reader-font-size")).toBe("20px"));
-    expect(menuRoot.classList.contains("ant-dropdown-hidden")).toBe(false);
+    expect(sheet.classList.contains("ant-drawer-open")).toBe(true);
     localStorage.removeItem("fojin-reader-font-size");
   });
 });
 
-describe("手机 AI 浮钮：下滑收起、上滑出现", () => {
+describe("平板 AI 浮钮：下滑收起、上滑出现（手机改由底部工具栏「问小津」进入，见 mobileShell 测试）", () => {
   function scrollTo(y: number) {
     act(() => {
       Object.defineProperty(window, "scrollY", { value: y, configurable: true });
@@ -251,7 +265,7 @@ describe("手机 AI 浮钮：下滑收起、上滑出现", () => {
   }
 
   it("往下读时浮钮收起（不压经文），往回滑时出现", async () => {
-    installMatchMedia("phone");
+    installMatchMedia("tablet");
     Object.defineProperty(document.documentElement, "scrollHeight", { value: 20000, configurable: true });
     const { container } = await renderReader();
     const fab = () => container.querySelector(".reader-ai-fab") as HTMLElement;

@@ -1,0 +1,289 @@
+/* 手机阅读外壳（≤768px）。所有规则都挂在 .reader-m-shell 下，或包在 768 断点里：
+   这个类只有 TextReaderPage 的 phone 分支才渲染，电脑与平板的版面一条都不受影响。
+   断点与 hooks/useNarrowViewport.ts 的 PHONE_VIEWPORT_QUERY 同一个数，改一处必须改另一处。 */
+
+:root {
+  /* 放在 :root：读诵播放条住在 Layout 层，不在 .reader-m-shell 里面，也要用这几个数 */
+  --reader-m-topbar-h: 48px;
+  --reader-m-toolbar-h: 56px;
+  --reader-m-safe-top: env(safe-area-inset-top, 0px);
+  --reader-m-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (max-width: 768px) {
+  /* 阅读页手机分支：全站顶栏与页脚让位给自己的一行顶栏和底部工具栏（同 /chat 的 .chat-shell 做法，
+     见 global.css）。Header 带内联 display:flex，只能 !important 盖过。 */
+  body:has(.reader-m-shell) .ant-layout-header,
+  body:has(.reader-m-shell) .ant-layout-footer {
+    display: none !important;
+  }
+  .layout-content-inner:has(.reader-m-shell) {
+    padding: 0;
+  }
+
+  /* 原来的面包屑 + 经名 + 出处行 + 工具栏，手机上整块不渲染（JSX 里就不出），这里只调正文留白。
+     上：让出固定顶栏；下：让出固定工具栏（含 iOS 底部安全区）+ 回到顶部浮钮（40px + 距工具栏 16px），
+     滚到经末时最后一段和经末署名都不被盖住（2026-11-29 390 宽实测：只让工具栏时浮钮压在署名上）。 */
+  .reader-m-shell .reader-container {
+    margin: 0 auto;
+    padding-top: calc(var(--reader-m-topbar-h) + var(--reader-m-safe-top) + 8px);
+    padding-bottom: calc(var(--reader-m-toolbar-h) + var(--reader-m-safe-bottom) + 64px);
+  }
+  .reader-m-shell .reader-body {
+    padding-bottom: 16px;
+  }
+
+  /* 读诵播放条、回到顶部浮钮：抬到工具栏上方 */
+  body:has(.reader-m-shell) .reader-audio-bar {
+    bottom: calc(var(--reader-m-toolbar-h) + var(--reader-m-safe-bottom));
+  }
+  body:has(.reader-m-shell.reader-m-immersive) .reader-audio-bar {
+    bottom: 0;
+  }
+  .reader-m-shell .reader-backtop-fab {
+    bottom: calc(var(--reader-m-toolbar-h) + var(--reader-m-safe-bottom) + 16px) !important;
+  }
+}
+
+/* ── 顶栏：‹ 返回 · 经名（单行省略）· 第 N 卷 ▾ ── */
+.reader-m-topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: calc(var(--reader-m-topbar-h) + var(--reader-m-safe-top));
+  padding: var(--reader-m-safe-top) 8px 0 4px;
+  background: var(--fj-bg);
+  border-bottom: 1px solid var(--fj-border);
+  transition: transform 0.22s ease, visibility 0s linear 0s;
+}
+
+.reader-m-back,
+.reader-m-title {
+  border: 0;
+  background: none;
+  color: var(--fj-ink);
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
+.reader-m-back {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  font-size: 18px;
+}
+
+.reader-m-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 40px;
+  text-align: left;
+  font-family: "Noto Serif SC", serif;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.reader-m-back:focus:not(:focus-visible),
+.reader-m-title:focus:not(:focus-visible),
+.reader-m-tool:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.reader-m-title-text {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reader-m-juan {
+  flex: 0 0 auto;
+}
+
+.reader-m-juan .juan-select {
+  width: 104px;
+}
+
+/* ── 底部工具栏：目录 · 白话 · 问小津 · 字号与日夜 · 更多 ── */
+.reader-m-toolbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 950;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  height: calc(var(--reader-m-toolbar-h) + var(--reader-m-safe-bottom));
+  padding-bottom: var(--reader-m-safe-bottom);
+  background: var(--fj-bg);
+  border-top: 1px solid var(--fj-border);
+  transition: transform 0.22s ease, visibility 0s linear 0s;
+}
+
+.reader-m-toolbar.is-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.reader-m-tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--fj-ink-muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  cursor: pointer;
+  padding: 4px 2px;
+}
+
+.reader-m-tool .anticon {
+  font-size: 19px;
+}
+
+.reader-m-tool > span:last-child {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reader-m-tool.is-on {
+  color: var(--fj-accent);
+  font-weight: 600;
+}
+
+.reader-m-tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ── 沉浸：上下栏滑出视口；visibility 等动画走完再藏，藏起来后不进 Tab 顺序 ── */
+.reader-m-topbar.is-hidden {
+  transform: translateY(-100%);
+  visibility: hidden;
+  transition: transform 0.22s ease, visibility 0s linear 0.22s;
+}
+
+.reader-m-toolbar.is-hidden {
+  transform: translateY(100%);
+  visibility: hidden;
+  transition: transform 0.22s ease, visibility 0s linear 0.22s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-m-topbar,
+  .reader-m-toolbar,
+  .reader-m-topbar.is-hidden,
+  .reader-m-toolbar.is-hidden {
+    transition: none;
+  }
+}
+
+/* ── 底部抽屉 ── */
+.reader-m-sheet .ant-drawer-content-wrapper {
+  max-height: 80vh;
+}
+
+.reader-m-sheet .ant-drawer-body {
+  padding: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+}
+
+.reader-m-sheet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  flex-wrap: wrap;
+}
+
+.reader-m-sheet-label {
+  color: var(--fj-ink-muted);
+  font-size: 13px;
+}
+
+.reader-m-more-menu.ant-menu-inline {
+  border-inline-end: 0 !important;
+  background: transparent;
+}
+
+/* 抽屉本身已有左右留白，菜单项不再另缩进 24px */
+.reader-m-more-menu.ant-menu-inline > .ant-menu-item,
+.reader-m-more-menu.ant-menu-inline > .ant-menu-submenu > .ant-menu-submenu-title {
+  padding-inline-start: 8px !important;
+}
+
+.reader-m-source {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--fj-border);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+/* 署名在抽屉里可换行：每个来源都要看得见、点得到 */
+.reader-m-source .source-attribution {
+  white-space: normal;
+}
+
+.reader-m-info-title {
+  font-family: "Noto Serif SC", serif;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--fj-ink);
+  margin-bottom: 4px;
+}
+
+.reader-m-info-links {
+  display: flex;
+  gap: 16px;
+  margin-top: 14px;
+  font-size: 14px;
+}
+
+/* 经末署名：不点任何按钮也看得到出处 */
+.reader-m-colophon {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--fj-ink-muted);
+}
+
+.reader-m-colophon .source-attribution {
+  white-space: normal;
+}
+
+.reader-m-juan-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.reader-m-juan-list button {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--fj-border);
+  background: none;
+  color: var(--fj-ink);
+  font: inherit;
+  text-align: left;
+  padding: 12px 4px;
+  cursor: pointer;
+}
+
+.reader-m-juan-list button.is-current {
+  color: var(--fj-accent);
+  font-weight: 600;
+}
