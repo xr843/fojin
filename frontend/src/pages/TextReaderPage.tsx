@@ -57,7 +57,7 @@ import CitationGenerator from "../components/CitationGenerator";
 import SourceAttribution from "../components/SourceAttribution";
 import AnnotationPanel from "../components/AnnotationPanel";
 import { ReaderDictPopover } from "../components/ReaderDictPopover";
-import { DICT_POPOVER_INIT, MAX_WORD_LEN, dictPopoverAbove, type DictPopoverState } from "../components/ReaderDictPopover.types";
+import { DICT_POPOVER_INIT, MAX_WORD_LEN, dictPopoverAbove, type DictPopoverState, isTouchPhone, touchPopoverLayout } from "../components/ReaderDictPopover.types";
 import ReaderAIPanel from "../components/ReaderAIPanel";
 import { clearExcerptPaint, paintExcerpts } from "../utils/excerptHighlight";
 import { captureScrollAnchor, findScrollContainer, restoreScrollAnchor, type ScrollAnchor } from "../utils/scrollAnchor";
@@ -279,6 +279,9 @@ function renderSegmentChildren(
   if (cursor < text.length) nodes.push(bodyText(text, shown, cursor, text.length));
   return nodes;
 }
+
+/** 触摸选字后，选区停止变化多久再弹划词浮层（拖选区把手时不连弹）。 */
+const SELECTION_SETTLE_MS = 450;
 
 function renderSegment(seg: TextSegment, i: number, ctx?: ReaderCtx, script: BodyScript = "trad") {
   if (seg.type === "break") return <br key={i} />;
@@ -665,11 +668,41 @@ export default function TextReaderPage() {
       setTimeout(handleTextSelect, 100);
     };
 
+    // 安卓长按选字（2026-11-29 真机 CDP 实测）：touchstart → contextmenu → pointercancel →
+    // touchcancel，既没有 touchend 也没有 mouseup；之后拖选区两端的把手也不在正文上产生 touchend。
+    // 只靠上面两个事件，浮层（白话 / 查辞典 / 全藏出处 / 问小津）在安卓上从来弹不出。
+    // 改为：最近一次按下是触摸时，选区变化停住 SELECTION_SETTLE_MS 后再弹。鼠标拖选不走这条
+    // （拖到一半停一下会提前弹），仍由 mouseup 负责。
+    let lastPointerTouch = false;
+    let settleTimer: ReturnType<typeof setTimeout> | undefined;
+    const onTouchStart = () => {
+      lastPointerTouch = true;
+    };
+    const onMouseDown = () => {
+      lastPointerTouch = false;
+    };
+    const onSelectionChange = () => {
+      if (!lastPointerTouch) return;
+      if (settleTimer) clearTimeout(settleTimer);
+      settleTimer = setTimeout(() => {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed || !sel.anchorNode || !container.contains(sel.anchorNode)) return;
+        handleTextSelect();
+      }, SELECTION_SETTLE_MS);
+    };
+
     document.addEventListener("mouseup", onMouseUp);
     container.addEventListener("touchend", onTouchEnd);
+    document.addEventListener("touchstart", onTouchStart, { capture: true, passive: true });
+    document.addEventListener("mousedown", onMouseDown, true);
+    document.addEventListener("selectionchange", onSelectionChange);
     return () => {
+      if (settleTimer) clearTimeout(settleTimer);
       document.removeEventListener("mouseup", onMouseUp);
       container.removeEventListener("touchend", onTouchEnd);
+      document.removeEventListener("touchstart", onTouchStart, { capture: true });
+      document.removeEventListener("mousedown", onMouseDown, true);
+      document.removeEventListener("selectionchange", onSelectionChange);
     };
   }, [handleTextSelect]);
 
@@ -1859,15 +1892,28 @@ export default function TextReaderPage() {
       {lineLocator && content && (
         <div
           className="cbeta-line-locator"
-          style={{
-            position: "fixed",
-            left: lineLocator.x,
-            // 辞典浮层翻到选区上方时，浮条改到选区下方，两者不再叠在一起
-            top: dictPopoverAbove(lineLocator.bottom, window.innerHeight)
-              ? Math.min(lineLocator.bottom + 8, window.innerHeight - 40)
-              : Math.max(lineLocator.top - 40, 8),
-            transform: "translateX(-50%)",
-          }}
+          style={
+            isTouchPhone()
+              ? {
+                  // 触屏手机：横向铺满（以选区为中心会被推出屏幕左右缘，真机实测只露出「24」），
+                  // 纵向避开系统选字菜单与把手（touchPopoverLayout）
+                  position: "fixed",
+                  left: 8,
+                  right: 8,
+                  justifyContent: "center",
+                  flexWrap: "wrap",
+                  top: touchPopoverLayout(lineLocator.top, lineLocator.bottom, window.innerHeight).locatorTop,
+                }
+              : {
+                  position: "fixed",
+                  left: lineLocator.x,
+                  // 辞典浮层翻到选区上方时，浮条改到选区下方，两者不再叠在一起
+                  top: dictPopoverAbove(lineLocator.bottom, window.innerHeight)
+                    ? Math.min(lineLocator.bottom + 8, window.innerHeight - 40)
+                    : Math.max(lineLocator.top - 40, 8),
+                  transform: "translateX(-50%)",
+                }
+          }
         >
           {/* 行号可靠的藏给 CBETA 行首（T08n0235_p0749a05）；其余只标经号与卷。 */}
           <span className="cbeta-line-locator-ref">

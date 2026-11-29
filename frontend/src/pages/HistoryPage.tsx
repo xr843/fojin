@@ -1402,6 +1402,7 @@ function JourneyList({
                 <span className="history-journey-n">{i + 1}</span>
                 <span className="history-journey-place">{L(st.n)}</span>
                 {st.y !== undefined && <span className="history-journey-y">{t("history.journey_year", { y: st.y })}</span>}
+                {st.burial && <span className="history-journey-burial">{t("history.journey_burial")}</span>}
               </button>
               <p className="history-journey-q">
                 「{L(st.q)}」

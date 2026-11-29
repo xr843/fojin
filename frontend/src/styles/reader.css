@@ -226,6 +226,15 @@
 }
 
 /* ── 划词查辞典浮层 ── */
+/* 浮层设了 max-height 滚动时（翻到上方 / 触屏布局），按钮栏粘在底部：
+   白话 / 全藏出处 / 问小津不会被长释义挤到要往下滚才看见（2026-11-29 安卓真机） */
+.reader-dict-popover-footer {
+  position: sticky;
+  bottom: -8px;
+  background: inherit;
+  padding-bottom: 8px;
+}
+
 .reader-dict-popover {
   position: fixed;
   z-index: 1050;

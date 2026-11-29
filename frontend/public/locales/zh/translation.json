@@ -2204,5 +2204,6 @@
   "history.map_journey": "{{n}} · 本传所记行迹",
   "history.person_page": "人物页",
   "history.map_stops": "第 {{n}} 站",
-  "history.map_more_places": "等 {{n}} 处"
+  "history.map_more_places": "等 {{n}} 处",
+  "history.journey_burial": "葬"
 }

@@ -4,7 +4,7 @@ import { Spin } from "antd";
 import { useTranslation } from "react-i18next";
 import { MessageOutlined } from "@ant-design/icons";
 import type { DictGroupedSearchResponse, DictEntry } from "../api/client";
-import { MAX_WORD_LEN, dictPopoverAbove, type DictPopoverState } from "./ReaderDictPopover.types";
+import { MAX_WORD_LEN, dictPopoverAbove, type DictPopoverState, isTouchPhone, touchPopoverLayout } from "./ReaderDictPopover.types";
 import { ReportErrorForm, SimilarPassages, VernacularPanel } from "./ReaderSelectionExtras";
 import { ReaderExcerptForm } from "./ReaderExcerptForm";
 import type { SelectionContext } from "./ReaderSelectionExtras.types";
@@ -86,9 +86,15 @@ export function ReaderDictPopover({
   if (left + popW > window.innerWidth - 8) left = window.innerWidth - popW - 8;
   // 翻到上方时用 bottom 锚在选区顶边之上。旧写法 top = 选区底 − 高度 − 8：
   // 浮层实际比估计矮时底边会落进选区那一行，把选中的字盖住。
-  const pos = dictPopoverAbove(state.y, window.innerHeight)
-    ? { left, bottom: window.innerHeight - state.selTop + 8, maxHeight: Math.max(state.selTop - 16, 160), overflowY: "auto" as const }
-    : { left, top: state.y + 8 };
+  // 触屏手机另算：给系统选字菜单、选区把手、Chrome 点按搜索卡片都让出位置（见 touchPopoverLayout）
+  const touch = isTouchPhone() ? touchPopoverLayout(state.selTop, state.y, window.innerHeight) : null;
+  const pos = touch
+    ? touch.below
+      ? { left, top: touch.top, maxHeight: touch.maxHeight, overflowY: "auto" as const }
+      : { left, bottom: touch.bottom, maxHeight: touch.maxHeight, overflowY: "auto" as const }
+    : dictPopoverAbove(state.y, window.innerHeight)
+      ? { left, bottom: window.innerHeight - state.selTop + 8, maxHeight: Math.max(state.selTop - 16, 160), overflowY: "auto" as const }
+      : { left, top: state.y + 8 };
 
   const handleAsk = () => {
     onAsk(state.text);
