@@ -129,6 +129,14 @@ dispatch_deploy_success() {
   log "Triggered deploy-success smoke for ${repo}@${commit:0:7}."
 }
 
+# IndexNow：把 sitemap 里新出现的网址推给 Bing 等（失败只告警，下次部署重试）。
+# 「无需部署」分支也要调：新网址常来自只改数据/脚本的提交（2026-11-29 长卷人物页就是这样漏推的）。
+indexnow_push() {
+  log "IndexNow: pushing new sitemap URLs ..."
+  timeout 300 python3 deploy/indexnow_submit.py --state "$STATE_DIR/indexnow-submitted.txt" \
+    || warn "IndexNow 推送未完成（不影响部署，下次部署自动重试）"
+}
+
 # --- 0. 并发锁 ---------------------------------------------------------------
 # 串行化 deploy.sh 的并发运行 (cron 与手动, 或两次手动): 两个并发的
 # `docker compose build` 会在 RAM 受限的 VPS 上把 dockerd 推向 OOM。
@@ -325,6 +333,7 @@ if ! $frontend_changed && ! $backend_changed && ! $mcp_changed; then
   # 2026-07-05 "身份先于部署成功落盘" 的虚报事故。
   write_deploy_version_file "$NEW_REV"
   log "无任何变更信号 (marker/.env/flag) — 无需部署 (部署身份已同步到当前 HEAD)。"
+  indexnow_push
   exit 0
 fi
 
@@ -448,8 +457,6 @@ docker image prune -f   >/dev/null
 dispatch_deploy_success "$NEW_REV"
 
 # --- 7. IndexNow：把 sitemap 里新出现的网址推给 Bing 等（失败只告警，下次部署重试）---
-log "IndexNow: pushing new sitemap URLs ..."
-timeout 300 python3 deploy/indexnow_submit.py --state "$STATE_DIR/indexnow-submitted.txt" \
-  || warn "IndexNow 推送未完成（不影响部署，下次部署自动重试）"
+indexnow_push
 
 log "Done. Deployed $(git rev-parse --short HEAD) on $BRANCH."
