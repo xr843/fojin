@@ -68,6 +68,19 @@ def wav_ms(path: Path) -> int:
         return int(w.getnframes() / w.getframerate() * 1000)
 
 
+def make_silence(like: Path, ms: int, out: Path) -> Path:
+    """与分片同采样率/声道/位深的静音 WAV（拼接要求格式一致）。"""
+    with contextlib.closing(wave.open(str(like))) as w:
+        params = w.getparams()
+    n = int(params.framerate * ms / 1000)
+    with contextlib.closing(wave.open(str(out), "wb")) as o:
+        o.setnchannels(params.nchannels)
+        o.setsampwidth(params.sampwidth)
+        o.setframerate(params.framerate)
+        o.writeframes(b"\x00" * n * params.nchannels * params.sampwidth)
+    return out
+
+
 def concat_to_mp3(parts: list[Path], out_path: Path, bitrate: str = DEFAULT_BITRATE) -> None:
     """WAV 分片无损拼接后一次性编码为 MP3。"""
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -85,7 +98,7 @@ def concat_to_mp3(parts: list[Path], out_path: Path, bitrate: str = DEFAULT_BITR
         Path(lst).unlink(missing_ok=True)
 
 
-def synth_hash_of(cfg: dict, raw: str, pron: list[str]) -> str:
+def synth_hash_of(cfg: dict, raw: str, pron: list[str], recite: dict | None = None) -> str:
     """**合成身份** —— 只由影响波形的参数决定，给 ``.parts`` 目录命名。
 
     ⚠️ 字段名与取值必须与 2026-08-12 之前的单层 fingerprint **逐字节一致**。
@@ -103,6 +116,8 @@ def synth_hash_of(cfg: dict, raw: str, pron: list[str]) -> str:
             "model": cfg.get("model", "speech-2.8-hd"),
             "speed": cfg.get("speed", 1.0),
             "pipeline": 2,   # 分段/规范化规则改动时手动 +1
+            # 读诵覆盖（截止句、课诵本补段）只在有时出现：没有覆盖的经，哈希逐字节不变
+            **({"recite": recite} if recite else {}),
         },
         ensure_ascii=False, sort_keys=True,
     )
@@ -121,25 +136,91 @@ def content_hash_of(synth_hash: str, cfg: dict) -> str:
             "synth": synth_hash,
             "bitrate": cfg.get("bitrate", DEFAULT_BITRATE),
             "format": cfg.get("audio_format", "mp3"),
+            # 句间停顿只改拼接、不改分片：放在成品身份里，不进合成身份（换停顿不重新付费）。
+            # 只在非零时出现，已上线心經（无停顿）的 content_hash 逐字节不变。
+            **({"pause_ms": int(cfg["pause_ms"])} if cfg.get("pause_ms") else {}),
         },
         ensure_ascii=False, sort_keys=True,
     )
     return hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()
 
 
+def apply_recite(raw: str, segs: list, recite: dict) -> list:
+    """按课诵习惯裁剪 / 补段（2026-11-29 法师定：阿彌陀經念到「作禮而去」接课诵本往生咒，附记不念）。
+
+    - ``end_after``：只保留结束于这句（含）之前的段；之后的 CBETA 文字不合成。
+    - ``append``：追加若干段**不在 CBETA 原文里**的文字（如课诵本咒文）。合成用 ``text``，
+      高亮坐标指向原文里对应的那一段（``highlight_from`` 起、``highlight_to`` 止）——
+      屏幕上显示的仍是 CBETA 原文，念到咒时整段高亮 CBETA 的咒，字不逐一对应。
+    """
+    from scripts.audio.segment import Segment
+
+    out = list(segs)
+    end = 0
+    if recite.get("end_after"):
+        marker = recite["end_after"]
+        flat_i = raw.replace("\n", "").find(marker)
+        if flat_i < 0:
+            raise RuntimeError(f"end_after 在原文里找不到：{marker}")
+        # 原文含 CBETA 折行，按「去掉折行后的位置」换回原文坐标
+        seen = 0
+        end = len(raw)
+        for idx, ch in enumerate(raw):
+            if ch == "\n":
+                continue
+            if seen == flat_i + len(marker) - 1:
+                end = idx + 1
+                break
+            seen += 1
+        out = [sg for sg in out if sg.char_end <= end]
+        if not out or out[-1].char_end != end:
+            raise RuntimeError(f"end_after 没有落在段尾：{marker}（最后一段止于 {out[-1].char_end if out else None}，应为 {end}）")
+    for item in recite.get("append", []):
+        # 从截止句之后找：咒名里的「無量壽佛」在經文正文里先出现过（2026-11-29 实测高亮指到了上方世界那句）
+        hs = raw.find(item["highlight_from"], end)
+        he = raw.find(item["highlight_to"], hs)
+        if hs < 0 or he < 0:
+            raise RuntimeError(f"append 的高亮范围在原文里找不到：{item['highlight_from']}…{item['highlight_to']}")
+        out.append(Segment(item["text"], hs, he + len(item["highlight_to"]), item.get("kind", "prose")))
+    return out
+
+
+# MiniMax 每分钟请求数有上限（2026-11-29 试听样本第 3 个音色就撞上「1002 rate limit exceeded(RPM)」）。
+# 撞上就等、再试；其他错误照常抛出。已合成的分片在磁盘上，就算最终失败重跑也不重复付费。
+RATE_LIMIT_WAIT_S = 20
+RATE_LIMIT_TRIES = 8
+
+
+def _synthesize_with_backoff(text: str, out: Path, **kw):
+    for attempt in range(RATE_LIMIT_TRIES):
+        try:
+            return synthesize(text, out, **kw)
+        except Exception as e:
+            if "rate limit" not in str(e).lower() or attempt == RATE_LIMIT_TRIES - 1:
+                raise
+            log(f"  限流，{RATE_LIMIT_WAIT_S} 秒后重试（第 {attempt + 1} 次）")
+            time.sleep(RATE_LIMIT_WAIT_S)
+    raise RuntimeError("unreachable")
+
+
 def build_juan(
     cfg: dict, text_id: int, juan: int, api_base: str, out_root: Path,
-    key: str | None, no_synth: bool = False,
+    key: str | None, no_synth: bool = False, recite: dict | None = None,
 ) -> dict:
     raw = fetch_juan(api_base, text_id, juan)
     if not raw:
         raise RuntimeError(f"text_id={text_id} juan={juan} 无正文")
 
     segs = split_content(raw)
-    pron = to_minimax_dict(text=raw.replace("\n", ""))
+    if recite:
+        segs = apply_recite(raw, segs, recite)
+        spoken = "".join(seg.text for seg in segs)
+        pron = to_minimax_dict(text=spoken.replace("\n", ""))
+    else:
+        pron = to_minimax_dict(text=raw.replace("\n", ""))
 
     # 两层哈希，各管一件事，理由见 synth_hash_of / content_hash_of 的文档串。
-    synth_hash = synth_hash_of(cfg, raw, pron)
+    synth_hash = synth_hash_of(cfg, raw, pron, recite)
     content_hash = content_hash_of(synth_hash, cfg)
     hash8 = content_hash[:8]
     bitrate = cfg.get("bitrate", DEFAULT_BITRATE)
@@ -152,6 +233,8 @@ def build_juan(
     parts: list[Path] = []
     cues: list[dict] = []
     elapsed = 0
+    pause_ms = int(cfg.get("pause_ms", 0) or 0)
+    silence: Path | None = None
     billed = 0
     for i, seg in enumerate(segs):
         part = work / f"{i:04d}.wav"
@@ -165,7 +248,7 @@ def build_juan(
                 )
             if not key:
                 raise RuntimeError("需要 API key 才能合成；只重编码请加 --no-synth")
-            info = synthesize(
+            info = _synthesize_with_backoff(
                 normalize_for_tts(seg.text),
                 part,
                 voice_id=cfg["voice_id"],
@@ -180,6 +263,12 @@ def build_juan(
                      "time_ms": elapsed, "kind": seg.kind})
         elapsed += wav_ms(part)
         parts.append(part)
+        # 读诵腔：句与句之间留出换气的停顿，方便跟诵（最后一段之后不加）
+        if pause_ms and i < len(segs) - 1:
+            if silence is None:
+                silence = make_silence(part, pause_ms, work / f"silence-{pause_ms}.wav")
+            parts.append(silence)
+            elapsed += wav_ms(silence)
         if (i + 1) % 20 == 0:
             log(f"  …{i + 1}/{len(segs)} 段，累计 {elapsed / 1000:.0f}s")
 
@@ -243,7 +332,7 @@ def main(argv: list[str] | None = None) -> int:
         for juan in entry["juans"]:
             try:
                 build_juan(cfg, entry["text_id"], juan, args.api_base, out_root,
-                           key, no_synth=args.no_synth)
+                           key, no_synth=args.no_synth, recite=entry.get("recite"))
                 done += 1
             except Exception as exc:
                 log(f"✗ text_id={entry['text_id']} juan={juan}: {type(exc).__name__}: {exc}")

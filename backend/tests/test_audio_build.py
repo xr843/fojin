@@ -75,3 +75,148 @@ def test_hashes_are_hex_sha256() -> None:
     for h in (s, c):
         assert len(h) == 64
         assert all(ch in "0123456789abcdef" for ch in h)
+
+
+# ---- 读诵腔的句间停顿（2026-11-29，「可以跟着诵」）----
+
+
+def test_pause_does_not_change_synth_hash() -> None:
+    """⭐ 停顿只改拼接：换停顿长度不能让已合成的 WAV 分片失联、重新付费。"""
+    assert synth_hash_of(CFG, RAW, PRON) == synth_hash_of({**CFG, "pause_ms": 600}, RAW, PRON)
+
+
+def test_pause_changes_content_hash_but_zero_is_identity() -> None:
+    """有停顿的成品必须换 URL；pause_ms=0 与不写完全一致（已上线心經的 URL 不能变）。"""
+    s = synth_hash_of(CFG, RAW, PRON)
+    assert content_hash_of(s, {**CFG, "pause_ms": 600}) != content_hash_of(s, CFG)
+    assert content_hash_of(s, {**CFG, "pause_ms": 0}) == content_hash_of(s, CFG)
+
+
+def _write_wav(path, ms, rate=32000):
+    import contextlib
+    import wave
+
+    with contextlib.closing(wave.open(str(path), "wb")) as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"\x01\x00" * int(rate * ms / 1000))
+
+
+def test_build_juan_inserts_pause_between_segments_and_shifts_cues(tmp_path, monkeypatch) -> None:
+    import scripts.audio.build_audio as ba
+
+    raw = "般若波羅蜜多心經\n\n觀自在菩薩，行深般若波羅蜜多時，照見五蘊皆空，度一切苦厄。\n\n舍利子，色不異空，空不異色，色即是空，空即是色，受想行識亦復如是。"
+    monkeypatch.setattr(ba, "fetch_juan", lambda *a, **k: raw)
+
+    def fake_synth(text, out, **kw):
+        _write_wav(out, 1000)  # 每段 1 秒
+        return {"usage_characters": len(text)}
+
+    monkeypatch.setattr(ba, "synthesize", fake_synth)
+    captured = {}
+
+    def fake_concat(parts, out_path, bitrate="64k"):
+        captured["parts"] = [p.name for p in parts]
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_bytes(b"ID3")
+
+    monkeypatch.setattr(ba, "concat_to_mp3", fake_concat)
+
+    meta = ba.build_juan({**CFG, "pause_ms": 500}, 9, 1, "http://x", tmp_path, key="k")
+    n = len(meta["cues"])
+    assert n >= 2
+    # 段与段之间各一段静音，最后一段之后没有
+    assert captured["parts"].count("silence-500.wav") == n - 1
+    assert not captured["parts"][-1].startswith("silence")
+    # 第 k 段的起点 = k × (1 秒语音 + 0.5 秒停顿)
+    assert [c["time_ms"] for c in meta["cues"]] == [k * 1500 for k in range(n)]
+    assert meta["duration_ms"] == n * 1000 + (n - 1) * 500
+
+
+def test_build_juan_without_pause_has_no_silence(tmp_path, monkeypatch) -> None:
+    import scripts.audio.build_audio as ba
+
+    monkeypatch.setattr(ba, "fetch_juan", lambda *a, **k: "般若波羅蜜多心經\n\n觀自在菩薩，行深般若波羅蜜多時，照見五蘊皆空，度一切苦厄。")
+    monkeypatch.setattr(ba, "synthesize", lambda text, out, **kw: (_write_wav(out, 1000), {"usage_characters": 1})[1])
+    captured = {}
+    monkeypatch.setattr(ba, "concat_to_mp3", lambda parts, out, bitrate="64k": (captured.setdefault("p", [p.name for p in parts]), out.parent.mkdir(parents=True, exist_ok=True), out.write_bytes(b"ID3")))
+    ba.build_juan(CFG, 9, 1, "http://x", tmp_path, key="k")
+    assert not any(n.startswith("silence") for n in captured["p"])
+
+
+def test_rate_limit_is_retried_other_errors_are_not(monkeypatch) -> None:
+    import scripts.audio.build_audio as ba
+
+    monkeypatch.setattr(ba, "RATE_LIMIT_WAIT_S", 0)
+    calls = {"n": 0}
+
+    def flaky(text, out, **kw):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise RuntimeError("MiniMax 返回错误 1002: rate limit exceeded(RPM)")
+        return {"usage_characters": 1}
+
+    monkeypatch.setattr(ba, "synthesize", flaky)
+    assert ba._synthesize_with_backoff("x", "o")["usage_characters"] == 1
+    assert calls["n"] == 3
+
+    def broken(text, out, **kw):
+        raise RuntimeError("MiniMax 返回错误 2013: invalid params")
+
+    monkeypatch.setattr(ba, "synthesize", broken)
+    import pytest
+
+    with pytest.raises(RuntimeError, match="2013"):
+        ba._synthesize_with_backoff("x", "o")
+
+
+# ---- 课诵覆盖：截止句 + 课诵本补段（2026-11-29 阿彌陀經）----
+
+AMI_RAW = (
+    "佛說阿彌陀經\n姚秦龜茲三藏鳩摩羅什譯\n\n如是我聞：一時，佛在舍衛國祇樹給孤\n獨園，與大比丘僧俱。\n\n"
+    # 咒名里的「無量壽佛」在正文先出现——高亮必须落在卷末的咒，不能落在这里
+    "上方世界，有梵音佛、宿王佛、無量壽佛、無量相佛，如是等恒河沙數諸佛。\n\n"
+    "佛說此經已，舍利弗及諸比丘，聞佛所說，歡喜\n信受，作禮而去。\n\n"
+    "無量壽佛　說往生淨土呪：\n\n南無阿彌多\n婆夜　莎婆訶\n\n誦此呪者，阿彌陀佛常住其頂。\n"
+)
+RECITE = {
+    "end_after": "作禮而去。",
+    "append": [{"text": "南無阿彌多婆夜，哆他伽多夜，娑婆訶。", "highlight_from": "無量壽佛", "highlight_to": "莎婆訶"}],
+}
+
+
+def test_recite_cuts_after_marker_and_appends_liturgical_text() -> None:
+    from scripts.audio.build_audio import apply_recite
+    from scripts.audio.segment import split_content
+
+    segs = apply_recite(AMI_RAW, split_content(AMI_RAW), RECITE)
+    spoken = "".join(s.text for s in segs)
+    assert "作禮而去" in spoken
+    assert "誦此呪者" not in spoken  # 附记不念
+    last = segs[-1]
+    assert last.text == RECITE["append"][0]["text"]  # 念课诵本
+    # 高亮落在 CBETA 原文卷末的咒上：整段在截止句之后，不能从正文里先出现的「無量壽佛」起
+    cut = AMI_RAW.find("作禮而去。") + len("作禮而去。")
+    span = AMI_RAW[last.char_start:last.char_end]
+    assert last.char_start >= cut
+    assert span.startswith("無量壽佛　說往生淨土呪") and span.endswith("莎婆訶")
+    assert "上方世界" not in span
+    # 截止句之后、咒之前的 CBETA 文字一段都不念
+    assert all(s.char_end <= AMI_RAW.find("作禮而去。") + len("作禮而去。") for s in segs[:-1])
+
+
+def test_recite_is_in_synth_hash_but_absent_recite_keeps_old_hash() -> None:
+    a = synth_hash_of(CFG, RAW, PRON)
+    assert synth_hash_of(CFG, RAW, PRON, None) == a  # 已上线心經 / 金剛經不变
+    assert synth_hash_of(CFG, RAW, PRON, RECITE) != a
+
+
+def test_recite_end_marker_missing_fails_loudly() -> None:
+    import pytest
+
+    from scripts.audio.build_audio import apply_recite
+    from scripts.audio.segment import split_content
+
+    with pytest.raises(RuntimeError, match="找不到"):
+        apply_recite(AMI_RAW, split_content(AMI_RAW), {"end_after": "不存在的句子。"})
