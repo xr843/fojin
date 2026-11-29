@@ -314,3 +314,8 @@ export function stopNumbers(idx: number[]): string {
   const n = idx.map((i) => i + 1);
   return n.length > 4 ? `${n.slice(0, 4).join("、")}…` : n.join("、");
 }
+
+/** 合并点的地名：两个以内照写（「长安·逍遥园」），更多写前两个加「等 N 处」 */
+export function placeNames(names: string[], more: (n: number) => string): string {
+  return names.length <= 2 ? names.join("·") : `${names.slice(0, 2).join("·")}${more(names.length)}`;
+}
