@@ -305,16 +305,12 @@ export function groupStops(stops: Array<{ lon: number; lat: number }>, eps = 0.5
   return groups.map((g) => ({ idx: g.idx }));
 }
 
-/** 一组站号写成标签：连续的写「9–11」，不连续的写「1·5·7」（0 起的下标 → 1 起的站号） */
+/**
+ * 一组站号写成文字：直接列出「9、10、11」「1、5、6、7」（0 起的下标 → 1 起的站号），写在地图地名后面。
+ * 11-29 先用过「9–11」「1·5–7」，用户看不懂（横线、间隔号太书面），改成逐个列出；
+ * 超过 4 站只列前 4 个加「…」，完整的看卡片里的逐站列表。
+ */
 export function stopNumbers(idx: number[]): string {
   const n = idx.map((i) => i + 1);
-  const runs: string[] = [];
-  let start = n[0];
-  for (let k = 1; k <= n.length; k++) {
-    if (k < n.length && n[k] === n[k - 1] + 1) continue;
-    const end = n[k - 1];
-    runs.push(end - start >= 2 ? `${start}–${end}` : start === end ? `${start}` : `${start}·${end}`);
-    start = n[k];
-  }
-  return runs.join("·");
+  return n.length > 4 ? `${n.slice(0, 4).join("、")}…` : n.join("、");
 }

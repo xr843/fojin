@@ -2197,5 +2197,6 @@
   "history.journey_source_link": "佛教傳記文學標註",
   "history.journey_source_after": "（CC BY-SA 3.0），引文出自佛津所藏本傳原文。",
   "history.map_journey": "{{n}} · 本傳所記行跡",
-  "history.person_page": "人物頁"
+  "history.person_page": "人物頁",
+  "history.map_stops": "第 {{n}} 站"
 }
