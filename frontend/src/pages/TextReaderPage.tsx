@@ -2095,8 +2095,21 @@ export default function TextReaderPage() {
 
     </div>
 
-    {/* 多语对读：右侧内联面板 + 拖拽分割条（在 AI 面板左侧） */}
-    {parallelPanelOpen && (
+    {/* 多语对读：宽屏是右侧内联面板 + 拖拽分割条（在 AI 面板左侧）；窄屏改底部抽屉——
+        原先窄屏也渲染内联侧栏，列布局里它排到整卷经文之后（金刚经真机实测在第 14,760px），
+        点了「跨藏对照」屏幕上毫无变化（2026-11-29）。 */}
+    {narrow ? (
+      <Drawer
+        placement="bottom"
+        height="70vh"
+        open={parallelPanelOpen}
+        onClose={() => toggleParallelPanel(false)}
+        title={<span className="reader-ai-sidebar-title"><GlobalOutlined /> {t("reader.parallel.button")}</span>}
+        rootClassName="reader-parallel-drawer"
+      >
+        <ReaderParallelPanel textId={textId} juanNum={juanNum} />
+      </Drawer>
+    ) : parallelPanelOpen && (
       <>
         <div className="reader-ai-divider" onMouseDown={handleParallelDragStart} />
         <div className="reader-ai-sidebar" style={{ width: parallelPanelWidth }}>
