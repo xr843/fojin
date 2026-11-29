@@ -154,3 +154,192 @@ def test_endpoint_is_rate_limited():
 async def test_endpoint_rejects_overlong_sentence(client):
     resp = await client.post("/api/reader/vernacular", json={"text_id": 7, "sentence": "字" * 201})
     assert resp.status_code == 422
+
+
+# ---- 逐段模式（mode=paragraph）：独立额度、共用缓存、独立限流档 ----
+
+
+def _today() -> str:
+    return v.date.today().isoformat()
+
+
+@pytest.mark.anyio
+async def test_default_mode_is_selection_and_uses_original_quota_key():
+    r = FakeRedis()
+    with patch.object(v, "call_llm", AsyncMock(return_value=("译文", False))):
+        await v.get_vernacular(_db_with_text(TEXT), redis=r, quota_identity="ip:1", **ARGS)
+    # 不传 mode 的旧调用方：计数落在原来的键上，上线不清零已有计数
+    assert r.counters == {f"vern_quota:ip:1:{_today()}": 1}
+
+
+@pytest.mark.anyio
+async def test_paragraph_quota_is_separate_from_selection():
+    r = FakeRedis()
+    # 划选额度已用完，逐段仍然可用
+    r.counters[f"vern_quota:ip:1:{_today()}"] = v.FREE_DAILY_VERNACULAR_ANONYMOUS
+    with patch.object(v, "call_llm", AsyncMock(return_value=("译文", False))) as llm:
+        out = await v.get_vernacular(_db_with_text(TEXT), redis=r, quota_identity="ip:1", mode="paragraph", **ARGS)
+    llm.assert_awaited_once()
+    assert out["cached"] is False
+    assert r.counters[f"vern_quota_para:ip:1:{_today()}"] == 1
+    assert r.counters[f"vern_quota:ip:1:{_today()}"] == v.FREE_DAILY_VERNACULAR_ANONYMOUS  # 没被逐段动过
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("authed", "limit"),
+    [(False, v.FREE_DAILY_PARAGRAPH_ANONYMOUS), (True, v.FREE_DAILY_PARAGRAPH_USER)],
+)
+async def test_paragraph_quota_limits(authed, limit):
+    assert (v.FREE_DAILY_PARAGRAPH_ANONYMOUS, v.FREE_DAILY_PARAGRAPH_USER) == (150, 600)
+    ident = "user:9" if authed else "ip:1"
+    r = FakeRedis()
+    r.counters[f"vern_quota_para:{ident}:{_today()}"] = limit - 1
+    kw = {"redis": r, "quota_identity": ident, "quota_is_authenticated": authed, "mode": "paragraph"}
+    with patch.object(v, "call_llm", AsyncMock(return_value=("译文", False))):
+        await v.get_vernacular(_db_with_text(TEXT), **kw, **ARGS)  # 第 limit 块仍放行
+    with patch.object(v, "call_llm", AsyncMock()) as llm, pytest.raises(QuotaExceededError) as ei:
+        await v.get_vernacular(_db_with_text(TEXT), **kw, **{**ARGS, "sentence": "另一句。"})
+    llm.assert_not_awaited()
+    assert ei.value.limit == limit
+
+
+@pytest.mark.anyio
+async def test_paragraph_reuses_selection_cache_for_free():
+    r = FakeRedis()
+    with patch.object(v, "call_llm", AsyncMock(return_value=("译文", False))):
+        await v.get_vernacular(_db_with_text(TEXT), redis=r, quota_identity="ip:1", **ARGS)
+    with patch.object(v, "call_llm", AsyncMock()) as llm:
+        out = await v.get_vernacular(_db_with_text(TEXT), redis=r, quota_identity="ip:1", mode="paragraph", **ARGS)
+    llm.assert_not_awaited()
+    assert out["cached"] is True and out["translation"] == "译文"
+    assert f"vern_quota_para:ip:1:{_today()}" not in r.counters
+
+
+@pytest.mark.anyio
+async def test_unknown_mode_rejected_in_service():
+    with pytest.raises(ValueError):
+        await v.get_vernacular(_db_with_text(TEXT), redis=FakeRedis(), mode="bulk", **ARGS)
+
+
+_FAKE_RESULT = {"translation": "白话", "uncertain": False, "model": "m", "prompt_version": "v1", "cached": False}
+
+
+@pytest.mark.anyio
+async def test_endpoint_default_mode_is_selection(client):
+    with patch("app.api.reader.get_vernacular", AsyncMock(return_value=_FAKE_RESULT)) as gv:
+        resp = await client.post("/api/reader/vernacular", json={"text_id": 7, "sentence": "句。"})
+    assert resp.status_code == 200
+    assert gv.await_args.kwargs["mode"] == "selection"
+
+
+@pytest.mark.anyio
+async def test_endpoint_passes_paragraph_mode(client):
+    with patch("app.api.reader.get_vernacular", AsyncMock(return_value=_FAKE_RESULT)) as gv:
+        resp = await client.post(
+            "/api/reader/vernacular?mode=paragraph", json={"text_id": 7, "sentence": "句。", "mode": "paragraph"}
+        )
+    assert resp.status_code == 200
+    assert gv.await_args.kwargs["mode"] == "paragraph"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("query", "body_mode"),
+    [("?mode=paragraph", None), ("?mode=paragraph", "selection"), ("?mode=selection", "paragraph")],
+)
+async def test_endpoint_rejects_query_body_mode_mismatch(client, query, body_mode):
+    """挂 ?mode=paragraph 换宽松限流档、体里却是划选 → 拒绝。"""
+    body = {"text_id": 7, "sentence": "句。"}
+    if body_mode:
+        body["mode"] = body_mode
+    with patch("app.api.reader.get_vernacular", AsyncMock(return_value=_FAKE_RESULT)) as gv:
+        resp = await client.post(f"/api/reader/vernacular{query}", json=body)
+    assert resp.status_code == 422
+    gv.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_endpoint_rejects_unknown_mode(client):
+    resp = await client.post("/api/reader/vernacular", json={"text_id": 7, "sentence": "句。", "mode": "bulk"})
+    assert resp.status_code == 422
+
+
+@pytest.mark.anyio
+async def test_endpoint_paragraph_quota_carries_machine_code(client):
+    err = QuotaExceededError(limit=v.FREE_DAILY_PARAGRAPH_ANONYMOUS)
+    with patch("app.api.reader.get_vernacular", AsyncMock(side_effect=err)):
+        resp = await client.post(
+            "/api/reader/vernacular?mode=paragraph", json={"text_id": 7, "sentence": "句。", "mode": "paragraph"}
+        )
+    assert resp.status_code == 429
+    body = resp.json()
+    assert body["code"] == "vernacular_paragraph_quota"
+    assert body["limit"] == 150
+    assert "登录" in body["detail"]  # 游客：出路是登录
+
+
+@pytest.mark.anyio
+async def test_endpoint_selection_quota_response_unchanged(client):
+    err = QuotaExceededError(limit=v.FREE_DAILY_VERNACULAR_ANONYMOUS)
+    with patch("app.api.reader.get_vernacular", AsyncMock(side_effect=err)):
+        resp = await client.post("/api/reader/vernacular", json={"text_id": 7, "sentence": "句。"})
+    assert resp.status_code == 429
+    assert resp.json() == {"detail": err.message}
+
+
+class _CountingRedis:
+    def __init__(self) -> None:
+        self.counters: dict[str, int] = {}
+
+    async def incr(self, key):
+        self.counters[key] = self.counters.get(key, 0) + 1
+        return self.counters[key]
+
+    async def expire(self, key, ttl):
+        return True
+
+
+def _mw_request(query: bytes, redis):
+    from starlette.requests import Request
+
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/api/reader/vernacular",
+        "headers": [(b"x-forwarded-for", b"1.2.3.4")],
+        "query_string": query,
+        "client": ("172.18.0.9", 40000),
+        "app": SimpleNamespace(state=SimpleNamespace(redis=redis)),
+    }
+    return Request(scope)
+
+
+async def _hit(redis, query: bytes, n: int) -> list[int]:
+    from starlette.responses import PlainTextResponse
+
+    from app.core.rate_limit import RateLimitMiddleware
+
+    async def ok(_req):
+        return PlainTextResponse("ok")
+
+    mw = RateLimitMiddleware(app=None)
+    return [(await mw.dispatch(_mw_request(query, redis), ok)).status_code for _ in range(n)]
+
+
+@pytest.mark.anyio
+async def test_rate_limit_paragraph_has_its_own_wider_window():
+    from app.config import settings
+
+    sel_limit = settings.rate_limit_vernacular
+    para_limit = settings.rate_limit_vernacular_paragraph
+    assert (sel_limit, para_limit) == (20, 60)
+    redis = _CountingRedis()
+    # 划选：第 21 次被拦
+    assert (await _hit(redis, b"", sel_limit + 1))[-1] == 429
+    # 同一 IP 划选桶已满，逐段不受影响，且能用到 60 次
+    para = await _hit(redis, b"mode=paragraph", para_limit + 1)
+    assert para[:para_limit] == [200] * para_limit
+    assert para[-1] == 429
+    # 两个桶的键不同
+    assert len(redis.counters) == 2

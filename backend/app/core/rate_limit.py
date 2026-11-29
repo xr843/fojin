@@ -69,6 +69,14 @@ STRICT_PREFIXES: dict[str, int] = {
     "/api/opds/download/": settings.rate_limit_opds_download,
 }
 
+# 同一路径按查询参数另立一档（独立窗口）。逐段白话与划选白话共用 /api/reader/vernacular，
+# 但前者一屏就要好几次调用；mode 在 JSON 体里，中间件读不到，所以前端同时带 ?mode=paragraph，
+# 接口层再校验两处一致（不一致 422），防止有人挂个查询参数把划选也换成宽松档。
+STRICT_QUERY_VARIANTS: dict[str, tuple[str, str, int]] = {
+    "/api/reader/vernacular": ("mode", "paragraph", settings.rate_limit_vernacular_paragraph),
+}
+
+
 class RateLimitMiddleware(BaseHTTPMiddleware):
     """Global rate limit middleware based on client IP."""
 
@@ -105,6 +113,9 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 if path.startswith(prefix):
                     strict_limit, strict_key = limit, prefix
                     break
+        variant = STRICT_QUERY_VARIANTS.get(path)
+        if variant is not None and request.query_params.get(variant[0]) == variant[1]:
+            strict_limit, strict_key = variant[2], f"{path}?{variant[0]}={variant[1]}"
         rate_limit = strict_limit if strict_limit is not None else settings.rate_limit_default
 
         # Use path-specific key for strict paths to avoid sharing budget

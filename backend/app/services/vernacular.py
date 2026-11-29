@@ -7,6 +7,12 @@
 
 结果按（提示词版本, 模型, 经, 选文, 近邻语境）缓存 30 天；只有缓存未命中才
 消耗调用者的每日额度。
+
+两种调用方式（mode）：
+- selection：读者划选一句（默认，原有行为）。
+- paragraph：阅读页「逐段白话对照」，前端把段落按句末标点切成 ≤200 字的块逐块请求。
+  额度单独计（一屏就要好几块，不能和划选抢同一份），缓存与 selection 共用同一套键——
+  同一句、同一近邻语境，划选过的逐段直接复用，反之亦然。上线门见 eval/vernacular/GATE_PARAGRAPH.md。
 """
 
 from __future__ import annotations
@@ -30,6 +36,10 @@ logger = logging.getLogger(__name__)
 
 FREE_DAILY_VERNACULAR_ANONYMOUS = 30
 FREE_DAILY_VERNACULAR_USER = 200
+# 逐段白话的每日新生成块数（缓存命中不计）。一卷约 30–80 块，游客够读两三卷
+FREE_DAILY_PARAGRAPH_ANONYMOUS = 150
+FREE_DAILY_PARAGRAPH_USER = 600
+MODES = ("selection", "paragraph")
 CACHE_TTL_SECONDS = 30 * 86400
 # 缓存键只取紧邻选文的语境：同一句在不同选区边界下应命中同一条缓存
 CACHE_CONTEXT_CHARS = 60
@@ -55,12 +65,24 @@ def cache_key(model: str, text_id: int, sentence: str, before: str, after: str) 
     return "vern:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-async def _check_quota(redis, identity: str | None, is_authenticated: bool) -> None:
+def quota_limit(mode: str, is_authenticated: bool) -> int:
+    if mode == "paragraph":
+        return FREE_DAILY_PARAGRAPH_USER if is_authenticated else FREE_DAILY_PARAGRAPH_ANONYMOUS
+    return FREE_DAILY_VERNACULAR_USER if is_authenticated else FREE_DAILY_VERNACULAR_ANONYMOUS
+
+
+def quota_key(mode: str, identity: str) -> str:
+    # selection 沿用原键名，上线当天已有的计数不丢
+    prefix = "vern_quota_para" if mode == "paragraph" else "vern_quota"
+    return f"{prefix}:{identity}:{date.today().isoformat()}"
+
+
+async def _check_quota(redis, identity: str | None, is_authenticated: bool, mode: str = "selection") -> None:
     """每日新生成额度。Redis 不可用时放行——STRICT_PATHS 的每分钟限流兜底。"""
     if redis is None or identity is None:
         return
-    limit = FREE_DAILY_VERNACULAR_USER if is_authenticated else FREE_DAILY_VERNACULAR_ANONYMOUS
-    key = f"vern_quota:{identity}:{date.today().isoformat()}"
+    limit = quota_limit(mode, is_authenticated)
+    key = quota_key(mode, identity)
     try:
         current = await redis.incr(key)
         if current == 1:
@@ -146,7 +168,10 @@ async def get_vernacular(
     redis=None,
     quota_identity: str | None = None,
     quota_is_authenticated: bool = False,
+    mode: str = "selection",
 ) -> dict:
+    if mode not in MODES:
+        raise ValueError(f"unknown vernacular mode: {mode}")
     text = await db.scalar(select(BuddhistText).where(BuddhistText.id == text_id))
     if text is None:
         raise TextNotFoundError(text_id=text_id)
@@ -157,7 +182,7 @@ async def get_vernacular(
     if hit is not None:
         return {**hit, "cached": True}
 
-    await _check_quota(redis, quota_identity, quota_is_authenticated)
+    await _check_quota(redis, quota_identity, quota_is_authenticated, mode)
     translation, uncertain = await call_llm(
         model,
         build_user_message(

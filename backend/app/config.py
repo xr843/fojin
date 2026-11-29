@@ -254,6 +254,9 @@ class Settings(BaseSettings):
     rate_limit_ai_diff: int = 10
     # 阅读器「白话」：每次缓存未命中是一次平台 LLM 调用（flash 关思考，约 1 s）
     rate_limit_vernacular: int = 20
+    # 逐段白话（?mode=paragraph）：一屏常有 3–6 段、长段再切块，20/min 会把正常阅读限死；
+    # 真正的成本闸是每日额度（app/services/vernacular.py）
+    rate_limit_vernacular_paragraph: int = 60
     # Open-world quote verification: no paid inference, but each call is an
     # ES phrase search plus full-fascicle source reads — same cost class as
     # /api/search/content (30/min).

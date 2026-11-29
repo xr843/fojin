@@ -1,0 +1,59 @@
+/* 逐段白话对照：段落下方的灰底块。颜色全走主题变量（global.css 里有深色版）。 */
+.paragraph-vernacular {
+  margin: 0 0 0.9em;
+}
+.paragraph-vernacular:empty {
+  margin: 0;
+}
+
+.pv-block {
+  padding: 8px 12px 10px;
+  border-radius: 6px;
+  background: var(--fj-bg-alt, #f0ebe2);
+  border-left: 3px solid var(--fj-border, #e5ddd0);
+}
+
+.pv-label {
+  display: inline-block;
+  margin-bottom: 4px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--fj-ink-muted, #8a8078);
+  letter-spacing: 0.02em;
+}
+
+.pv-text {
+  /* 白话比经文小一号，读者一眼分得清哪是原文 */
+  font-size: 0.88em;
+  line-height: 1.8;
+  color: var(--fj-ink-light, #5a5048);
+  white-space: pre-wrap;
+  text-indent: 0;
+}
+
+.pv-uncertain {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #d48806;
+}
+
+.pv-line {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--fj-ink-muted, #8a8078);
+  text-indent: 0;
+}
+
+.pv-retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fj-accent, #8b2500);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.pv-quota a {
+  color: var(--fj-accent, #8b2500);
+}

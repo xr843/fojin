@@ -1429,13 +1429,31 @@ export interface VernacularResponse {
   cached: boolean;
 }
 
+/** selection = 划选一句（默认）；paragraph = 阅读页逐段对照（单独额度与限流档） */
+export type VernacularMode = "selection" | "paragraph";
+
+/** 逐段额度用尽时后端 429 体里的 code（限流中间件的 429 没有它） */
+export const PARAGRAPH_QUOTA_CODE = "vernacular_paragraph_quota";
+
 export async function getVernacular(payload: {
   text_id: number;
   sentence: string;
   before: string;
   after: string;
+  mode?: VernacularMode;
 }): Promise<VernacularResponse> {
-  const { data } = await api.post<VernacularResponse>("/reader/vernacular", payload, { timeout: 45000 });
+  const { mode, ...rest } = payload;
+  if (mode === "paragraph") {
+    // 限流中间件读不到 JSON 体，靠 ?mode= 分档；后端校验两处一致
+    const { data } = await api.post<VernacularResponse>(
+      "/reader/vernacular",
+      { ...rest, mode },
+      { timeout: 45000, params: { mode } },
+    );
+    return data;
+  }
+  // 划选：请求体与改动前逐字相同（不带 mode），新旧后端都认
+  const { data } = await api.post<VernacularResponse>("/reader/vernacular", rest, { timeout: 45000 });
   return data;
 }
 
