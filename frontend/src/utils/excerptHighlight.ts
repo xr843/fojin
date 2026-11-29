@@ -9,9 +9,13 @@
  * - 夹注 <span class="inline-note">（2026-11-27 起显示）：先连夹注一起找（新划选会带进夹注），
  *   找不到再跳过夹注找——此前存的摘录里没有夹注。
  *
+ * - 正文切到简体显示时，比的仍是原文（每个文本节点取 readerScript.originalOfTextNode；转换逐字等长，位置不变）。
+ *
  * 高亮用 CSS Custom Highlight API：不改经文 DOM（经文的行号锚点、划词、续读都靠 DOM），
  * 不支持的浏览器（Firefox < 140 等）不显示底纹，摘录本身照常保存、在「我的摘录」里可见。
  */
+
+import { originalOfTextNode } from "./readerScript";
 
 export const EXCERPT_HIGHLIGHT_NAME = "fojin-excerpt";
 
@@ -48,7 +52,7 @@ function indexContainer(container: HTMLElement, lineRef: string | null | undefin
       }
       continue;
     }
-    const text = n.textContent ?? "";
+    const text = originalOfTextNode(n as Text);
     for (let i = 0; i < text.length; i++) {
       const ch = text[i];
       if (/\s/.test(ch)) continue;

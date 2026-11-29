@@ -6,7 +6,8 @@ import { Helmet } from "react-helmet-async";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Typography, Spin, Button, Select, Breadcrumb, Row, Col, message, Tooltip, Tag, Popover, Dropdown, Drawer, type MenuProps } from "antd";
 import { getLastPosition, recordReading } from "../utils/readingHistory";
-import { localizeTitle } from "../utils/hanScript";
+import { localizeTitle, toSimplifiedBody } from "../utils/hanScript";
+import { SIMP_SPAN_CLASS, originalSelectionText, readBodyScript, writeBodyScript, type BodyScript } from "../utils/readerScript";
 import {
   HomeOutlined,
   LeftOutlined,
@@ -172,13 +173,38 @@ function ApparatusMarker({ no, entry, t }: { no: number; entry: ApparatusEntryIt
   );
 }
 
+/** 正文显示用的文字：简体模式下把 text[a, b) 里与原文不同的部分包进 span.hz-s（data-src = 原文），
+ * 划选取字 / 摘录底纹据此换回原文（见 utils/readerScript.ts）。繁体模式原样返回字符串，DOM 与以前一样。 */
+function bodyText(text: string, shown: string, a: number, b: number): ReactNode {
+  const o = text.slice(a, b);
+  if (shown === text) return o;
+  const d = shown.slice(a, b);
+  if (d === o) return o;
+  return (
+    <span key={`hz${a}`} className={SIMP_SPAN_CLASS} data-src={o}>
+      {d}
+    </span>
+  );
+}
+
+function shownText(text: string, type: TextSegment["type"], script: BodyScript): string {
+  return script === "simp" ? toSimplifiedBody(text, { keepZhu: type === "byline" }) : text;
+}
+
 /** Splice into a text-bearing segment, by content offset: visible apparatus
  * markers (校勘 [n]) after each lemma, and zero-width line-anchor spans (carrying
  * the CBETA page-col-line ref) for the on-demand citation locator and URN scroll. */
-function renderSegmentChildren(seg: Extract<TextSegment, { text: string }>, ctx: NonNullable<ReaderCtx>): ReactNode {
+function renderSegmentChildren(
+  seg: Extract<TextSegment, { text: string }>,
+  ctx: NonNullable<ReaderCtx>,
+  script: BodyScript = "trad",
+): ReactNode {
   const { numbered, lineAnchors, stem, t, quote, notes = [] } = ctx;
   const { text, offsets } = seg;
-  if (!offsets.length || (!numbered.length && !lineAnchors.length && !quote && !notes.length)) return text;
+  // 简体模式：shown 与 text 逐位等长，下面所有按位置的切分对两者通用。
+  const shown = shownText(text, seg.type, script);
+  const whole = () => bodyText(text, shown, 0, text.length);
+  if (!offsets.length || (!numbered.length && !lineAnchors.length && !quote && !notes.length)) return whole();
   const segStart = offsets[0];
   const segEnd = offsets[offsets.length - 1];
   const offToLocal = new Map<number, number>();
@@ -226,7 +252,7 @@ function renderSegmentChildren(seg: Extract<TextSegment, { text: string }>, ctx:
       order: 1.5,
       node: (
         <span key={`nt${k}`} className="inline-note">
-          （{n.text}）
+          （{bodyText(n.text, shownText(n.text, "prose", script), 0, n.text.length)}）
         </span>
       ),
     });
@@ -241,22 +267,24 @@ function renderSegmentChildren(seg: Extract<TextSegment, { text: string }>, ctx:
     const pos = Math.min(offToLocal.get(cs)! + m.entry.lemma.length, text.length);
     ins.push({ pos, order: 1, node: <ApparatusMarker key={`ap${m.no}`} no={m.no} entry={m.entry} t={t} /> });
   }
-  if (!ins.length) return text;
+  if (!ins.length) return whole();
   ins.sort((a, b) => a.pos - b.pos || a.order - b.order);
   const nodes: ReactNode[] = [];
   let cursor = 0;
   for (const it of ins) {
-    if (it.pos > cursor) nodes.push(text.slice(cursor, it.pos));
+    if (it.pos > cursor) nodes.push(bodyText(text, shown, cursor, it.pos));
     nodes.push(it.node);
     cursor = Math.max(cursor, it.pos);
   }
-  if (cursor < text.length) nodes.push(text.slice(cursor));
+  if (cursor < text.length) nodes.push(bodyText(text, shown, cursor, text.length));
   return nodes;
 }
 
-function renderSegment(seg: TextSegment, i: number, ctx?: ReaderCtx) {
+function renderSegment(seg: TextSegment, i: number, ctx?: ReaderCtx, script: BodyScript = "trad") {
   if (seg.type === "break") return <br key={i} />;
-  const children = ctx ? renderSegmentChildren(seg, ctx) : seg.text;
+  const children = ctx
+    ? renderSegmentChildren(seg, ctx, script)
+    : bodyText(seg.text, shownText(seg.text, seg.type, script), 0, seg.text.length);
   return <p key={i} className={`text-${seg.type}`}>{children}</p>;
 }
 
@@ -559,7 +587,10 @@ export default function TextReaderPage() {
 
   const handleTextSelect = useCallback(async () => {
     const sel = window.getSelection();
-    const text = sel?.toString().trim() || "";
+    // 正文切到简体显示时，屏幕上是简体，但辞典 / 白话 / 全藏出处 / 问小津 / 引用复制 / 摘录都要原文：
+    // 按 DOM 里记的原文换回来（见 utils/readerScript.ts）。
+    const shown = sel?.toString() ?? "";
+    const text = (shown && sel?.rangeCount ? originalSelectionText(sel.getRangeAt(0), shown) : shown).trim();
     // 1–500 字才弹浮层；>500 视为误选，忽略
     if (text.length < 1 || text.length > 500) return;
 
@@ -1124,6 +1155,16 @@ export default function TextReaderPage() {
     }
   }, []);
   const effectiveLineHeadMode: LineHeadMode = lineLevel ? lineHeadMode : "off";
+  // 正文：繁体原文（默认）/ 简体。只改显示，划选、引用、高亮、导出仍按原文（见 utils/readerScript.ts）。
+  const [bodyScript, setBodyScript] = useState<BodyScript>(readBodyScript);
+  const changeBodyScript = useCallback(
+    (s: BodyScript) => {
+      setBodyScript(s);
+      writeBodyScript(s);
+      if (typeof umami !== "undefined") umami.track("reader_body_script", { id: textId, script: s });
+    },
+    [textId],
+  );
 
   // One context drives the inline layers: apparatus markers (only when toggled on)
   // and always-embedded zero-width line anchors (so selection/URN can locate a line).
@@ -1386,6 +1427,12 @@ export default function TextReaderPage() {
     label: t(`reader.lineref.mode_${m}`),
     extra: checkMark(effectiveLineHeadMode === m),
     onClick: () => changeLineHeadMode(m),
+  }));
+  const bodyScriptItems: MenuProps["items"] = (["trad", "simp"] as const).map((m) => ({
+    key: `bs-${m}`,
+    label: t(`reader.script.${m}`),
+    extra: checkMark(bodyScript === m),
+    onClick: () => changeBodyScript(m),
   }));
   const moreMenuItems: MenuProps["items"] = [
     {
@@ -1715,6 +1762,18 @@ export default function TextReaderPage() {
                   </Button>
                 </Tooltip>
               )}
+              <Dropdown trigger={["click"]} menu={{ items: bodyScriptItems }}>
+                <Tooltip title={t("reader.script.tooltip")}>
+                  <Button
+                    size="small"
+                    className="reader-script-toggle"
+                    autoInsertSpace={false}
+                    type={bodyScript === "simp" ? "primary" : "default"}
+                  >
+                    {t("reader.script.toggle")}
+                  </Button>
+                </Tooltip>
+              </Dropdown>
               {fontControls}
             </>
           {compareSelect}
@@ -1745,7 +1804,7 @@ export default function TextReaderPage() {
                   className="reader-body"
                   style={{ "--reader-font-size": `${fontSize}px` } as React.CSSProperties}
                 >
-                  {reflowedContent.map((seg, i) => renderSegment(seg, i, readerCtx))}
+                  {reflowedContent.map((seg, i) => renderSegment(seg, i, readerCtx, bodyScript))}
                 </div>
               </div>
             </Col>
@@ -1772,7 +1831,7 @@ export default function TextReaderPage() {
             className="reader-body"
             style={{ "--reader-font-size": `${fontSize}px` } as React.CSSProperties}
           >
-            {reflowedContent.map((seg, i) => renderSegment(seg, i, readerCtx))}
+            {reflowedContent.map((seg, i) => renderSegment(seg, i, readerCtx, bodyScript))}
           </div>
         )
       ) : (
@@ -1972,6 +2031,8 @@ export default function TextReaderPage() {
             open={mAppearanceOpen}
             onClose={() => setMAppearanceOpen(false)}
             fontControls={fontControls}
+            bodyScript={bodyScript}
+            onBodyScriptChange={changeBodyScript}
           />
           {!toc?.length && (
             <ReaderJuanListSheet

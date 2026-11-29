@@ -77,3 +77,60 @@ export function localizeProse(text: string, language: string): string {
   ]);
 }
 
+
+/*
+ * 阅读页「正文：简体」的显示转换。经文的一切功能（划选取字、?hl= 整句高亮、行号锚点、校勘 [n]、夹注、
+ * 摘录底纹）都按原文的 UTF-16 偏移定位，所以这里必须**逐码位等长**：第 i 个码位只由原文第 i 个码位决定，
+ * 宁可少转不可错位。
+ * - 先整段走 OpenCC 词组转换（tw→cn，与经名同一个转换器），码位数不变时逐位采用——词组表能保住「乾闥婆」
+ *   的「乾」（逐字转会变成「干」）；但只在它等于「原字」或「逐字转换结果」时才采用，所以词组表不会把别的字
+ *   挪到这一位上（即使某个词组长短有变、后面整体错一位，也只会退回逐字）。
+ * - 逐字转换后 UTF-16 长度变了的字（约 660 个罕用字转成扩展区 B 以后的字，如「僤→𫢸」「勣→𪟝」）原样保留繁体。
+ * - 作者栏（byline）里的「著」是撰著，保留「著」；正文里的「著」照 OpenCC 作「着」（執著→执着、著衣→着衣）。
+ */
+const charCache = new Map<string, string>();
+function charToSimplified(ch: string): string {
+  let out = charCache.get(ch);
+  if (out === undefined) {
+    try {
+      out = toSimplified(ch);
+    } catch {
+      out = ch;
+    }
+    if (out.length !== ch.length) out = ch;
+    charCache.set(ch, out);
+  }
+  return out;
+}
+
+const bodyCache = new Map<string, string>();
+const BODY_CACHE_MAX = 4000;
+
+/** 经文正文转简体（只用于显示）：返回值与 text 的 UTF-16 长度、逐位对应关系完全一致。 */
+export function toSimplifiedBody(text: string, opts: { keepZhu?: boolean } = {}): string {
+  if (!text) return text;
+  const cacheKey = (opts.keepZhu ? "1" : "0") + text;
+  const hit = bodyCache.get(cacheKey);
+  if (hit !== undefined) return hit;
+  const src = Array.from(text);
+  let phrase: string[] | null = null;
+  try {
+    const p = Array.from(toSimplified(text));
+    if (p.length === src.length) phrase = p;
+  } catch {
+    phrase = null;
+  }
+  let out = "";
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    const per = charToSimplified(ch);
+    let pick = per;
+    if (phrase && (phrase[i] === ch || phrase[i] === per)) pick = phrase[i];
+    if (opts.keepZhu && ch === "著") pick = ch; // i18n-exempt — 文字校正规则
+    out += pick;
+  }
+  if (out.length !== text.length) out = text; // 理论上到不了；保险
+  if (bodyCache.size >= BODY_CACHE_MAX) bodyCache.clear();
+  bodyCache.set(cacheKey, out);
+  return out;
+}
