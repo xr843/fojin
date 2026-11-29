@@ -10,8 +10,9 @@
 首次运行（无 state）推全部。推送成功（HTTP 200/202）的批次才写回 state，
 失败的下次部署自动重试。
 
-范围：静态页 + 经典页（含 ?lang= 繁体/英文版本）。辞典（55 万词头）与人物页
-不推——量大且多为短页，主动推送有被判为灌水的风险，留给爬虫按 sitemap 自己来。
+范围：静态页 + 经典页 + 佛教史长卷人物页（/history/people/*，372 位，各含 ?lang= 繁体/英文版本）。
+辞典（55 万词头）与知识图谱人物页（/persons/*，4.4 万）不推——量大且多为短页，主动推送有被判为
+灌水的风险，留给爬虫按 sitemap 自己来。长卷人物页量小、内容足（小传、本传原文、行迹、相遇），2026-11-29 加入。
 
 由 deploy.sh 在部署末尾调用，失败只告警不影响部署。手动：
     python3 deploy/indexnow_submit.py --dry-run
@@ -35,7 +36,7 @@ KEY = "cb6991010688c547e7260ab42234337d"
 KEY_LOCATION = f"{BASE}/{KEY}.txt"
 ENDPOINT = "https://api.indexnow.org/indexnow"
 # 只推这几类 sitemap（按 <loc> 文件名前缀匹配）。
-SITEMAP_PREFIXES = ("sitemap-static", "sitemap-texts-")
+SITEMAP_PREFIXES = ("sitemap-static", "sitemap-texts-", "sitemap-history-people")
 BATCH = 10_000  # IndexNow 单次请求上限
 # Cloudflare 会 403 Python 默认 UA。
 UA = "Mozilla/5.0 (compatible; fojin-indexnow/1.0; +https://fojin.app)"

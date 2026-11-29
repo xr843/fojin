@@ -155,6 +155,23 @@ if ! flock -n 200; then
 fi
 echo "$$ $(date +%s)" > "$LOCK_HOLDER"
 
+# 部署期间又有新提交合进 master 时，那次 webhook 抢不到锁就退出了、也不会重试——生产会静默停在
+# 这一轮的版本（2026-07 一次挡掉 5 个；2026-11-29 又一次：#1601 被同时进行的 #1600 部署挡掉）。
+# 收尾时再看一眼 origin：master 前进了就在后台补一轮（等本进程退出释放锁后再开始）。
+# 只在成功退出时补；DEPLOY_CHAIN 计数防止异常情况下无限连环（最多连补 3 轮）。
+requeue_if_master_moved() {
+  local rc=$?
+  [ "$rc" -eq 0 ] || return
+  local chain="${DEPLOY_CHAIN:-0}"
+  [ "$chain" -lt 3 ] || { warn "已连续补部署 ${chain} 轮，不再自动补，请人工检查。"; return; }
+  git fetch -q origin "$BRANCH" 2>/dev/null || return
+  if [ "$(git rev-parse HEAD)" != "$(git rev-parse "origin/$BRANCH")" ]; then
+    log "部署期间 master 又有新提交（$(git rev-parse --short "origin/$BRANCH")）— 5 秒后自动补一轮部署。"
+    DEPLOY_CHAIN=$((chain + 1)) setsid nohup bash -c "sleep 5; exec /home/admin/deploy.sh" >/dev/null 2>&1 < /dev/null &
+  fi
+}
+trap requeue_if_master_moved EXIT
+
 # --- 1. 取最新代码 -----------------------------------------------------------
 log "Fetching origin/$BRANCH ..."
 OLD_REV="$(git rev-parse HEAD)"
