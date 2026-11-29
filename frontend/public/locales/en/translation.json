@@ -2206,5 +2206,15 @@
   "history.map_stops": "stops {{n}}",
   "history.map_more_places": " and {{n}} places",
   "history.journey_burial": "burial",
-  "history.meets_title": "Encounters"
+  "history.meets_title": "Encounters",
+  "history.journey_own_title": "Pilgrimage route",
+  "history.journey_tab_own": "From his own travel record",
+  "history.journey_tab_bio": "From his biography",
+  "history.journey_own_note": "Compiled stop by stop from {{b}}, each with the original sentence. Years marked “c.” are reckoned from the retreats and stays the book records. Tap a stop to see it on the map.",
+  "history.journey_year_approx": "c. {{y}}",
+  "history.journey_geo_uncertain": "location uncertain",
+  "history.journey_geo_uncertain_tip": "Where this ancient place lies today is disputed; the map position is an estimate",
+  "history.journey_see": "{{b}}: this country",
+  "history.journey_own_source": "Sentences are quoted from the travel records in FoJin’s CBETA library and checked stop by stop; coordinates come from the DILA Place Authority, or the commonly accepted identification where DILA has none.",
+  "history.journey_sea_note": " Dashed lines on the map are sea passages."
 }

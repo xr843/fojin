@@ -256,8 +256,8 @@ export function personRole(p: HistoryPerson): "translator" | "monk" | "nun" | "l
 
 /** 本传行迹的一站（history-journeys.json，见 backend/scripts/build_history_journeys.py） */
 export interface JourneyStop {
-  /** DILA 地名编号 */
-  pl: string;
+  /** DILA 地名编号（求法行程里 DILA 没收的地点没有） */
+  pl?: string;
   /** 原文里的地名写法 */
   n: string;
   lon: number;
@@ -272,12 +272,39 @@ export interface JourneyStop {
   burial?: 1;
   /** 年份据引文里的年号换算（DILA 时间规范库） */
   yq?: 1;
+  /** 求法行程：年份按书中夏坐、住留次第推算（显示「约」） */
+  ya?: 1;
+  /** 求法行程：位置为推定或有异说 */
+  gq?: 1;
+  /** 求法行程：走海路到达这一站（地图上这一段画虚线） */
+  sea?: 1;
+  /** 求法行程：另一部书（《大唐西域記》）此国条的阅读页链接 */
+  x?: string;
 }
 
 export interface Journey {
   /** 所据本传，如「梁高僧傳 · 鳩摩羅什傳」 */
   b: string;
   stops: JourneyStop[];
+  /** 求法僧「据本人游记」的完整行程（法显、义净、玄奘），见 history-pilgrimages.json */
+  own?: Journey;
+  /** 求法行程里 x 链接所指的书名，如「大唐西域記」 */
+  see?: string;
+}
+
+/** history-pilgrimages.json（backend/scripts/build_history_pilgrimages.py） */
+export interface PilgrimData {
+  pilgrims: Record<string, Journey>;
+}
+
+/** 把求法行程挂到对应人物的行迹上：有本传行迹就挂在 own，没有就直接当行迹 */
+export function mergePilgrims(journeys: Record<string, Journey>, pilgrims: Record<string, Journey> | undefined): Record<string, Journey> {
+  if (!pilgrims) return journeys;
+  const out = { ...journeys };
+  for (const [pid, own] of Object.entries(pilgrims)) {
+    out[pid] = out[pid] ? { ...out[pid], own } : own;
+  }
+  return out;
 }
 
 export interface PlaceVisits {

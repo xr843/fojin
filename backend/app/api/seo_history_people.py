@@ -32,6 +32,7 @@ _ID = re.compile(r"^A\d{6}$")
 
 _COPY: dict[str, dict] = {
     "zh": {
+        "own": "求法行程", "own_note": "据《{b}》逐站整理，每站附原句；「约」字年份按书中夏坐、住留先后推算。", "approx": "约 {y} 年", "gq": "位置待考", "see": "《{b}》此国条",
         "meets": "相遇",
         "burial": "葬",
         "nav": ["佛教史", "AI 问答", "读经", "佛学辞典"],
@@ -52,6 +53,7 @@ _COPY: dict[str, dict] = {
         "people": "人物",
     },
     "zh-Hant": {
+        "own": "求法行程", "own_note": "據《{b}》逐站整理，每站附原句；「約」字年份按書中夏坐、住留先後推算。", "approx": "約 {y} 年", "gq": "位置待考", "see": "《{b}》此國條",
         "meets": "相遇",
         "burial": "葬",
         "nav": ["佛教史", "AI 問答", "讀經", "佛學辭典"],
@@ -72,6 +74,7 @@ _COPY: dict[str, dict] = {
         "people": "人物",
     },
     "en": {
+        "own": "Pilgrimage route", "own_note": "Compiled stop by stop from {b}, each with the original sentence; years marked c. are reckoned from the retreats and stays the book records.", "approx": "c. {y}", "gq": "location uncertain", "see": "{b}: this country",
         "meets": "Encounters",
         "burial": "burial",
         "nav": ["History", "AI Q&A", "Read", "Dictionary"],
@@ -126,6 +129,7 @@ def _person_url(base: str, pid: str, lang: SeoLang) -> str:
 def render_person_page(
     p: dict, journey: dict | None, places: dict, by_id: dict[str, dict], base: str, lang: SeoLang,
     meets: list[dict] | None = None,
+    own: dict | None = None,
 ) -> str:
     c = _COPY[lang]
     L = (lambda s: _local(s, lang))  # noqa: E731 — 数据是繁体，简体界面转简
@@ -211,12 +215,31 @@ def render_person_page(
             parts.append(f'<li><a href="{_e(base + b["u"])}">{_e(L(b["t"]))}</a></li>')
         parts.append("</ul>")
 
+    if own and own.get("stops"):
+        # 求法僧「据本人游记」的完整行程（法显、义净、玄奘），放在本传行迹之前
+        parts.append(f"<h2>{_e(c['own'])}</h2>")
+        parts.append(f'<p class="note">{_e(c["own_note"].format(b=L(own["b"])))}</p><ol class="j">')
+        see = own.get("see")
+        for s in own["stops"]:
+            year = ""
+            if "y" in s:
+                year = "（" + (c["approx"].format(y=s["y"]) if s.get("ya") else str(s["y"])) + "）"
+            gq = f'<span class="note">（{_e(c["gq"])}）</span>' if s.get("gq") else ""
+            xlink = (
+                f' <a href="{_e(base + s["x"])}">{_e(c["see"].format(b=L(see)))}</a>' if s.get("x") and see else ""
+            )
+            parts.append(
+                f"<li><strong>{_e(L(s['n']))}</strong>{_e(year)}{gq}"
+                f'<div class="q">「{_e(_inner(L(s["q"])))}」<a href="{_e(base + s["u"])}">{_e(c["read"])}</a>{xlink}</div></li>'
+            )
+        parts.append("</ol>")
+
     if stops:
         parts.append(f"<h2>{_e(c['journey'])}</h2>")
         parts.append(f'<p class="note">{_e(c["journey_note"].format(b=L(journey["b"])))}</p><ol class="j">')
         for s in stops:
             year = (f"（{s['y']}）" if "y" in s else "") + (f"（{c['burial']}）" if s.get("burial") else "")
-            others = [v["p"] for v in places.get(s["pl"], {}).get("v", []) if v["p"] != p["id"] and v["p"] in by_id][:6]
+            others = [v["p"] for v in places.get(s.get("pl", ""), {}).get("v", []) if v["p"] != p["id"] and v["p"] in by_id][:6]
             also = (
                 f'<div class="note chips">{_e(c["also"])}：{"".join(plink(o) for o in others)}</div>' if others else ""
             )
@@ -269,8 +292,13 @@ async def history_person_page(pid: str, request: Request):
     p = by_id.get(pid)
     if p is None:
         raise HTTPException(status_code=404, detail="person not found")
+    try:  # 求法行程另存一份，取不到不影响整页
+        own = (await _data("history-pilgrimages.json")).get("pilgrims", {}).get(pid)
+    except (httpx.HTTPError, ValueError) as e:
+        logger.warning("history pilgrimages unavailable: %s", e)
+        own = None
     page = render_person_page(
         p, jdata.get("journeys", {}).get(pid), jdata.get("places", {}), by_id, public_base_url(request), lang,
-        jdata.get("meets", {}).get(pid),
+        jdata.get("meets", {}).get(pid), own,
     )
     return HTMLResponse(page, headers={"Cache-Control": "public, max-age=3600"})
