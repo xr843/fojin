@@ -89,3 +89,12 @@ def test_journey_drops_stops_where_someone_else_moves():
     kmj = JOURNEYS["journeys"]["A001583"]["stops"]
     assert not any("卑摩後入關中" in s["q"] for s in kmj)
     assert any(s["n"] == "姑臧" for s in JOURNEYS["journeys"]["A001598"]["stops"])
+
+
+def test_xuanzang_journey_is_not_truncated():
+    """站数上限曾是 24，把玄奘截在健驮逻国：那烂陀、回长安全丢。全程要在。"""
+    stops = JOURNEYS["journeys"]["A000294"]["stops"]
+    names = [s["n"] for s in stops]
+    assert any("那爛陀" in n for n in names)
+    assert len(stops) > 60
+    assert not any(n.startswith(("其", "此", "彼")) for n in names)  # 代词式地名不收

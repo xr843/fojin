@@ -55,7 +55,9 @@ DYNASTIES = set(
     "中國 中華 震旦 華夏 東土 漢地".split()
 )
 MIN_PLACES = 3
-MAX_STOPS = 24
+# 每人站数上限：只是防异常数据的保险。原先 24，把玄奘截在第 24 站健驮逻国——那烂陀、回长安全没了；
+# 实测只有玄奘超（全程 82 站），所以放宽到不会误伤真实行迹的量级（11-29）
+MAX_STOPS = 120
 QUOTE_MAX = 60
 WIDEN_CHARS = 60  # 约前后各 3 行（每行约 17–20 字）
 LINE_RE = re.compile(r"_p(\d{4}[abc]\d{2})")
@@ -248,6 +250,10 @@ async def build(bio_dir: str, place_path: str, people_path: str, out_path: str) 
                     cands = [n for n in dict.fromkeys([surface, main, *alts]) if n and n not in DYNASTIES
                              and (len(n) > 1 or n == main)]
                     cands.sort(key=len, reverse=True)
+                    if not cands:
+                        continue
+                    # 代词式地名（「其國」「此國」）：标注挂了真实地点，但读者从这两个字看不出是哪
+                    cands = [n for n in cands if not re.match(r"^[其此彼]", n)]
                     if not cands:
                         continue
                     if stops and stops[-1]["pl"] == pl:

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupStops, stopNumbers } from "./historyTimeline";
+import { groupStops, placeNames, stopNumbers } from "./historyTimeline";
 import JR from "../../public/history-journeys.json";
 
 describe("行迹地图：同地多站合成一个点", () => {
@@ -22,5 +22,11 @@ describe("行迹地图：同地多站合成一个点", () => {
     // 合并后没有两个点落在同一处
     const keys = groupStops(stops).map((g) => `${stops[g.idx[0]].lon.toFixed(1)},${stops[g.idx[0]].lat.toFixed(1)}`);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("合并点地名：两个以内照写，更多写前两个加「等 N 处」", () => {
+    const more = (n: number) => `等 ${n} 处`;
+    expect(placeNames(["长安", "逍遥园"], more)).toBe("长安·逍遥园");
+    expect(placeNames(["摩揭陀国", "伽耶城", "伽耶山", "大菩提寺"], more)).toBe("摩揭陀国·伽耶城等 4 处");
   });
 });

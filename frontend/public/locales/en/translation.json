@@ -2198,5 +2198,6 @@
   "history.journey_source_after": " (CC BY-SA 3.0); quotations are from the biography text in FoJin.",
   "history.map_journey": "{{n}} · places in the biography",
   "history.person_page": "Person page",
-  "history.map_stops": "stops {{n}}"
+  "history.map_stops": "stops {{n}}",
+  "history.map_more_places": " and {{n}} places"
 }

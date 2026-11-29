@@ -25,6 +25,7 @@ import {
   type PersonSpan,
   type PlaceVisits,
   groupStops,
+  placeNames,
   stopNumbers,
 } from "../utils/historyTimeline";
 import TOURS_DATA from "../data/historyTours.json";
@@ -556,8 +557,9 @@ export default function HistoryPage() {
         lat: journey.stops[g.idx[0]].lat,
         // 合并的点：圆点里只写第一站号，全部站号另起一行写在地名下（「长安·逍遥园 / 第 9、10、11 站」）——
         // 写进圆点里全角「、」放不下、被截断（11-29 真机截图）
+        // 地名最多写两个、其余写「等 N 处」：玄奘在摩揭陀一带十几处合成一个点，全写出来压住半张地图（11-29）
         label:
-          [...new Set(g.idx.map((i) => L(journey.stops[i].n)))].join("·") +
+          placeNames([...new Set(g.idx.map((i) => L(journey.stops[i].n)))], (n) => t("history.map_more_places", { n })) +
           (g.idx.length > 1 ? `\n${t("history.map_stops", { n: stopNumbers(g.idx) })}` : ""),
         kind: activeStop !== null && g.idx.includes(activeStop) ? ("current" as const) : ("tour" as const),
         n: g.idx[0] + 1,
