@@ -166,7 +166,7 @@ function tap(el: Element, holdMs = 0) {
   now.mockRestore();
 }
 
-describe("手机首屏：一行顶栏 + 底部五格工具栏", () => {
+describe("手机首屏：一行顶栏 + 底部工具栏（白话过门前四格）", () => {
   it("顶栏只有 返回 · 经名 · 卷；面包屑、经名大标题、出处行、原工具栏不再渲染；没有 AI 浮钮", async () => {
     installMatchMedia("phone");
     const { container } = await renderReader();
@@ -182,7 +182,7 @@ describe("手机首屏：一行顶栏 + 底部五格工具栏", () => {
 
     const bar = container.querySelector(".reader-m-toolbar") as HTMLElement;
     const labels = within(bar).getAllByRole("button").map((b) => b.textContent);
-    expect(labels).toEqual(["目录", "白话", "问小津", "字号与日夜", "更多"]);
+    expect(labels).toEqual(["目录", "问小津", "字号与日夜", "更多"]);
     expect(shell(container).classList.contains("reader-m-shell")).toBe(true);
   });
 
@@ -415,16 +415,14 @@ describe("底部工具栏每一格", () => {
     await waitFor(() => expect(getJuanContent).toHaveBeenCalledWith(TEXT_ID, 2));
   });
 
-  it("白话：开关有状态并记住（fojin.reader.vernacular）", async () => {
+  // 逐段白话第一轮评测不过门（GATE_PARAGRAPH.md），过门前工具栏只有四格、不放出「白话」。
+  // 开关本身的记忆行为由 useReaderVernacularMode.test.tsx 覆盖。
+  it("白话：评测过门前工具栏不显示这一格，只剩四格", async () => {
     installMatchMedia("phone");
-    await renderReader();
-    const btn = screen.getByRole("button", { name: /白话/ });
-    expect(btn.getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(btn);
-    expect(btn.getAttribute("aria-pressed")).toBe("true");
-    expect(localStorage.getItem("fojin.reader.vernacular")).toBe("1");
-    fireEvent.click(btn);
-    expect(btn.getAttribute("aria-pressed")).toBe("false");
+    const { container } = await renderReader();
+    expect(screen.queryByRole("button", { name: /白话/ })).toBeNull();
+    expect(container.querySelector(".reader-m-toolbar.is-4")).not.toBeNull();
+    expect(container.querySelectorAll(".reader-m-toolbar .reader-m-tool")).toHaveLength(4);
   });
 
   it("问小津：打开原来的 AI 解读抽屉", async () => {

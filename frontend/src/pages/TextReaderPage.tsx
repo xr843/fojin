@@ -69,7 +69,7 @@ import {
   ReaderMobileTopBar,
   ReaderMoreSheet,
 } from "../components/reader/ReaderMobileChrome";
-import { useReaderVernacularMode } from "../hooks/useReaderVernacularMode";
+import { PARAGRAPH_VERNACULAR_ENABLED, useReaderVernacularMode } from "../hooks/useReaderVernacularMode";
 import { hasOpenPopover, hasSelection, shouldToggleChrome } from "../utils/readerImmersive";
 
 import "../styles/versions-panel.css";
@@ -1946,6 +1946,7 @@ export default function TextReaderPage() {
             hidden={chromeHidden}
             tocDisabled={!toc?.length && !multiJuan}
             vernacularOn={vernacularOn}
+            showVernacular={PARAGRAPH_VERNACULAR_ENABLED}
             onToc={openMobileToc}
             onToggleVernacular={toggleVernacular}
             onAsk={() => toggleAiPanel(true)}

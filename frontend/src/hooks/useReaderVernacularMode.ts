@@ -1,5 +1,11 @@
 import { useCallback, useSyncExternalStore } from "react";
 
+/**
+ * 逐段白话是否对读者开放。第一轮评测不过门（backend/eval/vernacular/GATE_PARAGRAPH.md：复核后严重 3/40，
+ * 2 段是漏译整句），过门之前工具栏不放出「白话」按钮。过门后改成 true 并接上 ParagraphVernacular。
+ */
+export const PARAGRAPH_VERNACULAR_ENABLED = false;
+
 /** 阅读页「逐段白话」开关的持久化键（设计文档「接口约定」，第二期组件与主会话接线都认这个名字）。 */
 export const READER_VERNACULAR_KEY = "fojin.reader.vernacular";
 

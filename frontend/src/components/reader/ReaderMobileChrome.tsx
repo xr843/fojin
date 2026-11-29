@@ -58,6 +58,7 @@ export function ReaderMobileToolbar({
   hidden,
   tocDisabled,
   vernacularOn,
+  showVernacular,
   onToc,
   onToggleVernacular,
   onAsk,
@@ -67,6 +68,8 @@ export function ReaderMobileToolbar({
   hidden: boolean;
   tocDisabled: boolean;
   vernacularOn: boolean;
+  /** 逐段白话没过评测门之前不显示这一格（PARAGRAPH_VERNACULAR_ENABLED） */
+  showVernacular: boolean;
   onToc: () => void;
   onToggleVernacular: () => void;
   onAsk: () => void;
@@ -76,7 +79,7 @@ export function ReaderMobileToolbar({
   const { t } = useTranslation();
   return (
     <nav
-      className={`reader-m-toolbar${hidden ? " is-hidden" : ""}`}
+      className={`reader-m-toolbar${hidden ? " is-hidden" : ""}${showVernacular ? "" : " is-4"}`}
       aria-label={t("reader.mshell.toolbar")}
       aria-hidden={hidden || undefined}
     >
@@ -84,15 +87,17 @@ export function ReaderMobileToolbar({
         <UnorderedListOutlined />
         <span>{t("reader.mshell.toc")}</span>
       </button>
-      <button
-        type="button"
-        className={`reader-m-tool${vernacularOn ? " is-on" : ""}`}
-        aria-pressed={vernacularOn}
-        onClick={onToggleVernacular}
-      >
-        <TranslationOutlined />
-        <span>{t("reader.mshell.vernacular")}</span>
-      </button>
+      {showVernacular && (
+        <button
+          type="button"
+          className={`reader-m-tool${vernacularOn ? " is-on" : ""}`}
+          aria-pressed={vernacularOn}
+          onClick={onToggleVernacular}
+        >
+          <TranslationOutlined />
+          <span>{t("reader.mshell.vernacular")}</span>
+        </button>
+      )}
       <button type="button" className="reader-m-tool" onClick={onAsk}>
         <RobotOutlined />
         <span>{t("reader.mshell.ask")}</span>

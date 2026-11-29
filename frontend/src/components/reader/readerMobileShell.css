@@ -89,6 +89,12 @@
   font-weight: 600;
 }
 
+.reader-m-back:focus:not(:focus-visible),
+.reader-m-title:focus:not(:focus-visible),
+.reader-m-tool:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .reader-m-title-text {
   display: block;
   white-space: nowrap;
@@ -118,6 +124,10 @@
   background: var(--fj-bg);
   border-top: 1px solid var(--fj-border);
   transition: transform 0.22s ease, visibility 0s linear 0s;
+}
+
+.reader-m-toolbar.is-4 {
+  grid-template-columns: repeat(4, 1fr);
 }
 
 .reader-m-tool {
