@@ -91,6 +91,7 @@ import { expectedFirstTokenSeconds, recordFirstTokenMs } from "../utils/firstTok
 import type { TextId } from "../types/branded";
 import { useNarrowViewport } from "../hooks/useNarrowViewport";
 import { COMPOSER_SHORT_VIEWPORT_QUERY, composerAutoSize } from "./chatComposer";
+import { loadChatDraft, saveChatDraft } from "./chatDraft";
 import { MOD_KEY_LABEL, useChatShortcuts } from "../hooks/useChatShortcuts";
 import { InlineCitation } from "../components/CitationPreview";
 import { CitationPreviewContext } from "../components/citationPreviewContext";
@@ -672,8 +673,13 @@ export default function ChatPage() {
   const [input, setInput] = useState(
     // send=1（小津气泡）与带 context 的 ?q= 都会被下面的 effect 直接发送，
     // 不能再灌进输入框，否则消息发出后草稿里还躺着一份同文。
-    () => (searchParams.get("context") || searchParams.get("send") === "1" ? "" : searchParams.get("q")) ?? "",
+    // 都没有时恢复上次没发出去的草稿（页面意外重载，见 chatDraft.ts）。
+    () =>
+      searchParams.get("context") || searchParams.get("send") === "1"
+        ? ""
+        : (searchParams.get("q") ?? loadChatDraft()),
   );
+  useEffect(() => saveChatDraft(input), [input]);
   // 外部入口（fojin.ai 祖师目录的「依此宗风提问」）用 ?master=<id> 带上宗风。只在挂载时
   // 读一次。id 不认识时 selectedMaster 为 null：界面照常显示「通用助手」，发送时也不带它
   // （见 activeMasterId），所以一个拼错或已下线的链接不会把未知 id 送到后端。

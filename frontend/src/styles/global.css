@@ -863,6 +863,16 @@ em {
   display: flex;
   flex-direction: column;
 }
+/* 问答页关掉手机浏览器的「下拉刷新」（2026-11-29 读者反馈：长问题快写完时页面刷新、白写了）。
+   字多到超过最大行数后输入框内部滚动，往下拖回看前文、滚到框顶后手势传给整页 → 下拉刷新。
+   问答页的滚动都在内部容器里，整页本来就不滚，关掉不影响任何滚动；草稿另有 chatDraft.ts 兜底。 */
+html:has(.chat-input-shell),
+html:has(.chat-input-shell) body {
+  overscroll-behavior-y: none;
+}
+.chat-input-shell textarea {
+  overscroll-behavior: contain;
+}
 .chat-input-shell:focus-within {
   border-color: var(--fj-accent, #8b7355);
   box-shadow: 0 0 0 2px rgba(139, 115, 85, 0.08);
