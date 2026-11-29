@@ -32,6 +32,7 @@ _ID = re.compile(r"^A\d{6}$")
 
 _COPY: dict[str, dict] = {
     "zh": {
+        "burial": "葬",
         "nav": ["佛教史", "AI 问答", "读经", "佛学辞典"],
         "site": "佛津 FoJin",
         "timeline": "中国佛教史长卷",
@@ -50,6 +51,7 @@ _COPY: dict[str, dict] = {
         "people": "人物",
     },
     "zh-Hant": {
+        "burial": "葬",
         "nav": ["佛教史", "AI 問答", "讀經", "佛學辭典"],
         "site": "佛津 FoJin",
         "timeline": "中國佛教史長卷",
@@ -68,6 +70,7 @@ _COPY: dict[str, dict] = {
         "people": "人物",
     },
     "en": {
+        "burial": "burial",
         "nav": ["History", "AI Q&A", "Read", "Dictionary"],
         "site": "FoJin",
         "timeline": "Timeline of Chinese Buddhism",
@@ -203,7 +206,7 @@ def render_person_page(
         parts.append(f"<h2>{_e(c['journey'])}</h2>")
         parts.append(f'<p class="note">{_e(c["journey_note"].format(b=L(journey["b"])))}</p><ol class="j">')
         for s in stops:
-            year = f"（{s['y']}）" if "y" in s else ""
+            year = (f"（{s['y']}）" if "y" in s else "") + (f"（{c['burial']}）" if s.get("burial") else "")
             others = [v["p"] for v in places.get(s["pl"], {}).get("v", []) if v["p"] != p["id"] and v["p"] in by_id][:6]
             also = (
                 f'<div class="note chips">{_e(c["also"])}：{"".join(plink(o) for o in others)}</div>' if others else ""

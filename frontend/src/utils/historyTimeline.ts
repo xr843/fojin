@@ -268,6 +268,8 @@ export interface JourneyStop {
   q: string;
   /** 阅读页那一行 */
   u: string;
+  /** 葬地（DILA 人名库 placeOfBurial，且本传原文写到安葬） */
+  burial?: 1;
 }
 
 export interface Journey {

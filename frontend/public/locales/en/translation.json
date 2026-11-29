@@ -2199,5 +2199,6 @@
   "history.map_journey": "{{n}} · places in the biography",
   "history.person_page": "Person page",
   "history.map_stops": "stops {{n}}",
-  "history.map_more_places": " and {{n}} places"
+  "history.map_more_places": " and {{n}} places",
+  "history.journey_burial": "burial"
 }
