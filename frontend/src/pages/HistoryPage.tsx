@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Helmet } from "react-helmet-async";
 import { useTranslation } from "react-i18next";
@@ -1112,6 +1112,26 @@ export default function HistoryPage() {
             activeStop={activeStop}
             onStop={(i) => pickStop(i, "card")}
             onOpenFromPlace={(id) => openPerson(id, "place")}
+            mapSlot={
+              // 手机上人物卡铺满全屏、长卷旁的地图默认收起，行迹「点一站在地图上看」看不到：卡片里嵌一张小地图（11-29 实测）
+              phone && journey ? (
+                <div className="history-journey-map">
+                  <Suspense fallback={<div className="history-loading"><Spin /></div>}>
+                    <HistoryMap
+                      points={mapModel.points}
+                      edges={mapModel.edges}
+                      focus={mapModel.focus}
+                      dark={dark}
+                      traditional={scriptForLanguage(lang) === "traditional"}
+                      onPick={(id) => openPerson(id, "map")}
+                      onPickStop={(i) => pickStop(i, "map")}
+                      compactAttribution
+                      attribution={t("history.map_attribution")}
+                    />
+                  </Suspense>
+                </div>
+              ) : null
+            }
           />
         )}
       </Drawer>
@@ -1203,6 +1223,7 @@ function PersonCard({
   activeStop,
   onStop,
   onOpenFromPlace,
+  mapSlot = null,
 }: {
   p: HistoryPerson;
   span: PersonSpan | null;
@@ -1215,6 +1236,8 @@ function PersonCard({
   activeStop: number | null;
   onStop: (i: number) => void;
   onOpenFromPlace: (id: string) => void;
+  /** 手机上嵌在行迹上方的小地图 */
+  mapSlot?: ReactNode;
 }) {
   const { t } = useTranslation();
   const years = formatYears(p, t("history.approx"));
@@ -1272,6 +1295,7 @@ function PersonCard({
       {journey && (
         <JourneyList
           p={p}
+          mapSlot={mapSlot}
           journey={journey}
           places={places}
           byId={byId}
@@ -1336,6 +1360,7 @@ function PersonCard({
  */
 function JourneyList({
   p,
+  mapSlot,
   journey,
   places,
   byId,
@@ -1345,6 +1370,7 @@ function JourneyList({
   onOpenPerson,
 }: {
   p: HistoryPerson;
+  mapSlot?: ReactNode;
   journey: Journey;
   places?: Record<string, PlaceVisits>;
   byId: Map<string, HistoryPerson>;
@@ -1364,6 +1390,7 @@ function JourneyList({
     <section className="history-journey">
       <h4>{t("history.journey_title")}</h4>
       <p className="history-journey-note">{t("history.journey_note", { b: L(journey.b) })}</p>
+      {mapSlot}
       <ol ref={listRef}>
         {journey.stops.map((st, i) => {
           const others = (places?.[st.pl]?.v ?? []).filter((v) => v.p !== p.id && byId.has(v.p)).slice(0, 6);
