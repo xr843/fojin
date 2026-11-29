@@ -22,6 +22,7 @@ import {
   type HistoryPerson,
   type Journey,
   type JourneyData,
+  type Meet,
   type PersonSpan,
   type PlaceVisits,
   groupStops,
@@ -1114,6 +1115,7 @@ export default function HistoryPage() {
             activeStop={activeStop}
             onStop={(i) => pickStop(i, "card")}
             onOpenFromPlace={(id) => openPerson(id, "place")}
+            meets={selected ? jData?.meets?.[selected.id] : undefined}
             mapSlot={
               // 手机上人物卡铺满全屏、长卷旁的地图默认收起，行迹「点一站在地图上看」看不到：卡片里嵌一张小地图（11-29 实测）
               phone && journey ? (
@@ -1226,6 +1228,7 @@ function PersonCard({
   onStop,
   onOpenFromPlace,
   mapSlot = null,
+  meets,
 }: {
   p: HistoryPerson;
   span: PersonSpan | null;
@@ -1240,6 +1243,7 @@ function PersonCard({
   onOpenFromPlace: (id: string) => void;
   /** 手机上嵌在行迹上方的小地图 */
   mapSlot?: ReactNode;
+  meets?: Meet[];
 }) {
   const { t } = useTranslation();
   const years = formatYears(p, t("history.approx"));
@@ -1306,6 +1310,33 @@ function PersonCard({
           onStop={onStop}
           onOpenPerson={onOpenFromPlace}
         />
+      )}
+
+      {meets && meets.length > 0 && (
+        <section className="history-meets">
+          <h4>{t("history.meets_title")}</h4>
+          <ul>
+            {meets
+              .filter((m) => byId.has(m.p))
+              .map((m, i) => (
+                <li key={`${m.p}-${m.pl}-${i}`}>
+                  <button type="button" className="history-chip" onClick={() => onOpenFromPlace(m.p)}>
+                    {L(byId.get(m.p)!.n)}
+                  </button>
+                  <span className="history-meets-at">
+                    {L(m.n)}
+                    {m.y !== undefined && ` · ${t("history.journey_year", { y: m.y })}`}
+                  </span>
+                  <p className="history-journey-q">
+                    「{L(m.q)}」
+                    <Link to={m.u} onClick={() => track("history_link", { kind: "meet" })}>
+                      {t("history.journey_read")}
+                    </Link>
+                  </p>
+                </li>
+              ))}
+          </ul>
+        </section>
       )}
 
       {(p.bios.length > 0 || p.men.length > 0) && (

@@ -32,6 +32,7 @@ _ID = re.compile(r"^A\d{6}$")
 
 _COPY: dict[str, dict] = {
     "zh": {
+        "meets": "相遇",
         "burial": "葬",
         "nav": ["佛教史", "AI 问答", "读经", "佛学辞典"],
         "site": "佛津 FoJin",
@@ -51,6 +52,7 @@ _COPY: dict[str, dict] = {
         "people": "人物",
     },
     "zh-Hant": {
+        "meets": "相遇",
         "burial": "葬",
         "nav": ["佛教史", "AI 問答", "讀經", "佛學辭典"],
         "site": "佛津 FoJin",
@@ -70,6 +72,7 @@ _COPY: dict[str, dict] = {
         "people": "人物",
     },
     "en": {
+        "meets": "Encounters",
         "burial": "burial",
         "nav": ["History", "AI Q&A", "Read", "Dictionary"],
         "site": "FoJin",
@@ -116,7 +119,8 @@ def _person_url(base: str, pid: str, lang: SeoLang) -> str:
 
 
 def render_person_page(
-    p: dict, journey: dict | None, places: dict, by_id: dict[str, dict], base: str, lang: SeoLang
+    p: dict, journey: dict | None, places: dict, by_id: dict[str, dict], base: str, lang: SeoLang,
+    meets: list[dict] | None = None,
 ) -> str:
     c = _COPY[lang]
     L = (lambda s: _local(s, lang))  # noqa: E731 — 数据是繁体，简体界面转简
@@ -217,6 +221,17 @@ def render_person_page(
             )
         parts.append("</ol>")
 
+    meets = [m for m in (meets or []) if m["p"] in by_id]
+    if meets:
+        parts.append(f"<h2>{_e(c['meets'])}</h2><ul>")
+        for m in meets:
+            year = f"（{m['y']}）" if "y" in m else ""
+            parts.append(
+                f"<li>{plink(m['p'])} · {_e(L(m['n']))}{_e(year)}"
+                f'<div class="q">「{_e(L(m["q"]))}」<a href="{_e(base + m["u"])}">{_e(c["read"])}</a></div></li>'
+            )
+        parts.append("</ul>")
+
     for key, ids in (("teachers", p.get("te", [])), ("students", p.get("st", []))):
         links = [plink(i) for i in ids if i in by_id]
         if links:
@@ -250,6 +265,7 @@ async def history_person_page(pid: str, request: Request):
     if p is None:
         raise HTTPException(status_code=404, detail="person not found")
     page = render_person_page(
-        p, jdata.get("journeys", {}).get(pid), jdata.get("places", {}), by_id, public_base_url(request), lang
+        p, jdata.get("journeys", {}).get(pid), jdata.get("places", {}), by_id, public_base_url(request), lang,
+        jdata.get("meets", {}).get(pid),
     )
     return HTMLResponse(page, headers={"Cache-Control": "public, max-age=3600"})

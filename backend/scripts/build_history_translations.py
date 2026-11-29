@@ -55,8 +55,11 @@ def _jd_to_year(jd: int) -> int:
     return e // 1461 - 4716 + (12 + 2 - m) // 12
 
 
-def load_eras(sql_path: str) -> dict[str, list[dict]]:
-    """{年号名: [{rank, dyn:[朝代名], years:{第几年: 公元年}}]}，只取中国年号；某年的公元年取该年正月初一"""
+def load_eras(sql_path: str, mid_year: bool = False) -> dict[str, list[dict]]:
+    """{年号名: [{rank, dyn:[朝代名], years:{第几年: 公元年}}]}，只取中国年号；某年的公元年取该年正月初一。
+
+    mid_year=True 改取该年居中的月——武周（690–700）以建子月为岁首，正月初一落在上一个公历年，
+    「聖曆二年己亥」按正月初一会算成 698（实为 699）。行迹引文用这个（2026-11-29）；译经长河保持原口径。"""
     sql = Path(sql_path).read_text(encoding="utf8")
     era_names = collections.defaultdict(list)
     for r in _sql_rows(sql, "t_era_names"):
@@ -68,9 +71,14 @@ def load_eras(sql_path: str) -> dict[str, list[dict]]:
         dyn_names[int(r[0])].append(r[1])
     dyn_type = {int(r[0]): r[1] for r in _sql_rows(sql, "t_dynasty")}
     first: dict[tuple[int, int], int] = {}
+    months: dict[tuple[int, int], list[int]] = collections.defaultdict(list)
     for r in _sql_rows(sql, "t_month"):
         k = (int(r[5]), int(r[1]))
         first[k] = min(first.get(k, int(r[6])), int(r[6]))
+        months[k].append(int(r[6]))
+    if mid_year:
+        # 取当年居中的月：改元那年常只有几个月（元嘉元年自八月起，取第 6 个月就落到次年）
+        first = {k: sorted(v)[len(v) // 2] for k, v in months.items()}
     by_era = collections.defaultdict(dict)
     for (eid, y), jd in first.items():
         by_era[eid][y] = _jd_to_year(jd)

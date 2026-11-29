@@ -52,7 +52,7 @@ COLLECTIONS = {
 DYNASTIES = set(
     "秦 漢 西漢 東漢 後漢 魏 曹魏 北魏 東魏 西魏 晉 西晉 東晉 宋 劉宋 齊 南齊 北齊 梁 陳 周 北周 隋 唐 "
     "後梁 後唐 後晉 後周 遼 金 元 明 清 吳 蜀 前秦 後秦 前涼 後涼 北涼 西涼 南涼 南燕 後燕 前燕 夏 大唐 大宋 大明 "
-    "中國 中華 震旦 華夏 東土 漢地".split()
+    "中國 中華 震旦 華夏 東土 漢地 姚秦 苻秦 符秦 偽秦 劉宋 蕭齊 蕭梁 拓跋 元魏 後魏 李唐 趙宋".split()
 )
 MIN_PLACES = 3
 # 每人站数上限：只是防异常数据的保险。原先 24，把玄奘截在第 24 站健驮逻国——那烂陀、回长安全没了；
@@ -138,13 +138,88 @@ def find_bio_file(bios: dict[str, list[tuple[str, str, str]]], work: str, line: 
     return None
 
 
-async def build(bio_dir: str, place_path: str, people_path: str, out_path: str) -> None:
+def meet_ok(q: str, place: str, names_a: set[str], names_b: set[str]) -> bool:
+    """一句引文能不能算「两人在这里相遇」（11-29 逐条核对后定的规则）：
+    - 两人的名字都要在句里：两字以上的名字照认；单字名（「肇」「遠」）只在分句开头作主语时认——
+      「沙門智藏」里的「智」不是金剛智；
+    - 两人的名字都在地名前后三个分句以内（「會廬山釋慧遠解其擯事，共歸京師，安止道場寺」：去道场寺的不是慧远，
+      靠单字「雲」不在句首排除）；
+    - 名字后接「宗旨/宗風/之道/語錄/偈」是在谈论这个人（「與客論趙州宗旨」），不算见面；
+    - 只是「聞」某人、后面没有往/詣/從/謁…（「聞長安基師新造疏章」），不算见面。"""
+    clauses = re.split(r"[，。；：！？、]", q)
+    ci = next((i for i, c in enumerate(clauses) if place in c), -1)
+    if ci < 0:
+        return False
+
+    def where(names: set[str]) -> int | None:
+        for k, c in enumerate(clauses):
+            for n in names:
+                if len(n) >= 2 and n in c and not re.match(r"(宗旨|宗風|家風|之道|語錄|偈)", c[c.find(n) + len(n):]):
+                    return k
+                if len(n) == 1 and c.startswith(n):
+                    return k
+        return None
+
+    ka, kb = where(names_a), where(names_b)
+    if ka is None or kb is None or abs(ka - ci) > 3 or abs(kb - ci) > 3:
+        return False
+    for n in names_a | names_b:
+        i = q.find(n) if len(n) >= 2 else -1
+        if i > 0 and "聞" in q[max(0, i - 3):i] and not re.search(r"往|詣|從|謁|參|投|依|赴|至", q[i:]):
+            return False
+    return True
+
+
+def era_matcher(eras: dict):
+    """引文里的「年号＋第几年」（「弘始十一年」「貞觀二十二年」）。年号库里两字以上的中国年号，长的先配。"""
+    names = sorted((n for n in eras if len(n) >= 2), key=len, reverse=True)
+    return re.compile("(" + "|".join(map(re.escape, names)) + ")(元|[一二三四五六七八九十百]+)[年載]([甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥])?")
+
+
+def quote_year(q: str, eras: dict, matcher, lo: int | None, hi: int | None, place: str = "") -> int | None:
+    """引文年号 → 公元年。同名年号（太和、永平……）只在本人生卒±2 年内挑，挑不出唯一一个就不给；生卒不明也不给。
+
+    一句里有几个年号时取离地名最近的（先找地名之前最近的一个）：「以儀鳳二年生，至天寶三載……終于衡嶽」
+    说衡岳的是天宝三载，不是生年（11-29 抽查实测）。写了干支的用干支核对，对不上不给。"""
+    if lo is None or hi is None:
+        return None
+    from build_history_translations import _ALIAS, cn, ganzhi
+
+    ms = list(matcher.finditer(q))
+    if not ms:
+        return None
+    at = q.find(place) if place else -1
+    if at >= 0:
+        before = [m for m in ms if m.start() < at]
+        ms = sorted(before, key=lambda m: at - m.start()) + [m for m in ms if m.start() >= at]
+    for m in ms:
+        era, n, gz = m.group(1), cn(m.group(2)), m.group(3)
+        ys = set()
+        for nm in {era, era.translate(_ALIAS)}:
+            for c in eras.get(nm, []):
+                y = c["years"].get(n)
+                if y is not None and lo - 2 <= y <= hi + 2 and (not gz or ganzhi(y) == gz):
+                    ys.add(y)
+        if len(ys) == 1:
+            return ys.pop()
+    return None
+
+
+async def build(bio_dir: str, place_path: str, people_path: str, out_path: str, time_sql: str | None = None) -> None:
     from sqlalchemy import text as sql
 
     from app.database import async_session
     from app.services.urn import reader_path
 
     places = load_places(place_path)
+    # DILA 时间规范库：引文里的年号换公元年（与「译经长河」同一套换算，见 build_history_translations.py）
+    eras: dict = {}
+    if time_sql:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from build_history_translations import load_eras
+
+        eras = load_eras(time_sql, mid_year=True)
+    matcher = era_matcher(eras) if eras else None
     people = json.loads(pathlib.Path(people_path).read_text(encoding="utf-8"))["people"]
 
     # 每部书的传记文件及其行号区间
@@ -199,13 +274,27 @@ async def build(bio_dir: str, place_path: str, people_path: str, out_path: str) 
             text = body[start:end]
             if not text.strip():
                 return None
-            name = next((n for n in names if n and n in text), None)
+            # 地名后紧跟「元年/二年…」的是年号不是地方（「屬天后長安元年」的长安是武周年号，11-29 实测）
+            # 只对本身也是年号的地名（長安、建康）这样判；「安在樊沔十五載」的「十五載」是住了十五年
+            def real_place(n: str) -> bool:
+                return n not in eras or any(
+                    not re.match(r"(元|[一二三四五六七八九十百]+)[年載]", text[m.end():m.end() + 4])
+                    for m in re.finditer(re.escape(n), text)
+                )
+
+            name = next((n for n in names if n and n in text and real_place(n)), None)
             if name is None:
                 return None
             sentences = [x for x in re.split(r"(?<=[。！？；])", text.replace("\n", "")) if x.strip()]
             # 只认原文里真写着这个地名的站：关系点常把地点挂在整段上，切出的那几行未必提到它，
             # 引文里不见地名，读者就看不出这一站说的是什么（11-28 首版实测「沒。」「開霽矣。」）
-            idx = next((i for i, x in enumerate(sentences) if name and name in x), None)
+            idx = next(
+                (i for i, x in enumerate(sentences)
+                 if name and name in x and (name not in eras or any(
+                     not re.match(r"(元|[一二三四五六七八九十百]+)[年載]", x[m.end():m.end() + 4])
+                     for m in re.finditer(re.escape(name), x)))),
+                None,
+            )
             if idx is None:
                 return None
             hit = sentences[idx].strip()
@@ -310,6 +399,10 @@ async def build(bio_dir: str, place_path: str, people_path: str, out_path: str) 
                     # 同一句引文已用作上一站（一句里提到两个地方，后一个多半是别人的去处）
                     if stops and stops[-1]["q"] == q[0]:
                         continue
+                    # 同一地点 + 同一句引文整条路线只用一次（放宽查找窗口后，两个关系点会落到同一句「景龍元年，詣長安」）；
+                    # 一句里列了几处（「於佛授記、天宮、福先等寺」）仍各算一站
+                    if any(st["q"] == q[0] and st["pl"] == pl for st in stops):
+                        continue
                     stop = {"pl": pl, "n": q[2], "lon": lon, "lat": lat, "q": q[0],
                             "u": reader_path(tid, q[1], f"p{nx['l0']}"), "lh": f"{work}_p{nx['l0']}"}
                     if nx["years"]:
@@ -325,6 +418,16 @@ async def build(bio_dir: str, place_path: str, people_path: str, out_path: str) 
                 if qb and re.search(r"葬|塔|窆|闍維|荼毘|茶毘|墳|龕", qb[0]):
                     stops.append({"pl": f"bu:{pid}", "n": qb[2], "lon": bu[0], "lat": bu[1], "q": qb[0],
                                   "u": reader_path(tid, qb[1], f"p{qb[3]}"), "lh": f"{work}_p{qb[3]}", "burial": 1})
+            # 关系点没带年份的站：引文里写了年号就换成公元年（只在本人生卒内挑，11-29）
+            if matcher:
+                lo = (p.get("b") or [None])[0]
+                hi = (p.get("d") or [None, None])[-1]
+                for st in stops:
+                    if "y" not in st:
+                        y = quote_year(st["q"], eras, matcher, lo, hi, st["n"])
+                        if y is not None:
+                            st["y"] = y
+                            st["yq"] = 1  # 年份据引文年号换算
             # 年份只在不倒退时显示：本传里回述旧事（「初什在龜茲」）带的年份不是到达那里的时间
             last_y = None
             for st in stops:
@@ -339,6 +442,54 @@ async def build(bio_dir: str, place_path: str, people_path: str, out_path: str) 
                 seen: set[str] = set()
                 stops = [s for s in stops if not (s["pl"] in seen or seen.add(s["pl"]))][:MAX_STOPS]
             journeys[pid] = {"b": b["t"], "stops": stops}
+
+        # 相遇：所有传记里「两位（佛津收录的）人物 + 地点」的关系点，引文要同时写着两人的名字和这个地名
+        # （「後羅什至姑臧，肇自遠從之」）。记成双方各一条：某人在某地遇到某人（某年），附原文一句。
+        pmap = {p["id"]: p for p in people}
+        meets: dict[str, list[dict]] = defaultdict(list)
+        seen_pair: set[tuple[str, str, str]] = set()
+        for work in COLLECTIONS.values():
+            tid = ids.get(work)
+            if tid is None:
+                continue
+            for path, _first, _last in files[work]:
+                bio = parsed[path]
+                for nx in sorted(bio["nexus"], key=lambda x: x["l0"]):
+                    ps = sorted(x for x in nx["persons"] if x in pmap)
+                    if len(ps) < 2:
+                        continue
+                    for pl in nx["places"]:
+                        if pl not in places:
+                            continue
+                        lon, lat, main, alts = places[pl]
+                        if main in DYNASTIES:
+                            continue
+                        cands = [n for n in dict.fromkeys([bio["surface"].get(pl, ""), main, *alts])
+                                 if n and n not in DYNASTIES and (len(n) > 1 or n == main) and not re.match(r"^[其此彼]", n)]
+                        cands.sort(key=len, reverse=True)
+                        q = await quote(tid, nx["l0"], nx["l1"], cands) if cands else None
+                        if not q:
+                            continue
+                        for i, a_id in enumerate(ps):
+                            for b_id in ps[i + 1:]:
+                                key = (a_id, b_id, pl)
+                                if key in seen_pair:
+                                    continue
+                                names = {x: bio["pnames"].get(x, set()) | {by_name_short(pmap[x])} for x in (a_id, b_id)}
+                                if not meet_ok(q[0], q[2], names[a_id], names[b_id]):
+                                    continue
+                                seen_pair.add(key)
+                                y = nx["years"][0] if nx["years"] else None
+                                if y is None and matcher:
+                                    los = [(pmap[x].get("b") or [None])[0] for x in (a_id, b_id)]
+                                    his = [(pmap[x].get("d") or [None, None])[-1] for x in (a_id, b_id)]
+                                    if None not in los and None not in his:
+                                        y = quote_year(q[0], eras, matcher, max(los), min(his), q[2])
+                                for me_id, other in ((a_id, b_id), (b_id, a_id)):
+                                    meets[me_id].append({
+                                        "p": other, "pl": pl, "n": q[2], "lon": lon, "lat": lat, "q": q[0],
+                                        "u": reader_path(tid, q[1], f"p{nx['l0']}"), **({"y": y} if y else {}),
+                                    })
 
     # 点地溯源：一个地点有哪些（佛津收录的）人在本传里到过
     visits: dict[str, dict] = {}
@@ -356,14 +507,17 @@ async def build(bio_dir: str, place_path: str, people_path: str, out_path: str) 
         "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
         "journeys": journeys,
         "places": place_cards,
+        "meets": {k: sorted(v, key=lambda x: x.get("y", 99999))[:24] for k, v in meets.items()},
     }
     pathlib.Path(out_path).write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     n_stops = sum(len(j["stops"]) for j in journeys.values())
     print(f"行迹 {len(journeys)} 人、{n_stops} 站；带年份 {sum(1 for j in journeys.values() for s in j['stops'] if 'y' in s)} 站；"
-          f"地点卡 {len(place_cards)} 处 → {out_path}")
+          f"地点卡 {len(place_cards)} 处；相遇 {len(meets)} 人、{sum(len(v) for v in meets.values()) // 2} 对次；"
+          f"引文年号补年 {sum(1 for j in journeys.values() for s in j['stops'] if s.get('yq'))} 站 → {out_path}")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 5:
-        sys.exit("用法：build_history_journeys.py <biographies 目录> <place.xml> <history-people.json> <输出 json>")
+    if len(sys.argv) not in (5, 6):
+        sys.exit("用法：build_history_journeys.py <biographies 目录> <place.xml> <history-people.json> <输出 json> "
+                 "[authority_time_chinese.sql]")
     asyncio.run(build(*sys.argv[1:]))
