@@ -539,3 +539,18 @@ async def test_successful_push_is_remembered_and_not_repushed(monkeypatch, tmp_p
         f"{baidu_push.BASE_URL}/texts/9",
         f"{baidu_push.BASE_URL}/texts/3",
     }
+
+
+
+def test_pins_come_first_and_respect_share_and_pushed(tmp_path):
+    """置顶清单：只取还没推过的、最多 share 条；新页没有访问量，靠它排到前面。"""
+    from scripts.baidu_push import load_pins, pick_pins
+
+    f = tmp_path / "pin.txt"
+    f.write_text("https://fojin.app/history/people/A000294\nhttps://fojin.app/history/people/A001583\n"
+                 "https://fojin.app/history/people/A001598\n\nnot-a-url\n", encoding="utf-8")
+    pins = load_pins(str(f))
+    assert len(pins) == 3
+    assert pick_pins(pins, {"https://fojin.app/history/people/A000294"}, 5) == pins[1:]
+    assert pick_pins(pins, set(), 2) == pins[:2]
+    assert load_pins(str(tmp_path / "missing.txt")) == []

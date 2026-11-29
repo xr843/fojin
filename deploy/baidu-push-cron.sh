@@ -37,9 +37,17 @@ cd "$REPO" || { echo "=== $(date -Is) ERROR: cannot cd $REPO" >> "$LOG"; exit 1;
     rm -f "$DIR/priority.tsv.tmp"
     echo "WARN: priority refresh failed, reusing the previous file"
   fi
+  # 置顶：长卷人物独立页（新页无访问量、排名里永远轮不到），每天先推 5 条（2026-11-29）
+  if /usr/bin/python3 deploy/history_people_pin.py "$REPO" > "$DIR/pin.txt.tmp"; then
+    mv "$DIR/pin.txt.tmp" "$DIR/pin.txt"
+  else
+    rm -f "$DIR/pin.txt.tmp"
+    echo "WARN: pin list refresh failed"
+  fi
   docker compose exec -T backend python scripts/baidu_push.py \
     --kind all --limit 10 --token-stdin \
     --state-file /data/baidu-push/state.json \
-    --priority-file /data/baidu-push/priority.tsv "$@" < "$TOKEN"
+    --priority-file /data/baidu-push/priority.tsv \
+    --pin-file /data/baidu-push/pin.txt --pin-share 5 "$@" < "$TOKEN"
   echo "exit=$?"
 } >> "$LOG" 2>&1
