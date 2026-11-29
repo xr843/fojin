@@ -79,3 +79,11 @@ def test_sitemap_lists_every_timeline_person():
         resp = asyncio.run(sitemap.sitemap_history_people())
     body = resp.body.decode()
     assert body.count("<loc>https://fojin.app/history/people/A") == len(PEOPLE["people"]) == 372
+
+
+def test_journey_drops_stops_where_someone_else_moves():
+    """「卑摩後入關中」：入关中的是卑摩罗叉，不是罗什——这一站不该算进罗什的行迹；
+    「後羅什至姑臧，肇自遠從之」：僧肇跟去了，姑臧要留着。"""
+    kmj = JOURNEYS["journeys"]["A001583"]["stops"]
+    assert not any("卑摩後入關中" in s["q"] for s in kmj)
+    assert any(s["n"] == "姑臧" for s in JOURNEYS["journeys"]["A001598"]["stops"])

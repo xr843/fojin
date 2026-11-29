@@ -99,6 +99,10 @@ def parse_bio(path: str) -> dict:
     for m in re.finditer(r'<placeName key="(PL\d+)"[^>]*>([^<]+)</placeName>', s):
         surface.setdefault(m.group(1), m.group(2).strip())
     times = {m.group(1): int(m.group(2)) for m in re.finditer(r'<date key="([^"]+)" from-iso="([+-]\d{4})', s)}
+    # 人名在原文里的写法（「什」「羅什」「卑摩」「卑摩羅叉」）：判断一句话说的是谁
+    pnames: dict[str, set[str]] = defaultdict(set)
+    for m in re.finditer(r'<persName key="(A\d+)"[^>]*>([^<]+)</persName>', s):
+        pnames[m.group(1)].add(m.group(2).strip())
     nexus = []
     for g in re.finditer(r"<linkGrp>(.*?)</linkGrp>", s, re.S):
         body = g.group(1)
@@ -113,7 +117,14 @@ def parse_bio(path: str) -> dict:
             "places": places,
             "years": [times[t] for t in re.findall(r'target="#([^"]+)" type="time"', body) if t in times],
         })
-    return {"first": min(lines) if lines else None, "last": max(lines) if lines else None, "surface": surface, "nexus": nexus}
+    return {"first": min(lines) if lines else None, "last": max(lines) if lines else None, "surface": surface,
+            "nexus": nexus, "pnames": pnames}
+
+
+def by_name_short(p: dict) -> str:
+    """本人在传文里常见的简称：法号后两字（「鳩摩羅什」→「羅什」）；单字简称（「什」）靠 TEI 标注补。"""
+    n = p.get("dn") or p.get("n") or ""
+    return n[-2:] if len(n) >= 2 else n
 
 
 def find_bio_file(bios: dict[str, list[tuple[str, str, str]]], work: str, line: str) -> str | None:
@@ -250,6 +261,26 @@ async def build(bio_dir: str, place_path: str, people_path: str, out_path: str) 
                     i = q[0].find(q[2])
                     if any(x["pl"] == pl for x in stops) and re.search(r"[初先昔嘗曾]", q[0][max(0, i - 4):i]):
                         continue
+                    # 这一站说的是别人：地名所在分句里有同一关系点里其他人的名字、却没有本人
+                    # （「卑摩後入關中」——入关中的是卑摩罗叉，不是罗什）
+                    clause = next((c for c in re.split(r"[，。；：！？、]", q[0]) if q[2] in c), q[0])
+                    me = bio["pnames"].get(pid, set()) | {by_name_short(p)}
+                    others = {n for o in nx["persons"] - {pid} for n in bio["pnames"].get(o, set()) if len(n) >= 2}
+                    # 只认「別人名字 +（副词）+ 移动动词 … 地名」：文言常省主语，「謁廣智於龍翔」去龙翔的是本人，
+                    # 只有别人自己作主语移动的才剔（11-29 宽规则实测误删约一半，故收窄）
+                    mover = re.compile(
+                        "(?:" + "|".join(re.escape(o) for o in sorted(others - me, key=len, reverse=True)) + ")"
+                        r"[後遂乃又亦復便即尋還]?[入至到往赴還歸遊住返詣適]"
+                    ) if others - me else None
+                    if mover and not any(m and m in clause for m in me):
+                        hit = mover.search(clause)
+                        # 例外：紧接的下一分句里本人「從之 / 隨之 / 追」——「後羅什至姑臧，肇自遠從之」僧肇也去了
+                        clauses = re.split(r"[，。；：！？、]", q[0])
+                        ci = next((i for i, c in enumerate(clauses) if q[2] in c), -1)
+                        nxt = clauses[ci + 1] if 0 <= ci < len(clauses) - 1 else ""
+                        follows = any(m and m in nxt for m in me) and re.search(r"從|隨|追", nxt)
+                        if hit and clause.find(q[2], hit.start()) >= 0 and not follows:
+                            continue
                     # 同一句引文已用作上一站（一句里提到两个地方，后一个多半是别人的去处）
                     if stops and stops[-1]["q"] == q[0]:
                         continue
