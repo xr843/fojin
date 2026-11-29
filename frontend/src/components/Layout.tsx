@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, type ReactNode } from "react";
 import { Layout as AntLayout, Typography, Button, Dropdown, Space, Drawer, Modal, Badge } from "antd";
 import { Outlet, useNavigate, useLocation } from "react-router";
 import SwUpdateNotice from "./SwUpdateNotice";
+import BottomTabBar from "./BottomTabBar";
+import InstallBanner from "./InstallBanner";
 import { activeNavPath } from "./navActive";
 
 import AudioPlayerProvider from "../audio/AudioPlayerProvider";
@@ -426,7 +428,7 @@ export default function Layout() {
             </Dropdown>
           ) : (
             <Button
-              className="header-hit"
+              className="header-hit header-login-btn"
               type="text"
               icon={<LoginOutlined />}
               style={{
@@ -447,6 +449,8 @@ export default function Layout() {
           )}
         </Space>
       </Header>
+      {/* 手机「添加到桌面」横条：自己判断该不该出现（手机、第二次访问、未安装、30 天内没关过） */}
+      <InstallBanner />
       <Content id="main-content" style={{ padding: isHome ? 0 : undefined, flex: 1 }} className={isHome ? undefined : "layout-content-inner"}>
         <AudioPlayerProvider>
           <Outlet />
@@ -503,6 +507,9 @@ export default function Layout() {
           <GithubOutlined /> GitHub
         </a>
       </Footer>
+      {/* 手机全局底部 Tab（首页 · 读经 · 问答 · 我的）：≤768px 才渲染，阅读页与问答页不显示；
+          连同页面最底部的等高空白一起渲染。桌面什么都不出。 */}
+      <BottomTabBar />
       <Drawer
         title={t("nav.drawer_title")}
         placement="left"

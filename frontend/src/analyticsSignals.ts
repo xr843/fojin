@@ -9,9 +9,13 @@
  * 3. 自动化：浏览器自报 navigator.webdriver（Puppeteer / Playwright / Selenium 默认如此）的会话
  *    照常记录，只标上 automation，便于单独统计爬虫——不丢弃。
  *
+ * 4. 打开方式：每个会话报一次 `display_mode`（standalone = 从桌面图标以 App 打开 / browser = 浏览器里打开），
+ *    用来数有多少人真的把佛津装成了 App（2026-11-29 第三期）。只有这一个枚举值，不带任何文字。
+ *
  * 没注入统计脚本（自托管者没配 VITE_UMAMI_*）时什么都不做。
  */
 import { useAuthStore } from "./stores/authStore";
+import { isStandalone } from "./utils/pwaInstall";
 
 type Umami = {
   track: (event: string, data?: Record<string, string | number>) => void;
@@ -52,6 +56,30 @@ function whenUmami(fn: (u: Umami) => void, waited = 0): void {
   else if (waited < 15000) window.setTimeout(() => whenUmami(fn, waited + 300), 300);
 }
 
+/** 给组件用的埋点：统计脚本还没就绪就等它（最多 15 秒）；没配统计时什么也不发。 */
+export function trackWhenReady(event: string, data?: Record<string, string | number>): void {
+  if (!import.meta.env.VITE_UMAMI_URL || !import.meta.env.VITE_UMAMI_WEBSITE_ID) return;
+  whenUmami((u) => u.track(event, data));
+}
+
+export const DISPLAY_MODE_SENT_KEY = "fojin.displayModeSent";
+
+/** 本会话还没报过打开方式就报一次。返回这次是否发了。 */
+export function reportDisplayModeOnce(
+  standalone: boolean,
+  send: (mode: "standalone" | "browser") => void,
+  session: Storage = sessionStorage,
+): boolean {
+  try {
+    if (session.getItem(DISPLAY_MODE_SENT_KEY) === "1") return false;
+    session.setItem(DISPLAY_MODE_SENT_KEY, "1");
+  } catch {
+    /* 隐私模式：记不住就每次加载报一次，影响很小 */
+  }
+  send(standalone ? "standalone" : "browser");
+  return true;
+}
+
 export async function memberCode(userId: number): Promise<string> {
   const bytes = new TextEncoder().encode(`${userId}|${MEMBER_SALT}`);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -83,6 +111,9 @@ export function installAnalyticsSignals(): void {
   };
   tag(useAuthStore.getState().user?.id);
   useAuthStore.subscribe((s) => tag(s.user?.id));
+
+  // 4. 打开方式（每会话一次）
+  reportDisplayModeOnce(isStandalone(), (mode) => whenUmami((u) => u.track("display_mode", { mode })));
 
   // 3. 有效访问
   const sent = sentSections();

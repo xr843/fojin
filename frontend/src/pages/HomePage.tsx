@@ -25,6 +25,7 @@ import { getLangName } from "../utils/sourceUrls";
 import { getReadingHistory } from "../utils/readingHistory";
 import { fitSourceNames, pickHan } from "./homeShowcase";
 import { useAuthStore } from "../stores/authStore";
+import { PHONE_VIEWPORT_QUERY, useNarrowViewport } from "../hooks/useNarrowViewport";
 import "../styles/home.css"; // mobile-responsive v2.1
 import { LangAlternates } from "../seo/LangAlternates";
 
@@ -63,6 +64,8 @@ export default function HomePage() {
   // 一次性读取，避免每次 render 触碰 localStorage；「最近阅读」栏移除条目时回写这里，
   // 让下方「读经」卡的「继续读《…》」同步变化
   const [recentReading, setRecentReading] = useState(() => getReadingHistory());
+  // 手机上「接着读」提到首屏最上方（像 App 首页顶部的「继续阅读」）；电脑上留在搜索框下方原处
+  const phone = useNarrowViewport(PHONE_VIEWPORT_QUERY);
 
   const { data: stats } = useQuery({ queryKey: ["stats"], queryFn: getStats });
   const { data: sources } = useQuery({ queryKey: ["sources"], queryFn: getSources, enabled: sourceOpen });
@@ -179,6 +182,7 @@ export default function HomePage() {
         <div className="home-hero-bg">
           <img src="/landscape-bg.webp" alt="" decoding="async" />
         </div>
+        {phone && <HomeRecentReading variant="top" initial={recentReading} onChange={setRecentReading} />}
         <h1 className="home-title">
           <span className="home-title-accent">{t("home.title_accent")}</span>{t("home.title_rest")}
         </h1>
@@ -253,7 +257,7 @@ export default function HomePage() {
         <HomeDaily />
 
         {/* 最近阅读：有本地阅读记录才出现（对标 CBETA Online 首页「最近操作」） */}
-        <HomeRecentReading initial={recentReading} onChange={setRecentReading} />
+        {!phone && <HomeRecentReading initial={recentReading} onChange={setRecentReading} />}
 
         <div className="home-stats" role="group" aria-label={t("home.stat_label")}>
           <div className="home-stat-item">

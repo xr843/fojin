@@ -1,10 +1,10 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, type ReactNode } from "react";
-import { Link, useParams, useNavigate, useSearchParams } from "react-router";
+import { Link, useLocation, useParams, useNavigate, useSearchParams } from "react-router";
 import { extendToSentenceEnd, findQuoteSpans } from "../utils/citationMatch";
 import { useTranslation } from "react-i18next";
 import { Helmet } from "react-helmet-async";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Typography, Spin, Button, Select, Breadcrumb, Row, Col, message, Tooltip, Tag, Popover, Dropdown, Drawer, theme, type MenuProps } from "antd";
+import { Typography, Spin, Button, Select, Breadcrumb, Row, Col, message, Tooltip, Tag, Popover, Dropdown, Drawer, type MenuProps } from "antd";
 import { getLastPosition, recordReading } from "../utils/readingHistory";
 import { localizeTitle } from "../utils/hanScript";
 import {
@@ -23,7 +23,6 @@ import {
   DownloadOutlined,
   SoundOutlined,
   ExportOutlined,
-  EllipsisOutlined,
   CheckOutlined,
   UnorderedListOutlined,
   NumberOutlined,
@@ -62,6 +61,16 @@ import ReaderAIPanel from "../components/ReaderAIPanel";
 import { clearExcerptPaint, paintExcerpts } from "../utils/excerptHighlight";
 import { captureScrollAnchor, findScrollContainer, restoreScrollAnchor, type ScrollAnchor } from "../utils/scrollAnchor";
 import ReaderParallelPanel from "../components/ReaderParallelPanel";
+import {
+  ReaderAppearanceSheet,
+  ReaderInfoSheet,
+  ReaderJuanListSheet,
+  ReaderMobileToolbar,
+  ReaderMobileTopBar,
+  ReaderMoreSheet,
+} from "../components/reader/ReaderMobileChrome";
+import { PARAGRAPH_VERNACULAR_ENABLED, useReaderVernacularMode } from "../hooks/useReaderVernacularMode";
+import { hasOpenPopover, hasSelection, shouldToggleChrome } from "../utils/readerImmersive";
 
 import "../styles/versions-panel.css";
 import "../styles/reader.css";
@@ -351,6 +360,7 @@ function getInitialFontSize(): number {
 export default function TextReaderPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const textId = Number(id);
   const initialJuanParam = searchParams.get("juan");
@@ -840,10 +850,10 @@ export default function TextReaderPage() {
   // narrow 布局从不锁高（见 reader-ai-active 的条件），滚动的永远是 document，直接读 window.scrollY；
   // 抽屉/双语栏里的内部滚动经捕获阶段也会到这里，但 scrollY 不变，delta=0 被忽略。
   const phone = useNarrowViewport(PHONE_VIEWPORT_QUERY);
-  const { token: antdToken } = theme.useToken();
   const [fabTucked, setFabTucked] = useState(false);
   useEffect(() => {
-    if (!narrow) return;
+    // 手机另有一套（上下栏随滚动收放，见下一个 effect）；这里只管平板（769–1024）的浮钮
+    if (!narrow || phone) return;
     let last = window.scrollY;
     const onScroll = () => {
       const y = window.scrollY;
@@ -860,8 +870,64 @@ export default function TextReaderPage() {
     };
     window.addEventListener("scroll", onScroll, { passive: true, capture: true });
     return () => window.removeEventListener("scroll", onScroll, { capture: true });
-  }, [narrow]);
-  const fabHidden = narrow && fabTucked;
+  }, [narrow, phone]);
+
+  // 手机沉浸模式：顶栏与底部工具栏往下读时收起、往回滑时出现（门槛与浮钮同一套）；
+  // 轻点正文空白 / 普通文字也能手动切换（见下面的点按 effect）。离顶部近、到经末时总是出现：
+  // 顶部是刚进来找工具的时候，经末要能点到「下一卷」。
+  const [chromeHidden, setChromeHidden] = useState(false);
+  useEffect(() => {
+    if (!phone) return;
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const nearEnd = document.documentElement.scrollHeight - (y + window.innerHeight) < FAB_REVEAL_NEAR_END;
+      if (nearEnd || y < FAB_TUCK_MIN_OFFSET) {
+        setChromeHidden(false);
+        last = y;
+        return;
+      }
+      const delta = y - last;
+      if (Math.abs(delta) < FAB_SCROLL_JITTER) return;
+      setChromeHidden(delta > 0);
+      last = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    return () => window.removeEventListener("scroll", onScroll, { capture: true });
+  }, [phone]);
+  const fabHidden = phone ? chromeHidden : narrow && fabTucked;
+
+  // 轻点正文 → 切换上下栏。点到链接、行号、校勘 [n]、夹注、浮层，或这一下是用来关浮层 /
+  // 取消划选的，或是长按（划词），一律不切换，照原逻辑处理 —— 判据见 utils/readerImmersive.ts。
+  // 只看按下那一刻的浮层状态：document 的 mousedown 会先把辞典浮层关掉，等到 click 再看就晚了。
+  const overlayOpenRef = useRef(false);
+  useEffect(() => {
+    overlayOpenRef.current = dictPopover.visible || !!lineLocator;
+  }, [dictPopover.visible, lineLocator]);
+  useEffect(() => {
+    const el = readerContentRef.current;
+    if (!phone || !el) return;
+    let down: { at: number; overlay: boolean; selection: boolean } | null = null;
+    const onDown = () => {
+      down = { at: Date.now(), overlay: overlayOpenRef.current || hasOpenPopover(), selection: hasSelection() };
+    };
+    const onClick = (e: MouseEvent) => {
+      const d = down;
+      down = null;
+      const toggle = shouldToggleChrome(e.target, {
+        overlayOpenAtDown: d?.overlay ?? (overlayOpenRef.current || hasOpenPopover()),
+        selectionAtDown: d?.selection ?? false,
+        pressMs: d ? Date.now() - d.at : null,
+      });
+      if (toggle) setChromeHidden((v) => !v);
+    };
+    el.addEventListener("pointerdown", onDown, true);
+    el.addEventListener("click", onClick);
+    return () => {
+      el.removeEventListener("pointerdown", onDown, true);
+      el.removeEventListener("click", onClick);
+    };
+  }, [phone]);
 
   const scrollToTop = useCallback(() => {
     const el = readerContentRef.current;
@@ -1372,6 +1438,70 @@ export default function TextReaderPage() {
       : []),
   ];
 
+  // 选择框只有约 110–122px（桌面 140 宽、手机按剩余空间伸缩）：「第 22 卷 (9,820字)」
+  // 要 131px、英文要 175px，会被截成「第 22 卷 (9,8…」。选中项只显示卷次，字数留在
+  // 展开后的选项里 —— 字数是挑卷时才用得上的信息，认出「现在在哪一卷」只需卷次。
+  // 下拉层默认与选择框同宽，选项照样被截，所以放宽到 232px（最长的
+  // 「Fascicle 600 (12,345 chars)」约 215px；传数字而非 false，保留虚拟滚动 ——
+  // 大般若經有 600 卷）。桌面放在工具栏、手机放在顶栏，同一个控件。
+  const juanOptions =
+    juanList?.juans.map((j) => ({
+      value: j.juan_num,
+      label: t("reader.juan.option", {
+        n: j.juan_num,
+        chars: j.char_count.toLocaleString(),
+      }),
+    })) || [{ value: 1, label: t("reader.juan.first") }];
+  const juanSelect = (
+    <Select
+      className="juan-select"
+      value={juanNum}
+      onChange={setJuanNum}
+      labelRender={({ value }) => t("reader.juan.option_short", { n: value })}
+      popupMatchSelectWidth={232}
+      options={juanOptions}
+    />
+  );
+  const compareSelect = langData && langData.languages.length > 1 ? (
+    <Select
+      value={compareLang}
+      onChange={(val) => setCompareLang(val || null)}
+      placeholder={t("reader.compare.placeholder")}
+      allowClear
+      style={{ width: 120 }}
+    >
+      {langData.languages
+        .filter((l) => l !== langData.default_lang)
+        .map((l) => (
+          <Select.Option key={l} value={l}>{getLangLabel(l)}</Select.Option>
+        ))
+      }
+    </Select>
+  ) : null;
+
+  // 手机外壳的几张底部抽屉与白话开关
+  const [vernacularOn, setVernacularOn] = useReaderVernacularMode();
+  const [mInfoOpen, setMInfoOpen] = useState(false);
+  const [mMoreOpen, setMMoreOpen] = useState(false);
+  const [mAppearanceOpen, setMAppearanceOpen] = useState(false);
+  const [mJuanListOpen, setMJuanListOpen] = useState(false);
+  const readerTitle = content?.title_zh || juanList?.title_zh || t("reader.loading");
+  const goBack = () => {
+    // 从站内点进来的（有上一页）退回上一页；直接打开链接进来的，退到这部经的详情页
+    if (location.key !== "default") navigate(-1);
+    else navigate(`/texts/${textId}`);
+  };
+  const openMobileToc = () => {
+    if (toc?.length) setTocOpen(true);
+    else setMJuanListOpen(true);
+  };
+  const toggleVernacular = () => {
+    const next = !vernacularOn;
+    setVernacularOn(next);
+    if (typeof umami !== "undefined") umami.track("reader_vernacular_toggle", { id: textId, on: next ? 1 : 0 });
+    message.info(t(next ? "reader.mshell.vernacular_on" : "reader.mshell.vernacular_off"), 1.5);
+  };
+
   // 关闭态的入口：两种形态（内联 / 抽屉）共用同一颗浮动按钮。
   const aiFab = (
     <Tooltip title={t("reader.ai.title")} placement="left">
@@ -1388,7 +1518,11 @@ export default function TextReaderPage() {
   );
 
   return (
-    <div className={`reader-with-sidebar${!narrow && (aiPanelOpen || parallelPanelOpen) ? " reader-ai-active" : ""}`}>
+    <div
+      className={`reader-with-sidebar${!narrow && (aiPanelOpen || parallelPanelOpen) ? " reader-ai-active" : ""}${
+        phone ? ` reader-m-shell${chromeHidden ? " reader-m-immersive" : ""}` : ""
+      }`}
+    >
     <div className={`reader-container${compareLang ? " reader-bilingual" : ""}`}>
       <Helmet>
         <title>
@@ -1398,6 +1532,16 @@ export default function TextReaderPage() {
         </title>
       </Helmet>
 
+      {phone ? (
+        <ReaderMobileTopBar
+          title={readerTitle}
+          juanSelect={juanSelect}
+          hidden={chromeHidden}
+          onBack={goBack}
+          onTitleClick={() => setMInfoOpen(true)}
+        />
+      ) : (
+      <>
       <Breadcrumb
         className="reader-breadcrumb"
         items={[
@@ -1427,7 +1571,7 @@ export default function TextReaderPage() {
       {/* Header */}
       <div className="reader-header">
         <Typography.Title level={3} style={{ marginBottom: 4 }}>
-          {content?.title_zh || juanList?.title_zh || t("reader.loading")}
+          {readerTitle}
           {content?.canon_label && (
             <Tooltip
               title={t("reader.canon.tooltip")}
@@ -1453,28 +1597,7 @@ export default function TextReaderPage() {
         <SourceAttribution textId={textId} />
 
         <div className="reader-nav">
-          {/* 选择框只有约 110–122px（桌面 140 宽、手机按剩余空间伸缩）：「第 22 卷 (9,820字)」
-              要 131px、英文要 175px，会被截成「第 22 卷 (9,8…」。选中项只显示卷次，字数留在
-              展开后的选项里 —— 字数是挑卷时才用得上的信息，认出「现在在哪一卷」只需卷次。
-              下拉层默认与选择框同宽，选项照样被截，所以放宽到 232px（最长的
-              「Fascicle 600 (12,345 chars)」约 215px；传数字而非 false，保留虚拟滚动 ——
-              大般若經有 600 卷）。 */}
-          <Select
-            className="juan-select"
-            value={juanNum}
-            onChange={setJuanNum}
-            labelRender={({ value }) => t("reader.juan.option_short", { n: value })}
-            popupMatchSelectWidth={232}
-            options={
-              juanList?.juans.map((j) => ({
-                value: j.juan_num,
-                label: t("reader.juan.option", {
-                  n: j.juan_num,
-                  chars: j.char_count.toLocaleString(),
-                }),
-              })) || [{ value: 1, label: t("reader.juan.first") }]
-            }
-          />
+          {juanSelect}
           {multiJuan && (
             <div className="nav-btn-group">
               <Button
@@ -1496,36 +1619,7 @@ export default function TextReaderPage() {
               </Button>
             </div>
           )}
-          {phone ? (
-            <Dropdown
-              trigger={["click"]}
-              placement="bottomRight"
-              rootClassName="reader-more-dropdown"
-              menu={{ items: moreMenuItems }}
-              popupRender={(menu) => (
-                // 菜单与字号行包成一张卡：底色/阴影取 antd 浮层 token，暗色主题跟着变
-                <div
-                  className="reader-more-popup"
-                  style={{
-                    background: antdToken.colorBgElevated,
-                    borderRadius: antdToken.borderRadiusLG,
-                    boxShadow: antdToken.boxShadowSecondary,
-                  }}
-                >
-                  {menu}
-                  <div className="reader-more-font">
-                    <span className="reader-more-font-label">{t("reader.font.size")}</span>
-                    {fontControls}
-                  </div>
-                </div>
-              )}
-            >
-              <Button className="reader-more-btn" icon={<EllipsisOutlined />}>
-                {t("reader.nav.more")}
-              </Button>
-            </Dropdown>
-          ) : (
-            <>
+          <>
               {toc?.length ? (
                 <Tooltip title={t("reader.toc.tooltip")}>
                   <Button size="small" icon={<UnorderedListOutlined />} onClick={() => setTocOpen(true)}>
@@ -1623,25 +1717,11 @@ export default function TextReaderPage() {
               )}
               {fontControls}
             </>
-          )}
-          {langData && langData.languages.length > 1 && (
-            <Select
-              value={compareLang}
-              onChange={(val) => setCompareLang(val || null)}
-              placeholder={t("reader.compare.placeholder")}
-              allowClear
-              style={{ width: 120 }}
-            >
-              {langData.languages
-                .filter((l) => l !== langData.default_lang)
-                .map((l) => (
-                  <Select.Option key={l} value={l}>{getLangLabel(l)}</Select.Option>
-                ))
-              }
-            </Select>
-          )}
+          {compareSelect}
         </div>
       </div>
+      </>
+      )}
 
       {/* Content */}
       <div
@@ -1828,6 +1908,14 @@ export default function TextReaderPage() {
         </div>
       )}
 
+      {/* 手机：经名下的出处行不再常驻，经末补一行署名 —— 不点任何按钮也看得到出处（许可义务）；
+          「更多」与点经名的信息面板里也各有一份。 */}
+      {phone && content && (
+        <div className="reader-m-colophon">
+          <SourceAttribution textId={textId} />
+        </div>
+      )}
+
       {toc?.length ? (
         <ReaderTocDrawer
           open={tocOpen}
@@ -1851,6 +1939,51 @@ export default function TextReaderPage() {
         visible={annotationOpen}
         onClose={() => setAnnotationOpen(false)}
       />
+
+      {phone && (
+        <>
+          <ReaderMobileToolbar
+            hidden={chromeHidden}
+            tocDisabled={!toc?.length && !multiJuan}
+            vernacularOn={vernacularOn}
+            showVernacular={PARAGRAPH_VERNACULAR_ENABLED}
+            onToc={openMobileToc}
+            onToggleVernacular={toggleVernacular}
+            onAsk={() => toggleAiPanel(true)}
+            onAppearance={() => setMAppearanceOpen(true)}
+            onMore={() => setMMoreOpen(true)}
+          />
+          <ReaderInfoSheet
+            open={mInfoOpen}
+            onClose={() => setMInfoOpen(false)}
+            title={readerTitle}
+            textId={textId}
+            canonLabel={content?.canon_label}
+          />
+          <ReaderMoreSheet
+            open={mMoreOpen}
+            onClose={() => setMMoreOpen(false)}
+            items={moreMenuItems}
+            extra={compareSelect}
+            textId={textId}
+            canonLabel={content?.canon_label}
+          />
+          <ReaderAppearanceSheet
+            open={mAppearanceOpen}
+            onClose={() => setMAppearanceOpen(false)}
+            fontControls={fontControls}
+          />
+          {!toc?.length && (
+            <ReaderJuanListSheet
+              open={mJuanListOpen}
+              onClose={() => setMJuanListOpen(false)}
+              juans={juanOptions}
+              current={juanNum}
+              onPick={setJuanNum}
+            />
+          )}
+        </>
+      )}
 
     </div>
 
@@ -1890,7 +2023,8 @@ export default function TextReaderPage() {
             onSelectedTextConsumed={handleSelectedTextConsumed}
           />
         </Drawer>
-        {!aiPanelOpen && aiFab}
+        {/* 手机：入口在底部工具栏的「问小津」，不再另挂浮钮 */}
+        {!aiPanelOpen && !phone && aiFab}
       </>
     ) : aiPanelOpen ? (
       <>
