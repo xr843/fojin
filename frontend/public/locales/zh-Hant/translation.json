@@ -2178,5 +2178,14 @@
   "reader.mshell.theme_system": "跟隨系統",
   "reader.mshell.source_section": "出處",
   "reader.mshell.info_title": "經典資訊",
-  "reader.mshell.juan_list": "卷目"
+  "reader.mshell.juan_list": "卷目",
+  "nav.tab_home": "首頁",
+  "nav.tab_chat": "問答",
+  "nav.tab_me": "我的",
+  "nav.tabs_label": "底部導覽",
+  "install.label": "加到桌面",
+  "install.android_text": "加到桌面，像 App 一樣開啟",
+  "install.android_btn": "加入",
+  "install.ios_text": "加入主畫面：點底部「分享」按鈕，再選「加入主畫面」",
+  "install.dismiss": "關閉"
 }

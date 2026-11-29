@@ -2178,5 +2178,14 @@
   "reader.mshell.theme_system": "System",
   "reader.mshell.source_section": "Source",
   "reader.mshell.info_title": "About this text",
-  "reader.mshell.juan_list": "Fascicles"
+  "reader.mshell.juan_list": "Fascicles",
+  "nav.tab_home": "Home",
+  "nav.tab_chat": "Ask",
+  "nav.tab_me": "Me",
+  "nav.tabs_label": "Bottom navigation",
+  "install.label": "Add to home screen",
+  "install.android_text": "Add FoJin to your home screen and open it like an app",
+  "install.android_btn": "Add",
+  "install.ios_text": "Add to Home Screen: tap the Share button at the bottom, then choose “Add to Home Screen”",
+  "install.dismiss": "Close"
 }
