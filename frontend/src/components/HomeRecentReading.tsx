@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { CloseOutlined } from "@ant-design/icons";
 import { removeReading, type ReadingEntry } from "../utils/readingHistory";
+import { trackWhenReady } from "../analyticsSignals";
 
 export const HOME_RECENT_MAX = 3;
 
@@ -43,8 +44,8 @@ export default function HomeRecentReading({
             <Link
               to={`/texts/${e.textId}/read?juan=${e.juan}`}
               className="home-recent-open"
-              data-umami-event="home_recent_read"
               title={`《${e.title}》${t("home.juan_n", { n: e.juan })}`}
+              onClick={() => trackWhenReady("home_recent_read")}
             >
               <span className="home-recent-title">《{e.title}》</span>
               <span className="home-recent-meta">{t("home.juan_n", { n: e.juan })}</span>

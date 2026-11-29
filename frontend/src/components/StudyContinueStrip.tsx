@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { getStudyMemory } from "../api/client";
 import { localizeTitle } from "../utils/hanScript";
 import "../styles/study-memory.css";
+import { trackWhenReady } from "../analyticsSignals";
 
 const MAX_CHIPS = 3;
 
@@ -31,8 +32,7 @@ export default function StudyContinueStrip() {
               key={`r${r.text_id}`}
               className="study-continue-chip"
               to={`/texts/${r.text_id}/read?juan=${r.juan_num}`}
-              data-umami-event="study_memory_continue"
-              data-umami-event-kind="reading"
+              onClick={() => trackWhenReady("study_memory_continue", { kind: "reading" })}
             >
               《{localizeTitle(r.title_zh, lang)}》{t("study_memory.juan", { n: r.juan_num })}
             </Link>
@@ -42,8 +42,7 @@ export default function StudyContinueStrip() {
               key={`t${tp.session_id}`}
               className="study-continue-chip"
               to={`/chat?s=${tp.session_id}`}
-              data-umami-event="study_memory_continue"
-              data-umami-event-kind="topic"
+              onClick={() => trackWhenReady("study_memory_continue", { kind: "topic" })}
             >
               {tp.title}
             </Link>

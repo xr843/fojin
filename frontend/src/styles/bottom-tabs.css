@@ -41,7 +41,14 @@ html.fj-has-bottom-tabs {
 }
 .bottom-tab-icon { font-size: 20px; line-height: 1; }
 .bottom-tab-label { font-size: 12px; line-height: 16px; white-space: nowrap; }
-.bottom-tab.is-active { color: var(--fj-accent); font-weight: 600; }
+/* antd 给所有 a:hover / a:active 上蓝色；触屏上点过的链接会一直停在 hover，曾把点过的那格染成蓝色（真机实测） */
+.bottom-tab:hover,
+.bottom-tab:active,
+.bottom-tab:focus { color: var(--fj-ink-muted); }
+.bottom-tab.is-active,
+.bottom-tab.is-active:hover,
+.bottom-tab.is-active:active,
+.bottom-tab.is-active:focus { color: var(--fj-accent); font-weight: 600; }
 .bottom-tab:focus-visible { outline: 2px solid var(--fj-gold); outline-offset: -4px; }
 
 /* ---- 其他贴视口底的浮动元素让出 Tab 的高度（只在 Tab 显示时生效） ---- */
