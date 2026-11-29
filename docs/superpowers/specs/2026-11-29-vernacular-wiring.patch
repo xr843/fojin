@@ -1,0 +1,87 @@
+diff --git a/frontend/src/pages/TextReaderPage.tsx b/frontend/src/pages/TextReaderPage.tsx
+index 32c28af4..851a0461 100644
+--- a/frontend/src/pages/TextReaderPage.tsx
++++ b/frontend/src/pages/TextReaderPage.tsx
+@@ -1,4 +1,4 @@
+-import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, type ReactNode } from "react";
++import { Fragment, useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, type ReactNode } from "react";
+ import { Link, useLocation, useParams, useNavigate, useSearchParams } from "react-router";
+ import { extendToSentenceEnd, findQuoteSpans } from "../utils/citationMatch";
+ import { useTranslation } from "react-i18next";
+@@ -95,6 +95,7 @@ const FAB_REVEAL_NEAR_END = 120;
+ const FAB_SCROLL_JITTER = 8;
+ 
+ import { reflowText, type TextSegment } from "../utils/textReflow";
++import ParagraphVernacular from "../components/reader/ParagraphVernacular";
+ 
+ 
+ type TFn = (key: string, opts?: Record<string, unknown>) => string;
+@@ -254,6 +255,10 @@ function renderSegmentChildren(seg: Extract<TextSegment, { text: string }>, ctx:
+   return nodes;
+ }
+ 
++/** 逐段白话：短于此的正文段（「如是我聞：」这类引导句）不配白话；前后文各取这么多字。与评测口径一致。 */
++const VERNACULAR_MIN_PARAGRAPH = 20;
++const VERNACULAR_CONTEXT = 150;
++
+ function renderSegment(seg: TextSegment, i: number, ctx?: ReaderCtx) {
+   if (seg.type === "break") return <br key={i} />;
+   const children = ctx ? renderSegmentChildren(seg, ctx) : seg.text;
+@@ -1015,6 +1020,23 @@ export default function TextReaderPage() {
+     () => (contentText ? reflowText(contentText) : []),
+     [contentText],
+   );
++  const [vernacularOn, setVernacularOn] = useReaderVernacularMode();
++  // 手机逐段白话（第二期）：只给 ≥20 字的正文段配白话；前后文 = 相邻各段拼接后各取 150 字。
++  // 口径与评测样本完全一致（backend/eval/vernacular/sample_paragraph.mjs、GATE_PARAGRAPH.md），改这里要重评。
++  const vernacularContexts = useMemo(() => {
++    if (!vernacularOn || !phone || !reflowedContent.length) return null;
++    const texts = reflowedContent.map((x) => ("text" in x ? x.text : ""));
++    const m = new Map<number, { before: string; after: string; first: boolean }>();
++    reflowedContent.forEach((seg, i) => {
++      if (seg.type !== "prose" || seg.text.trim().length < VERNACULAR_MIN_PARAGRAPH) return;
++      m.set(i, {
++        before: texts.slice(0, i).join("").slice(-VERNACULAR_CONTEXT),
++        after: texts.slice(i + 1).join("").slice(0, VERNACULAR_CONTEXT),
++        first: m.size === 0,
++      });
++    });
++    return m;
++  }, [vernacularOn, phone, reflowedContent]);
+   const reflowedCompare = useMemo(
+     () => (compareText ? reflowText(compareText) : []),
+     [compareText],
+@@ -1480,7 +1502,6 @@ export default function TextReaderPage() {
+   ) : null;
+ 
+   // 手机外壳的几张底部抽屉与白话开关
+-  const [vernacularOn, setVernacularOn] = useReaderVernacularMode();
+   const [mInfoOpen, setMInfoOpen] = useState(false);
+   const [mMoreOpen, setMMoreOpen] = useState(false);
+   const [mAppearanceOpen, setMAppearanceOpen] = useState(false);
+@@ -1772,7 +1793,24 @@ export default function TextReaderPage() {
+             className="reader-body"
+             style={{ "--reader-font-size": `${fontSize}px` } as React.CSSProperties}
+           >
+-            {reflowedContent.map((seg, i) => renderSegment(seg, i, readerCtx))}
++            {vernacularContexts
++              ? reflowedContent.map((seg, i) => {
++                  const ctx = vernacularContexts.get(i);
++                  if (!ctx || seg.type !== "prose") return renderSegment(seg, i, readerCtx);
++                  return (
++                    <Fragment key={i}>
++                      {renderSegment(seg, i, readerCtx)}
++                      <ParagraphVernacular
++                        textId={Number(textId)}
++                        paragraph={seg.text}
++                        before={ctx.before}
++                        after={ctx.after}
++                        fullLabel={ctx.first}
++                      />
++                    </Fragment>
++                  );
++                })
++              : reflowedContent.map((seg, i) => renderSegment(seg, i, readerCtx))}
+           </div>
+         )
+       ) : (
