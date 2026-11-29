@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { festivalName, passageFontFamily, passageInScript, pickDaily, quotePassage, splitClauses } from "../utils/dailyPassage";
+import { trackWhenReady } from "../analyticsSignals";
 
 /**
  * 首页「今日经句」：直接显示当天那一句（北京时间零点换），点进 /daily 看白话、做分享图、读原文。
@@ -18,7 +19,7 @@ export default function HomeDaily() {
   const label = festivalName(festival, lang) ?? t("daily.home_tag");
 
   return (
-    <Link to="/daily" className="home-daily" data-umami-event="home_daily" aria-label={`${label}：${quoted} ——《${title}》`}>
+    <Link to="/daily" className="home-daily" aria-label={`${label}：${quoted} ——《${title}》`} onClick={() => trackWhenReady("home_daily")}>
       <span className={festival ? "home-daily-label home-daily-label--festival" : "home-daily-label"}>{label}</span>
       <span className="home-daily-text" lang="zh" style={{ fontFamily: passageFontFamily(lang) }}>
         {splitClauses(quoted).map((c, i) => (

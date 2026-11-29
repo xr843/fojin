@@ -28,6 +28,7 @@ import { useAuthStore } from "../stores/authStore";
 import { PHONE_VIEWPORT_QUERY, useNarrowViewport } from "../hooks/useNarrowViewport";
 import "../styles/home.css"; // mobile-responsive v2.1
 import { LangAlternates } from "../seo/LangAlternates";
+import { trackWhenReady } from "../analyticsSignals";
 
 const GUEST_TIP_KEY = "fojin.home.guestTipDismissed";
 
@@ -282,9 +283,8 @@ export default function HomePage() {
               卡片也不放；/verify、/map、/collections 路由仍可直达。导航增减时这里同步改。 */}
           <Link
             className="home-feature-card"
-            data-umami-event="home_card"
-            data-umami-event-card="chat"
             to={sc.chat ? `/chat?q=${encodeURIComponent(sc.chat)}` : "/chat"}
+            onClick={() => trackWhenReady("home_card", { card: "chat" })}
           >
             <RobotOutlined className="home-feature-icon" />
             <div className="home-feature-title">{t("home.feature_chat_title")}</div>
@@ -295,13 +295,12 @@ export default function HomePage() {
           {/* 读经卡：有本地阅读记录就直达上次读到的卷，否则去 /read。 */}
           <Link
             className="home-feature-card"
-            data-umami-event="home_card"
-            data-umami-event-card={recentReading[0] ? "read_continue" : "read"}
             to={
               recentReading[0]
                 ? `/texts/${recentReading[0].textId}/read?juan=${recentReading[0].juan}`
                 : "/read"
             }
+            onClick={() => trackWhenReady("home_card", { card: recentReading[0] ? "read_continue" : "read" })}
           >
             <ReadOutlined className="home-feature-icon" />
             <div className="home-feature-title">{t("home.feature_read_title")}</div>
@@ -313,9 +312,8 @@ export default function HomePage() {
           </Link>
           <Link
             className="home-feature-card"
-            data-umami-event="home_card"
-            data-umami-event-card="dict"
             to={sc.dict ? `/dictionary?q=${encodeURIComponent(sc.dict.term)}` : "/dictionary"}
+            onClick={() => trackWhenReady("home_card", { card: "dict" })}
           >
             <FileTextOutlined className="home-feature-icon" />
             <div className="home-feature-title">{t("home.feature_dict_title")}</div>
@@ -327,9 +325,8 @@ export default function HomePage() {
           </Link>
           <Link
             className="home-feature-card"
-            data-umami-event="home_card"
-            data-umami-event-card="sources"
             to="/sources"
+            onClick={() => trackWhenReady("home_card", { card: "sources" })}
           >
             <DatabaseOutlined className="home-feature-icon" />
             <div className="home-feature-title">{t("home.feature_sources_title")}</div>
@@ -344,9 +341,8 @@ export default function HomePage() {
           </Link>
           <Link
             className="home-feature-card"
-            data-umami-event="home_card"
-            data-umami-event-card="history"
             to="/history"
+            onClick={() => trackWhenReady("home_card", { card: "history" })}
           >
             <ApartmentOutlined className="home-feature-icon" />
             <div className="home-feature-title">{t("home.feature_history_title")}</div>

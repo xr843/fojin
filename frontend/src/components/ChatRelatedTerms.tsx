@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { getRelatedTerms } from "../api/client";
 import { localizeHan, localizeProse } from "../utils/hanScript";
+import { trackWhenReady } from "../analyticsSignals";
 
 /**
  * 问答回答下方的「相关词条」（借鉴如是佛典 AI 问答，2026-11-25）：读者问题里的名相，在中文释义类
@@ -36,8 +37,7 @@ export default function ChatRelatedTerms({ question }: { question: string }) {
             key={c.id}
             className="chat-related-term"
             to={`/dictionary?q=${encodeURIComponent(c.headword)}&source=${encodeURIComponent(c.source_code)}`}
-            data-umami-event="chat_related_term"
-            data-umami-event-source={c.source_code}
+            onClick={() => trackWhenReady("chat_related_term", { source: c.source_code })}
           >
             <span className="chat-related-term-top">
               <span className="chat-related-term-tag">{t("chat.related_terms.tag")}</span>
@@ -56,7 +56,7 @@ export default function ChatRelatedTerms({ question }: { question: string }) {
             <Link
               key={h.headword}
               to={`/dictionary?q=${encodeURIComponent(h.headword)}`}
-              data-umami-event="chat_related_term_all"
+              onClick={() => trackWhenReady("chat_related_term_all")}
             >
               {t("chat.related_terms.all", { term: localizeHan(h.headword, lang), n: h.dict_count })}
             </Link>

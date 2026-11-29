@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { HomeOutlined, ReadOutlined, RobotOutlined, UserOutlined } from "@ant-design/icons";
 import { useAuthStore } from "../stores/authStore";
 import { PHONE_VIEWPORT_QUERY, useNarrowViewport } from "../hooks/useNarrowViewport";
+import { trackWhenReady } from "../analyticsSignals";
 import { activeBottomTab, bottomTabsHidden, type BottomTabKey } from "./bottomTabs";
 import "../styles/bottom-tabs.css";
 
@@ -63,9 +64,10 @@ export default function BottomTabBar() {
             to={tab.to}
             className={tab.key === active ? "bottom-tab is-active" : "bottom-tab"}
             aria-current={tab.key === active ? "page" : undefined}
-            data-umami-event="bottom_tab"
-            data-umami-event-tab={tab.key}
-            onClick={tab.onClick}
+            onClick={() => {
+              tab.onClick?.();
+              trackWhenReady("bottom_tab", { tab: tab.key });
+            }}
           >
             <span className="bottom-tab-icon" aria-hidden="true">{tab.icon}</span>
             <span className="bottom-tab-label">{tab.label}</span>
