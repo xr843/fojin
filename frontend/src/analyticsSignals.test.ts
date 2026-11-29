@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { ENGAGE_MIN_MS, memberCode, sectionOf, shouldEngage } from "./analyticsSignals";
+import { describe, expect, it, vi } from "vitest";
+import { DISPLAY_MODE_SENT_KEY, ENGAGE_MIN_MS, memberCode, reportDisplayModeOnce, sectionOf, shouldEngage } from "./analyticsSignals";
 
 describe("统计信号：板块归属", () => {
   it("各板块路径归到看板用的板块名", () => {
@@ -32,5 +32,19 @@ describe("统计信号：有效访问", () => {
 describe("统计信号：登录代号", () => {
   it("与后端 usage_service.member_code 同一算法（后端测试钉同一个值）", async () => {
     expect(await memberCode(1)).toBe("eb6cd069bd1e9973");
+  });
+});
+
+describe("统计信号：打开方式（display_mode）", () => {
+  it("每个会话只报一次，值只有 standalone / browser", () => {
+    sessionStorage.removeItem(DISPLAY_MODE_SENT_KEY);
+    const send = vi.fn();
+    expect(reportDisplayModeOnce(true, send)).toBe(true);
+    expect(reportDisplayModeOnce(true, send)).toBe(false); // 同一会话再加载
+    expect(send.mock.calls).toEqual([["standalone"]]);
+
+    sessionStorage.removeItem(DISPLAY_MODE_SENT_KEY); // 新会话
+    reportDisplayModeOnce(false, send);
+    expect(send.mock.calls).toEqual([["standalone"], ["browser"]]);
   });
 });

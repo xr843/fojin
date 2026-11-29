@@ -983,3 +983,19 @@
 /* 佛教节日当天：标签换成节日名，实底朱色，与平日的描边标签区分开 */
 .home-daily-label--festival { color: #fff; background: var(--fj-accent); border-color: var(--fj-accent); letter-spacing: 1px; }
 :root[data-theme="dark"] .home-daily-label--festival { color: #fff; background: var(--fj-accent); }
+
+/* ---------- 手机：「接着读」提到首屏最上方（HomePage 在 ≤768px 才以 variant="top" 渲染） ----------
+   像 App 首页顶部的「继续阅读」：贴着顶栏，在站名之上；没有阅读记录时组件不渲染，不占位。 */
+.home-recent--top {
+  position: relative;
+  z-index: 1;
+  align-self: stretch;
+  justify-content: flex-start;
+  max-width: none;
+  margin: -16px 0 20px;
+  padding: 8px 12px;
+  border: 1px solid var(--fj-border);
+  border-radius: 8px;
+  background: rgba(248, 245, 239, 0.78);
+}
+:root[data-theme="dark"] .home-recent--top { background: rgba(36, 28, 19, 0.72); }
