@@ -2219,5 +2219,6 @@
   "history.journey_geo_uncertain_tip": "古地名今在何處有異說，地圖上的位置是推定的",
   "history.journey_see": "《{{b}}》此國條",
   "history.journey_own_source": "原句出自佛津經文庫（CBETA）所藏遊記原文，逐站人工核對；座標取法鼓文理學院 DILA 地名規範庫，庫中未收的按學界通行比定。",
-  "history.journey_sea_note": "地圖上虛線為海路。"
+  "history.journey_sea_note": "地圖上虛線為海路。",
+  "history.map_own_journey": "{{n}} · 求法行程（據本人遊記）"
 }

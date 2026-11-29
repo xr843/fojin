@@ -595,7 +595,7 @@ export default function HistoryPage() {
         points: pts,
         edges,
         focus: cur ? [[cur.lon, cur.lat]] : pts.map((x) => [x.lon, x.lat] as [number, number]),
-        caption: t("history.map_journey", { n: L(selected.n) }),
+        caption: t(trackKind === "own" ? "history.map_own_journey" : "history.map_journey", { n: L(selected.n) }),
       };
     }
     if (selected) {
@@ -636,7 +636,7 @@ export default function HistoryPage() {
       focus: [],
       caption: t("history.map_base"),
     };
-  }, [data, tour, stepIdx, selected, journey, activeStop, cursor, alive, shown, byId, L, t, playing, selEvent]);
+  }, [data, tour, stepIdx, selected, journey, trackKind, activeStop, cursor, alive, shown, byId, L, t, playing, selEvent]);
 
   const options = useMemo(() => {
     const q = search.trim();
