@@ -152,6 +152,8 @@ afterEach(() => {
   useAuthStore.setState({ token: null, user: null });
   // 侧栏收起状态持久化在 localStorage —— 不清的话它会泄漏到后面的用例里
   localStorage.removeItem("fojin.chat.sidebarCollapsed");
+  // 输入框草稿同理：留着会让后面用例一打开输入框就有字、空态卡片不显示
+  localStorage.removeItem("fojin.chat.draft");
   // 会话过期标记同理：留着会让后面每个用例都以为登录态刚死掉
   sessionStorage.clear();
 });
@@ -2561,5 +2563,17 @@ describe("断流后找回已生成的回答", () => {
     expect(vi.mocked(getGuestResult).mock.calls.length).toBeGreaterThan(10);
     expect(vi.mocked(message.error)).toHaveBeenCalled();
     expect(vi.mocked(getChatSessionMessages)).not.toHaveBeenCalled();
+  });
+});
+
+describe("输入框草稿（2026-11-29 读者反馈：手机写长问题时页面刷新，白写了）", () => {
+  it("页面重载（卸载再挂载）后，没发出去的问题原样回到输入框", async () => {
+    const draft = "请问《成唯识论》卷二所说种子六义，和熏习四义之间是什么关系？".repeat(3);
+    const first = await renderEmpty();
+    fireEvent.change(first.container.querySelector("textarea")!, { target: { value: draft } });
+    first.unmount();
+
+    const second = renderPage();
+    await waitFor(() => expect(second.container.querySelector("textarea")!.value).toBe(draft));
   });
 });
