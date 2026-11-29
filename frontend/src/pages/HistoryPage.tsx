@@ -7,7 +7,7 @@ import { AutoComplete, Button, Drawer, Empty, Segmented, Spin, Tooltip } from "a
 import { MinusOutlined, PauseOutlined, CaretRightOutlined, PlusOutlined } from "@ant-design/icons";
 import { localizeHan, scriptForLanguage } from "../utils/hanScript";
 import { BANDS, TIMELINE_END, TIMELINE_START, dynastyAt } from "../data/historyDynasties";
-import {
+import { innerQuotes,
   aliveAt,
   fixZhuAfterSimplify,
   formatYears,
@@ -857,7 +857,7 @@ export default function HistoryPage() {
           </div>
           <blockquote className="history-event-quote">
             {selEvent.q.split("｜").map((q) => (
-              <span key={q}>「{L(q)}」</span>
+              <span key={q}>「{innerQuotes(L(q))}」</span>
             ))}
           </blockquote>
           <div className="history-event-refs">
@@ -1198,7 +1198,7 @@ function RiverPanel({
             <span className="history-river-j">{L(x.j)}</span>
             <span className="history-river-w">{L(x.w)}</span>
             <span className="history-river-src">
-              「{L(x.h)}」
+              「{innerQuotes(L(x.h))}」
               <a
                 href={`https://cbetaonline.dila.edu.tw/zh/${cbeta}_p${x.lh}`}
                 target="_blank"
@@ -1328,7 +1328,7 @@ function PersonCard({
                     {m.y !== undefined && ` · ${t("history.journey_year", { y: m.y })}`}
                   </span>
                   <p className="history-journey-q">
-                    「{L(m.q)}」
+                    「{innerQuotes(L(m.q))}」
                     <Link to={m.u} onClick={() => track("history_link", { kind: "meet" })}>
                       {t("history.journey_read")}
                     </Link>
@@ -1436,7 +1436,7 @@ function JourneyList({
                 {st.burial && <span className="history-journey-burial">{t("history.journey_burial")}</span>}
               </button>
               <p className="history-journey-q">
-                「{L(st.q)}」
+                「{innerQuotes(L(st.q))}」
                 <Link to={st.u} onClick={() => track("history_link", { kind: "journey" })}>
                   {t("history.journey_read")}
                 </Link>
