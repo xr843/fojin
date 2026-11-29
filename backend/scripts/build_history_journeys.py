@@ -60,6 +60,7 @@ MIN_PLACES = 3
 MAX_STOPS = 120
 QUOTE_MAX = 60
 WIDEN_CHARS = 60  # 约前后各 3 行（每行约 17–20 字）
+TAIL_WIDEN_CHARS = 200  # 临终一段放宽到约前后各 10 行
 LINE_RE = re.compile(r"_p(\d{4}[abc]\d{2})")
 
 
@@ -163,6 +164,7 @@ async def build(bio_dir: str, place_path: str, people_path: str, out_path: str) 
         }
         # 行号 → (卷, 字符起点)；行文 = 本行起点到下一行起点
         anchors: dict[tuple[int, str], tuple[int, int]] = {}
+        juan_lines: dict[tuple[int, int], list[tuple[int, str]]] = defaultdict(list)  # (经, 卷) → [(字符起点, 行号)]
         nexts: dict[tuple[int, str], int] = {}
         for tid in ids.values():
             rows = (await db.execute(sql(
@@ -170,6 +172,7 @@ async def build(bio_dir: str, place_path: str, people_path: str, out_path: str) 
                 {"t": tid})).all()
             for i, (juan, ref, off) in enumerate(rows):
                 anchors[(tid, ref)] = (juan, off)
+                juan_lines[(tid, juan)].append((off, ref))
                 if i + 1 < len(rows) and rows[i + 1][0] == juan:
                     nexts[(tid, ref)] = rows[i + 1][2]
         content_cache: dict[tuple[int, int], str] = {}
@@ -181,7 +184,7 @@ async def build(bio_dir: str, place_path: str, people_path: str, out_path: str) 
                     {"t": tid, "j": juan})).scalar_one_or_none() or ""
             return content_cache[(tid, juan)]
 
-        async def quote(tid: int, l0: str, l1: str, names: list[str]) -> tuple[str, int, str] | None:
+        async def quote(tid: int, l0: str, l1: str, names: list[str], widen: int = 0) -> tuple[str, int, str, str] | None:
             """关系点那几行（前后各放宽 WIDEN 行）里，找原文真写着的那个地名（标注写法、正名、别名依次试），
             截出含它的那一句（≤QUOTE_MAX 字）。返回 (引文, 卷, 原文用的地名)。"""
             a = anchors.get((tid, l0))
@@ -191,8 +194,8 @@ async def build(bio_dir: str, place_path: str, people_path: str, out_path: str) 
             end = nexts.get((tid, l1), start + 400)
             body = await content(tid, juan)
             # 放宽：关系点的行区间常只覆盖动作那一句，地名在前一两行
-            start = max(0, start - WIDEN_CHARS)
-            end = min(len(body), end + WIDEN_CHARS)
+            start = max(0, start - (widen or WIDEN_CHARS))
+            end = min(len(body), end + (widen or WIDEN_CHARS))
             text = body[start:end]
             if not text.strip():
                 return None
@@ -209,12 +212,16 @@ async def build(bio_dir: str, place_path: str, people_path: str, out_path: str) 
             if len(hit) < 8 and idx > 0:  # 「荊楊等州。」这类太短：带上前一句
                 hit = sentences[idx - 1].strip() + hit
             # 放宽窗口时可能命中更远处同名的一句：引文必须落在原关系点附近（找出的就是它）
+            # 引文所在的行（给葬地这类不按关系点行号定位的站用）
+            core = hit.strip("「」『』 ")[:12]
+            pos = start + max(0, text.find(core))
+            line_at = next((ref for off, ref in reversed(juan_lines[(tid, juan)]) if off <= pos), l0)
             hit = _tidy_quote(hit)
             if len(hit) > QUOTE_MAX:
                 i = hit.find(name) if name else 0
                 lo = max(0, min(i - QUOTE_MAX // 3, len(hit) - QUOTE_MAX))
                 hit = ("…" if lo else "") + hit[lo:lo + QUOTE_MAX] + "…"
-            return hit, juan, name
+            return hit, juan, name, line_at
 
         journeys: dict[str, dict] = {}
         for p in people:
@@ -236,6 +243,8 @@ async def build(bio_dir: str, place_path: str, people_path: str, out_path: str) 
             tid = ids[work]
             bio = parsed[path]
             stops: list[dict] = []
+            mine = sorted(x["l0"] for x in bio["nexus"] if pid in x["persons"])
+            tail_from = mine[int(len(mine) * 0.85)] if mine else "9999z99"
             for nx in sorted(bio["nexus"], key=lambda x: x["l0"]):
                 if pid not in nx["persons"]:
                     continue
@@ -261,7 +270,18 @@ async def build(bio_dir: str, place_path: str, people_path: str, out_path: str) 
                             stops[-1]["y"] = nx["years"][0]
                         continue
                     q = await quote(tid, nx["l0"], nx["l1"], cands)
+                    # 临终一段地名常不在当句：「行年六十五矣。必卒玉華」在前几行，「言已氣絕」一句不提地方。
+                    # 只对本传最后约 15% 的关系点放宽到约十行（玄奘第 82 站卒于玉华宫靠这条，11-29）
+                    # 只认本人此前到过的地方（回到玉华示寂）；末尾弟子名单里冒出的新地方不收（11-29 实测：
+                    # 「其五曰神晏，住福州之鼓山」「蘇州開元寺辯秀」都是弟子的住处）
+                    if not q and nx["l0"] >= tail_from and any(st["pl"] == pl for st in stops):
+                        q = await quote(tid, nx["l0"], nx["l1"], cands, widen=TAIL_WIDEN_CHARS)
                     if not q:
+                        continue
+                    # 弟子名单（「門人越州妙喜寺常照、…」「弟子龍興寺慧武、…」）列的是弟子的住处，不是本人的
+                    # 只认「名单」：顿号两个以上、且不是在说安葬本人（「弟子塔全身于靈巖山」要留）
+                    if (re.match(r"^(門人|門弟子|弟子|嗣法|法嗣)", q[0]) and q[0].count("、") >= 2
+                            and not re.search(r"葬|塔|窆|闍維|荼毘|茶毘|墳|龕", q[0])):
                         continue
                     # 本传回述旧事（「初什在龜茲」「先在龜茲」）不是新的一站：已到过的地点、地名前紧挨「初/先」就跳过
                     i = q[0].find(q[2])
@@ -295,6 +315,16 @@ async def build(bio_dir: str, place_path: str, people_path: str, out_path: str) 
                     if nx["years"]:
                         stop["y"] = nx["years"][0]
                     stops.append(stop)
+            # 葬地：DILA 人名库记了葬地（placeOfBurial，佛津 history-people.json 的 bu），且本传原文写到这个地名
+            # （「令改葬樊川」）→ 补成最后一站。关系点常不把葬地挂到本人身上（玄奘的樊川即如此）。
+            bu = p.get("bu")
+            if bu and stops and not any(st["n"] == bu[2] for st in stops[-3:]) and bio["last"]:
+                tail = stops[-1]["lh"].split("_p")[1]
+                qb = await quote(tid, tail, bio["last"], [bu[2]], widen=1)
+                # 引文须写到安葬（「改葬樊川」「葬於…廣化寺」「建塔于黃鶴山」）；「屏居京師」「夢登國清寺」不算
+                if qb and re.search(r"葬|塔|窆|闍維|荼毘|茶毘|墳|龕", qb[0]):
+                    stops.append({"pl": f"bu:{pid}", "n": qb[2], "lon": bu[0], "lat": bu[1], "q": qb[0],
+                                  "u": reader_path(tid, qb[1], f"p{qb[3]}"), "lh": f"{work}_p{qb[3]}", "burial": 1})
             # 年份只在不倒退时显示：本传里回述旧事（「初什在龜茲」）带的年份不是到达那里的时间
             last_y = None
             for st in stops:
