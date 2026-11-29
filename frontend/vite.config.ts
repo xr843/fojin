@@ -109,6 +109,10 @@ export default defineConfig({
           // fojin.ai's home page (引文溯源), a static file the fojin.ai worker
           // reads from here; opened on fojin.app it must not become the SPA 404.
           /^\/trace\.html(\?|$)/,
+          // 服务端整页渲染的人物页（不启动 React、SPA 里没有这些路由）：被 SW 换成 index.html 就是 404。
+          // 11-29 用户点长卷人物卡的「人物页」实测 404；/persons/{id} 同病，只是爬虫不跑 SW 一直没发现。
+          /^\/history\/people\//,
+          /^\/persons\/\d/,
         ],
         skipWaiting: true,
         clientsClaim: true,
