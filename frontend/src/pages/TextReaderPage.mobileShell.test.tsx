@@ -172,7 +172,7 @@ describe("手机首屏：一行顶栏 + 底部工具栏（白话过门前四格�
     const { container } = await renderReader();
     const top = container.querySelector(".reader-m-topbar") as HTMLElement;
     expect(within(top).getByRole("button", { name: "返回" })).toBeTruthy();
-    expect(within(top).getByRole("button", { name: "经典信息与出处" }).textContent).toBe("解深密經");
+    expect(within(top).getByRole("button", { name: "经典信息与出处" }).textContent).toBe("解深密经"); // 简体界面：顶栏经名转简体（数据里是 CBETA 繁体「解深密經」）
     expect(top.querySelector(".juan-select")).not.toBeNull();
 
     expect(container.querySelector(".reader-breadcrumb")).toBeNull();

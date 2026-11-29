@@ -157,7 +157,7 @@ describe("单卷经不显示翻卷按钮", () => {
     installMatchMedia("phone");
     singleJuan();
     await renderReader();
-    await screen.findAllByText("金剛般若波羅蜜經");
+    await screen.findAllByText(/金剛般若波羅蜜經|金刚般若波罗蜜经/);
     expect(prevNextButtons()).toHaveLength(0);
   });
 
@@ -165,7 +165,7 @@ describe("单卷经不显示翻卷按钮", () => {
     installMatchMedia("desktop");
     singleJuan();
     await renderReader();
-    await screen.findAllByText("金剛般若波羅蜜經");
+    await screen.findAllByText(/金剛般若波羅蜜經|金刚般若波罗蜜经/);
     expect(prevNextButtons()).toHaveLength(0);
   });
 

@@ -119,10 +119,15 @@ export function ReaderAppearanceSheet({
   open,
   onClose,
   fontControls,
+  bodyScript,
+  onBodyScriptChange,
 }: {
   open: boolean;
   onClose: () => void;
   fontControls: ReactNode;
+  /** 正文：繁体原文 / 简体（只改显示）。不传就不显示这一行。 */
+  bodyScript?: "trad" | "simp";
+  onBodyScriptChange?: (s: "trad" | "simp") => void;
 }) {
   const { t } = useTranslation();
   const mode = useThemeStore((s) => s.mode);
@@ -140,6 +145,20 @@ export function ReaderAppearanceSheet({
         <span className="reader-m-sheet-label">{t("reader.font.size")}</span>
         {fontControls}
       </div>
+      {bodyScript && onBodyScriptChange && (
+        <div className="reader-m-sheet-row">
+          <span className="reader-m-sheet-label">{t("reader.script.label")}</span>
+          <Segmented
+            className="reader-script-segmented"
+            value={bodyScript}
+            onChange={(v) => onBodyScriptChange(v as "trad" | "simp")}
+            options={[
+              { value: "trad", label: t("reader.script.trad") },
+              { value: "simp", label: t("reader.script.simp") },
+            ]}
+          />
+        </div>
+      )}
       <div className="reader-m-sheet-row">
         <span className="reader-m-sheet-label">{t("reader.mshell.theme")}</span>
         <Segmented
