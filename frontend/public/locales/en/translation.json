@@ -2197,5 +2197,6 @@
   "history.journey_source_link": "Chinese Buddhist Biographies markup",
   "history.journey_source_after": " (CC BY-SA 3.0); quotations are from the biography text in FoJin.",
   "history.map_journey": "{{n}} · places in the biography",
-  "history.person_page": "Person page"
+  "history.person_page": "Person page",
+  "history.map_stops": "stops {{n}}"
 }

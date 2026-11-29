@@ -548,16 +548,19 @@ export default function HistoryPage() {
     }
     if (selected && journey) {
       // 本传行迹：按原文先后编号、连线；选中某站就飞过去。
-      // 同一处（或几乎同一处）的几站合成一个点、写全站号——罗什的长安 9·10·11、龟兹 1·5·7 原先叠成重影（11-29 用户截图）
+      // 同一处（或几乎同一处）的几站合成一个点、逐个写出站号（「9、10、11」）——罗什的长安、龟兹原先叠成重影（11-29 用户截图）
       const groups = groupStops(journey.stops);
       const pts: MapPoint[] = groups.map((g) => ({
         id: `j${g.idx[0]}`,
         lon: journey.stops[g.idx[0]].lon,
         lat: journey.stops[g.idx[0]].lat,
-        label: [...new Set(g.idx.map((i) => L(journey.stops[i].n)))].join("·"),
+        // 合并的点：圆点里只写第一站号，全部站号另起一行写在地名下（「长安·逍遥园 / 第 9、10、11 站」）——
+        // 写进圆点里全角「、」放不下、被截断（11-29 真机截图）
+        label:
+          [...new Set(g.idx.map((i) => L(journey.stops[i].n)))].join("·") +
+          (g.idx.length > 1 ? `\n${t("history.map_stops", { n: stopNumbers(g.idx) })}` : ""),
         kind: activeStop !== null && g.idx.includes(activeStop) ? ("current" as const) : ("tour" as const),
         n: g.idx[0] + 1,
-        nl: stopNumbers(g.idx),
         stop: activeStop !== null && g.idx.includes(activeStop) ? activeStop : g.idx[0],
       }));
       const edges: MapEdge[] = journey.stops.slice(1).map((st, i) => ({

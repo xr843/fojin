@@ -213,12 +213,7 @@ export default function HistoryMap({
           filter={["in", ["get", "kind"], ["literal", ["tour", "current"]]]}
           paint={{
             "circle-color": colorExpr,
-            // 合并的几站（「9–11」）字多：圆点按字数放大，免得数字溢出
-            "circle-radius": [
-              "+",
-              ["match", ["get", "kind"], "current", 11, 8],
-              ["*", 2.6, ["max", 0, ["-", ["length", ["get", "nl"]], 2]]],
-            ],
+            "circle-radius": ["match", ["get", "kind"], "current", 11, 8],
             "circle-stroke-color": "#ffffff",
             "circle-stroke-width": 1.5,
           }}
