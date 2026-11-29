@@ -30,8 +30,9 @@ router = APIRouter(tags=["seo"])
 
 _ID = re.compile(r"^A\d{6}$")
 
-_COPY: dict[str, dict[str, str]] = {
+_COPY: dict[str, dict] = {
     "zh": {
+        "nav": ["佛教史", "AI 问答", "读经", "佛学辞典"],
         "site": "佛津 FoJin",
         "timeline": "中国佛教史长卷",
         "open": "在佛教史长卷中打开",
@@ -49,6 +50,7 @@ _COPY: dict[str, dict[str, str]] = {
         "people": "人物",
     },
     "zh-Hant": {
+        "nav": ["佛教史", "AI 問答", "讀經", "佛學辭典"],
         "site": "佛津 FoJin",
         "timeline": "中國佛教史長卷",
         "open": "在佛教史長卷中打開",
@@ -66,6 +68,7 @@ _COPY: dict[str, dict[str, str]] = {
         "people": "人物",
     },
     "en": {
+        "nav": ["History", "AI Q&A", "Read", "Dictionary"],
         "site": "FoJin",
         "timeline": "Timeline of Chinese Buddhism",
         "open": "Open in the timeline",
@@ -93,6 +96,11 @@ _CSS = (
     ".open{display:inline-block;margin:10px 0;padding:6px 14px;border:1px solid #8b2500;border-radius:6px;"
     "text-decoration:none}ol.j{padding-left:1.6em}ol.j li{margin:8px 0}.q{color:#5c4f3d;font-size:.95rem}"
     ".chips a{margin-right:8px}footer{margin-top:36px;color:#746958;font-size:.8rem}"
+    # 站点导航：从搜索引擎或长卷进来的读者要能回到别的板块（11-29 用户核查时提出）
+    ".site{display:flex;align-items:baseline;gap:18px;flex-wrap:wrap;margin:-8px 0 22px;padding-bottom:10px;"
+    "border-bottom:1px solid #d9d0c1}.site .logo{font-size:1.25rem;font-weight:700;letter-spacing:.2em;"
+    "color:#2b2318;text-decoration:none}.site nav a{margin-right:14px;color:#5c4f3d;text-decoration:none}"
+    ".site nav a:hover{color:#8b2500}"
 )
 
 
@@ -167,6 +175,13 @@ def render_person_page(
             + "</script>"
         )
     parts.append(f"<style>{_CSS}</style></head><body>")
+    q = "" if lang == "zh" else f"?lang={lang}"
+    nav_paths = ("/history", "/chat", "/read", "/dictionary")
+    parts.append(
+        f'<header class="site"><a class="logo" href="{_e(base + "/" + q)}">佛津</a><nav>'
+        + "".join(f'<a href="{_e(base + path + q)}">{_e(label)}</a>' for path, label in zip(nav_paths, c["nav"], strict=True))
+        + "</nav></header>"
+    )
     parts.append(f'<p class="note"><a href="{_e(lang_url(base, "/history", lang))}">{_e(c["timeline"])}</a> · {_e(c["people"])}</p>')
     parts.append(f"<h1>{_e(name)}</h1>")
     parts.append(f'<p class="meta">{_e(" · ".join(x for x in (dy, yrs) if x))}</p>')

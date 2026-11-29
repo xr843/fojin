@@ -37,6 +37,8 @@ def test_kumarajiva_page_is_indexable_with_journey_and_sources():
     # 到过姑臧的还有：链到他们自己的独立页
     assert "/history/people/A001789" in html  # 昙无谶
     assert '"@type":"Person"' in html
+    # 顶部站点导航：回首页与各板块
+    assert '<header class="site">' in html and 'href="https://fojin.app/chat"' in html and ">佛学辞典<" in html
 
 
 def test_traditional_and_english_variants():
