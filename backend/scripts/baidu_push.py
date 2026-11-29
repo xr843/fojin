@@ -302,6 +302,22 @@ async def existing_pages(session: AsyncSession, pages: list[tuple[str, str]]) ->
     return ok
 
 
+def load_pins(path: str | None) -> list[str]:
+    """置顶清单：每行一个完整网址，先于访问量排名推送（新页没有访问量，永远排不进排名）。"""
+    if not path:
+        return []
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return [ln.strip() for ln in fh if ln.strip().startswith("https://")]
+    except OSError:
+        return []
+
+
+def pick_pins(pins: list[str], pushed: set[str], share: int) -> list[str]:
+    """置顶清单里还没推过的前 share 条。"""
+    return [u for u in pins if u not in pushed][: max(0, share)]
+
+
 async def collect_prioritized(
     session: AsyncSession,
     priority: list[tuple[str, str]],
@@ -423,6 +439,16 @@ def _build_parser() -> argparse.ArgumentParser:
         "Requires --state-file, which remembers what was already pushed",
     )
     parser.add_argument(
+        "--pin-file",
+        help="置顶清单（每行一个网址）：每次先推其中还没推过的，最多 --pin-share 条，余下额度照旧按排名",
+    )
+    parser.add_argument(
+        "--pin-share",
+        type=int,
+        default=5,
+        help="每次最多从置顶清单推几条（默认 5，留一半额度给按访问量排名的页面）",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="print the URLs that would be pushed; make no network request",
@@ -459,8 +485,12 @@ async def main(argv: list[str] | None = None) -> int:
     pushed = load_pushed(args.state_file)
     priority = load_priority(args.priority_file) if args.priority_file else []
     async with async_session() as session:
+        pinned = pick_pins(load_pins(args.pin_file), pushed, min(args.pin_share, args.limit)) if args.state_file else []
         if args.priority_file:
-            urls, new_offsets = await collect_prioritized(session, priority, args.kind, args.limit, offsets, pushed)
+            urls, new_offsets = await collect_prioritized(
+                session, priority, args.kind, args.limit - len(pinned), offsets, pushed | set(pinned)
+            )
+            urls = pinned + urls
         elif args.state_file:
             urls, new_offsets = await collect_with_cursor(session, args.kind, args.limit, offsets)
             urls = [u for u in urls if u not in pushed]

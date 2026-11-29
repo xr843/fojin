@@ -133,3 +133,9 @@ def test_meet_rule_cases_from_review():
     assert not ok("沼師知是千里之駿，學恐失時，聞長安基師新造疏章，門生填委，聲振天下。", "長安", {"沼", "慧沼"}, {"基師", "窺基"})
     assert not ok("甞典客大陽，與客論趙州宗旨，客曰：法眼禪師昔解后覺銕觜於金陵。", "金陵", {"法眼"}, {"趙州"})
     assert not ok("十八年，於大薦福寺又出《曼殊室利五字心陀羅尼》，沙門智藏譯語，一行筆受。", "大薦福寺", {"一行"}, {"智"})
+
+
+def test_inner_quotes_become_double_corner_brackets():
+    from app.api.seo_history_people import _inner
+
+    assert _inner("謂龜茲王白純曰：「汝國尋衰，吾其去矣。」") == "謂龜茲王白純曰：『汝國尋衰，吾其去矣。』"

@@ -110,6 +110,11 @@ _CSS = (
 )
 
 
+def _inner(s: str) -> str:
+    """引文外面再套「」显示：原文里的「」改成『』（中文排版内层用『』）。"""
+    return s.replace("「", "『").replace("」", "』")
+
+
 def _e(s: str) -> str:
     return html.escape(s or "", quote=True)
 
@@ -217,7 +222,7 @@ def render_person_page(
             )
             parts.append(
                 f"<li><strong>{_e(L(s['n']))}</strong>{_e(year)}"
-                f'<div class="q">「{_e(L(s["q"]))}」<a href="{_e(base + s["u"])}">{_e(c["read"])}</a></div>{also}</li>'
+                f'<div class="q">「{_e(_inner(L(s["q"])))}」<a href="{_e(base + s["u"])}">{_e(c["read"])}</a></div>{also}</li>'
             )
         parts.append("</ol>")
 
@@ -228,7 +233,7 @@ def render_person_page(
             year = f"（{m['y']}）" if "y" in m else ""
             parts.append(
                 f"<li>{plink(m['p'])} · {_e(L(m['n']))}{_e(year)}"
-                f'<div class="q">「{_e(L(m["q"]))}」<a href="{_e(base + m["u"])}">{_e(c["read"])}</a></div></li>'
+                f'<div class="q">「{_e(_inner(L(m["q"])))}」<a href="{_e(base + m["u"])}">{_e(c["read"])}</a></div></li>'
             )
         parts.append("</ul>")
 
