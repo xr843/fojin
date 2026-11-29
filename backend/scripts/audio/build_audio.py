@@ -143,6 +143,24 @@ def content_hash_of(synth_hash: str, cfg: dict) -> str:
     return hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()
 
 
+# MiniMax 每分钟请求数有上限（2026-11-29 试听样本第 3 个音色就撞上「1002 rate limit exceeded(RPM)」）。
+# 撞上就等、再试；其他错误照常抛出。已合成的分片在磁盘上，就算最终失败重跑也不重复付费。
+RATE_LIMIT_WAIT_S = 20
+RATE_LIMIT_TRIES = 8
+
+
+def _synthesize_with_backoff(text: str, out: Path, **kw):
+    for attempt in range(RATE_LIMIT_TRIES):
+        try:
+            return synthesize(text, out, **kw)
+        except Exception as e:
+            if "rate limit" not in str(e).lower() or attempt == RATE_LIMIT_TRIES - 1:
+                raise
+            log(f"  限流，{RATE_LIMIT_WAIT_S} 秒后重试（第 {attempt + 1} 次）")
+            time.sleep(RATE_LIMIT_WAIT_S)
+    raise RuntimeError("unreachable")
+
+
 def build_juan(
     cfg: dict, text_id: int, juan: int, api_base: str, out_root: Path,
     key: str | None, no_synth: bool = False,
@@ -183,7 +201,7 @@ def build_juan(
                 )
             if not key:
                 raise RuntimeError("需要 API key 才能合成；只重编码请加 --no-synth")
-            info = synthesize(
+            info = _synthesize_with_backoff(
                 normalize_for_tts(seg.text),
                 part,
                 voice_id=cfg["voice_id"],

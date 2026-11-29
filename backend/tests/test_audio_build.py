@@ -143,3 +143,29 @@ def test_build_juan_without_pause_has_no_silence(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(ba, "concat_to_mp3", lambda parts, out, bitrate="64k": (captured.setdefault("p", [p.name for p in parts]), out.parent.mkdir(parents=True, exist_ok=True), out.write_bytes(b"ID3")))
     ba.build_juan(CFG, 9, 1, "http://x", tmp_path, key="k")
     assert not any(n.startswith("silence") for n in captured["p"])
+
+
+def test_rate_limit_is_retried_other_errors_are_not(monkeypatch) -> None:
+    import scripts.audio.build_audio as ba
+
+    monkeypatch.setattr(ba, "RATE_LIMIT_WAIT_S", 0)
+    calls = {"n": 0}
+
+    def flaky(text, out, **kw):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise RuntimeError("MiniMax 返回错误 1002: rate limit exceeded(RPM)")
+        return {"usage_characters": 1}
+
+    monkeypatch.setattr(ba, "synthesize", flaky)
+    assert ba._synthesize_with_backoff("x", "o")["usage_characters"] == 1
+    assert calls["n"] == 3
+
+    def broken(text, out, **kw):
+        raise RuntimeError("MiniMax 返回错误 2013: invalid params")
+
+    monkeypatch.setattr(ba, "synthesize", broken)
+    import pytest
+
+    with pytest.raises(RuntimeError, match="2013"):
+        ba._synthesize_with_backoff("x", "o")

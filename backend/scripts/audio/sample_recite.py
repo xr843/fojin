@@ -48,10 +48,13 @@ def main(argv: list[str] | None = None) -> int:
     key = load_key(args.key_file)
 
     if args.list_voices:
-        for v in list_voices(key):
+        data = list_voices(key)  # 原始结果：{"system_voice": [...], "voice_cloning": [...], ...}
+        for v in data.get("system_voice") or []:
             vid = v.get("voice_id", "")
             if "Chinese" in vid or "Mandarin" in vid:
-                print(vid, "|", (v.get("description") or [""])[0] if isinstance(v.get("description"), list) else v.get("description", ""))
+                desc = v.get("description")
+                desc = desc[0] if isinstance(desc, list) and desc else (desc or "")
+                print(vid, "|", v.get("voice_name", ""), "|", desc)
         return 0
 
     out = Path(args.out)
