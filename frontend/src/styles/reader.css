@@ -997,6 +997,9 @@
   background: var(--fj-card-bg);
   border-top: 1px solid var(--fj-border);
   box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.06);
+  /* --fj-card-bg 是半透明（rgba 白 0.6）：经文会从播放条底下透出来（2026-11-29 电脑/手机都实测到）。
+     放在上面的 background 之后覆盖它，用不透明的页面底色。 */
+  background: var(--fj-bg);
 }
 .reader-audio-meta { min-width: 0; flex: 0 1 240px; }
 .reader-audio-title {
@@ -1023,8 +1026,21 @@
   transition: background 240ms ease;
 }
 
+/* 手机：两行——上行经名 +「AI 合成朗读」标注（诚信底线 + 模型许可证义务，不得隐藏），
+   下行 播放 · 时间 · 进度 · 总长 · 倍速 · 读音有误 · 关闭。
+   原先 ≤640px 把经名、标注、进度、时间全部 display:none，背景又是半透明卡片色——
+   2026-11-29 手机实测只剩四个小图标、经文透出来，标注看不见（自 08-12 心經上线起如此）。 */
 @media (max-width: 640px) {
-  .reader-audio-progress, .reader-audio-meta, .reader-audio-time { display: none; }
+  .reader-audio-bar {
+    flex-wrap: wrap;
+    row-gap: 0;
+    column-gap: 4px;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    background: var(--fj-bg);
+  }
+  .reader-audio-meta { order: -1; flex: 1 1 100%; padding: 0 4px; }
+  .reader-audio-title { font-size: 12px; }
+  .reader-audio-progress { min-width: 60px; }
 }
 
 /* ── 窄屏 AI 抽屉：≤1024px 时 AI 面板不再内联（见 TextReaderPage 的 narrow 分支） ── */
