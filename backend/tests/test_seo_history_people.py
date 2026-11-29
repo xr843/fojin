@@ -98,3 +98,10 @@ def test_xuanzang_journey_is_not_truncated():
     assert any("那爛陀" in n for n in names)
     assert len(stops) > 60
     assert not any(n.startswith(("其", "此", "彼")) for n in names)  # 代词式地名不收
+
+
+def test_xuanzang_journey_ends_with_death_at_yuhua_and_burial():
+    """本传最后一段：卒于玉华、改葬樊川——原先止于 663 年蓬莱宫（地名不在当句被规则漏掉；葬地关系点没挂到本人）。"""
+    stops = JOURNEYS["journeys"]["A000294"]["stops"]
+    assert stops[-1]["n"] == "樊川" and stops[-1].get("burial") == 1 and "葬" in stops[-1]["q"]
+    assert stops[-2]["n"] == "玉華"
