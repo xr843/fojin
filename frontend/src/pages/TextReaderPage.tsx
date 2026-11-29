@@ -1565,7 +1565,9 @@ export default function TextReaderPage() {
   const [mMoreOpen, setMMoreOpen] = useState(false);
   const [mAppearanceOpen, setMAppearanceOpen] = useState(false);
   const [mJuanListOpen, setMJuanListOpen] = useState(false);
-  const readerTitle = content?.title_zh || juanList?.title_zh || t("reader.loading");
+  // 顶栏经名跟界面语言转简繁（与阅读历史、首页「接着读」同口径；真机实测简体界面下顶栏仍是繁体）
+  const rawReaderTitle = content?.title_zh || juanList?.title_zh;
+  const readerTitle = rawReaderTitle ? localizeTitle(rawReaderTitle, i18n.language) : t("reader.loading");
   const goBack = () => {
     // 从站内点进来的（有上一页）退回上一页；直接打开链接进来的，退到这部经的详情页
     if (location.key !== "default") navigate(-1);
