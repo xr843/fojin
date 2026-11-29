@@ -156,6 +156,7 @@ def apply_recite(raw: str, segs: list, recite: dict) -> list:
     from scripts.audio.segment import Segment
 
     out = list(segs)
+    end = 0
     if recite.get("end_after"):
         marker = recite["end_after"]
         flat_i = raw.replace("\n", "").find(marker)
@@ -175,7 +176,8 @@ def apply_recite(raw: str, segs: list, recite: dict) -> list:
         if not out or out[-1].char_end != end:
             raise RuntimeError(f"end_after 没有落在段尾：{marker}（最后一段止于 {out[-1].char_end if out else None}，应为 {end}）")
     for item in recite.get("append", []):
-        hs = raw.find(item["highlight_from"])
+        # 从截止句之后找：咒名里的「無量壽佛」在經文正文里先出现过（2026-11-29 实测高亮指到了上方世界那句）
+        hs = raw.find(item["highlight_from"], end)
         he = raw.find(item["highlight_to"], hs)
         if hs < 0 or he < 0:
             raise RuntimeError(f"append 的高亮范围在原文里找不到：{item['highlight_from']}…{item['highlight_to']}")

@@ -175,6 +175,8 @@ def test_rate_limit_is_retried_other_errors_are_not(monkeypatch) -> None:
 
 AMI_RAW = (
     "佛說阿彌陀經\n姚秦龜茲三藏鳩摩羅什譯\n\n如是我聞：一時，佛在舍衛國祇樹給孤\n獨園，與大比丘僧俱。\n\n"
+    # 咒名里的「無量壽佛」在正文先出现——高亮必须落在卷末的咒，不能落在这里
+    "上方世界，有梵音佛、宿王佛、無量壽佛、無量相佛，如是等恒河沙數諸佛。\n\n"
     "佛說此經已，舍利弗及諸比丘，聞佛所說，歡喜\n信受，作禮而去。\n\n"
     "無量壽佛　說往生淨土呪：\n\n南無阿彌多\n婆夜　莎婆訶\n\n誦此呪者，阿彌陀佛常住其頂。\n"
 )
@@ -194,9 +196,12 @@ def test_recite_cuts_after_marker_and_appends_liturgical_text() -> None:
     assert "誦此呪者" not in spoken  # 附记不念
     last = segs[-1]
     assert last.text == RECITE["append"][0]["text"]  # 念课诵本
-    # 高亮落在 CBETA 原文的咒上
-    assert AMI_RAW[last.char_start:last.char_end].startswith("無量壽佛")
-    assert AMI_RAW[last.char_start:last.char_end].endswith("莎婆訶")
+    # 高亮落在 CBETA 原文卷末的咒上：整段在截止句之后，不能从正文里先出现的「無量壽佛」起
+    cut = AMI_RAW.find("作禮而去。") + len("作禮而去。")
+    span = AMI_RAW[last.char_start:last.char_end]
+    assert last.char_start >= cut
+    assert span.startswith("無量壽佛　說往生淨土呪") and span.endswith("莎婆訶")
+    assert "上方世界" not in span
     # 截止句之后、咒之前的 CBETA 文字一段都不念
     assert all(s.char_end <= AMI_RAW.find("作禮而去。") + len("作禮而去。") for s in segs[:-1])
 
