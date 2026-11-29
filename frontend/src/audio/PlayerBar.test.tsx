@@ -75,3 +75,30 @@ describe("PlayerBar", () => {
     expect(container.textContent).toBe("");
   });
 });
+
+// 2026-11-29 法师定：读诵先上线、不逐句听审；读者听到读错一键报告，每周汇总给法师只听被报的句子。
+// 游客也要能报（读诵听众多是游客），所以走统计事件，不走要登录的反馈表单。
+describe("PlayerBar「读音有误」", () => {
+  it("一键记下 经号 · 卷 · 当前第几句 · 第几秒，并就地确认", async () => {
+    const { fireEvent } = await import("@testing-library/react");
+    const track = vi.fn();
+    (globalThis as unknown as { umami: { track: typeof track } }).umami = { track };
+    renderWith(state({ cueIndex: 41, positionMs: 312_400 }));
+    fireEvent.click(screen.getByRole("button", { name: "reader.audio.misread" }));
+    expect(track).toHaveBeenCalledWith("audio_misread", { text_id: 9, juan_num: 1, cue: 41, sec: 312 });
+    expect(screen.getByText("reader.audio.misread_thanks")).toBeTruthy();
+    delete (globalThis as unknown as { umami?: unknown }).umami;
+  });
+
+  it("同一句连点只记一次", async () => {
+    const { fireEvent } = await import("@testing-library/react");
+    const track = vi.fn();
+    (globalThis as unknown as { umami: { track: typeof track } }).umami = { track };
+    renderWith(state({ cueIndex: 5, positionMs: 30_000 }));
+    const btn = screen.getByRole("button", { name: "reader.audio.misread" });
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    expect(track).toHaveBeenCalledTimes(1);
+    delete (globalThis as unknown as { umami?: unknown }).umami;
+  });
+});
