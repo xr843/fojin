@@ -24,6 +24,8 @@ import {
   type JourneyData,
   type PersonSpan,
   type PlaceVisits,
+  groupStops,
+  stopNumbers,
 } from "../utils/historyTimeline";
 import TOURS_DATA from "../data/historyTours.json";
 import EVENTS_DATA from "../data/historyEvents.json";
@@ -545,15 +547,18 @@ export default function HistoryPage() {
       };
     }
     if (selected && journey) {
-      // 本传行迹：按原文先后编号、连线；选中某站就飞过去
-      const pts: MapPoint[] = journey.stops.map((st, i) => ({
-        id: `j${i}`,
-        lon: st.lon,
-        lat: st.lat,
-        label: L(st.n),
-        kind: i === activeStop ? ("current" as const) : ("tour" as const),
-        n: i + 1,
-        stop: i,
+      // 本传行迹：按原文先后编号、连线；选中某站就飞过去。
+      // 同一处（或几乎同一处）的几站合成一个点、写全站号——罗什的长安 9·10·11、龟兹 1·5·7 原先叠成重影（11-29 用户截图）
+      const groups = groupStops(journey.stops);
+      const pts: MapPoint[] = groups.map((g) => ({
+        id: `j${g.idx[0]}`,
+        lon: journey.stops[g.idx[0]].lon,
+        lat: journey.stops[g.idx[0]].lat,
+        label: [...new Set(g.idx.map((i) => L(journey.stops[i].n)))].join("·"),
+        kind: activeStop !== null && g.idx.includes(activeStop) ? ("current" as const) : ("tour" as const),
+        n: g.idx[0] + 1,
+        nl: stopNumbers(g.idx),
+        stop: activeStop !== null && g.idx.includes(activeStop) ? activeStop : g.idx[0],
       }));
       const edges: MapEdge[] = journey.stops.slice(1).map((st, i) => ({
         from: [journey.stops[i].lon, journey.stops[i].lat] as [number, number],
