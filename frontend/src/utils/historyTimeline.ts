@@ -293,3 +293,28 @@ export interface JourneyData {
   places: Record<string, PlaceVisits>;
 }
 
+/** 地图上靠得很近（约 50 公里内）的站合成一组：同一座城里的寺、城郊的寺（草堂寺离长安城约 30 公里）、来回到过的地方。
+ * 一生行迹的视野下这个距离在屏幕上本来就分不开；卡片里仍逐站列出 */
+export function groupStops(stops: Array<{ lon: number; lat: number }>, eps = 0.5): Array<{ idx: number[] }> {
+  const groups: Array<{ lon: number; lat: number; idx: number[] }> = [];
+  stops.forEach((st, i) => {
+    const g = groups.find((x) => Math.abs(x.lon - st.lon) < eps && Math.abs(x.lat - st.lat) < eps);
+    if (g) g.idx.push(i);
+    else groups.push({ lon: st.lon, lat: st.lat, idx: [i] });
+  });
+  return groups.map((g) => ({ idx: g.idx }));
+}
+
+/** 一组站号写成标签：连续的写「9–11」，不连续的写「1·5·7」（0 起的下标 → 1 起的站号） */
+export function stopNumbers(idx: number[]): string {
+  const n = idx.map((i) => i + 1);
+  const runs: string[] = [];
+  let start = n[0];
+  for (let k = 1; k <= n.length; k++) {
+    if (k < n.length && n[k] === n[k - 1] + 1) continue;
+    const end = n[k - 1];
+    runs.push(end - start >= 2 ? `${start}–${end}` : start === end ? `${start}` : `${start}·${end}`);
+    start = n[k];
+  }
+  return runs.join("·");
+}
