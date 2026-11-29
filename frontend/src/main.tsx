@@ -20,6 +20,7 @@ import { installAnalyticsSignals } from "./analyticsSignals";
 import { dropServerCanonical } from "./seo/dropServerCanonical";
 import { toSeoLang } from "./seo/langUrl";
 import { installSwUpdateHandling } from "./utils/swUpdate";
+import { installPwaInstallCapture } from "./utils/pwaInstall";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -32,6 +33,8 @@ const queryClient = new QueryClient({
 
 dropServerCanonical(window.location.pathname, toSeoLang(currentUILang(i18n)));
 installSwUpdateHandling();
+// beforeinstallprompt 可能早于 React 挂载就发出，先存下来（见 utils/pwaInstall.ts）
+installPwaInstallCapture();
 installAnalyticsSignals();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(

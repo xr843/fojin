@@ -11,13 +11,17 @@ export const HOME_RECENT_MAX = 3;
  * 2026-11-25 由五张卡片改成一行：卡片是搜索框下最占地方的一块，而 30 天里只有约 1.5% 的首页访客点它。
  * 记录只存在本浏览器（localStorage），未登录也能用；每条有个小 ×（共用电脑时清掉），桌面悬停才显示。
  * 列表在挂载时由父组件读一次传进来，移除后只改本地 state，不再回读存储。
+ * variant="top"：手机首页把它提到首屏最上方（2026-11-29 第三期，对标识典古籍 App 首页顶部「连续学习」），
+ * 样式见 home.css 的 .home-recent--top。
  */
 export default function HomeRecentReading({
   initial,
   onChange,
+  variant = "inline",
 }: {
   initial: ReadingEntry[];
   onChange?: (entries: ReadingEntry[]) => void;
+  variant?: "inline" | "top";
 }) {
   const { t } = useTranslation();
   const [entries, setEntries] = useState(() => initial.slice(0, HOME_RECENT_MAX));
@@ -31,7 +35,7 @@ export default function HomeRecentReading({
   };
 
   return (
-    <section className="home-recent" aria-label={t("home.recent_reading")}>
+    <section className={variant === "top" ? "home-recent home-recent--top" : "home-recent"} aria-label={t("home.recent_reading")}>
       <span className="home-recent-label">{t("home.continue_reading")}</span>
       <ul className="home-recent-list">
         {entries.map((e) => (

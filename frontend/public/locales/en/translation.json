@@ -2162,5 +2162,14 @@
   "admin_dashboard.reading.collapse": "Show less",
   "admin_dashboard.reading.show_all": "Show all {{n}}",
   "admin_dashboard.module_usage.top_keywords_days": "Popular search terms (last {{n}} days, top 10)",
-  "admin_dashboard.module_usage.event.chat_quota_hit": "Guest hit the free limit"
+  "admin_dashboard.module_usage.event.chat_quota_hit": "Guest hit the free limit",
+  "nav.tab_home": "Home",
+  "nav.tab_chat": "Ask",
+  "nav.tab_me": "Me",
+  "nav.tabs_label": "Bottom navigation",
+  "install.label": "Add to home screen",
+  "install.android_text": "Add FoJin to your home screen and open it like an app",
+  "install.android_btn": "Add",
+  "install.ios_text": "Add to Home Screen: tap the Share button at the bottom, then choose “Add to Home Screen”",
+  "install.dismiss": "Close"
 }

@@ -1,0 +1,40 @@
+/* 手机「添加到桌面」小横条（components/InstallBanner.tsx）：顶栏下方，跟着页面流，不浮动。 */
+.install-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 12px 0;
+  padding: 8px 6px 8px 10px;
+  border: 1px solid var(--fj-border);
+  border-radius: 8px;
+  background: var(--fj-surface-alt);
+  color: var(--fj-ink);
+  font-family: "Noto Serif SC", serif;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.install-banner-icon { flex-shrink: 0; border-radius: 6px; }
+.install-banner-text { flex: 1; min-width: 0; }
+.install-banner-add {
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 14px;
+  padding: 4px 14px;
+  background: var(--fj-accent);
+  color: var(--fj-on-accent, #fff);
+  font: inherit;
+  cursor: pointer;
+}
+.install-banner-close {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  background: none;
+  color: var(--fj-ink-muted);
+  font-size: 12px;
+  cursor: pointer;
+}

@@ -2162,5 +2162,14 @@
   "admin_dashboard.reading.collapse": "收起",
   "admin_dashboard.reading.show_all": "展开全部 {{n}} 部",
   "admin_dashboard.module_usage.top_keywords_days": "热门检索词（近 {{n}} 天，Top 10）",
-  "admin_dashboard.module_usage.event.chat_quota_hit": "游客用完免费次数"
+  "admin_dashboard.module_usage.event.chat_quota_hit": "游客用完免费次数",
+  "nav.tab_home": "首页",
+  "nav.tab_chat": "问答",
+  "nav.tab_me": "我的",
+  "nav.tabs_label": "底部导航",
+  "install.label": "添加到桌面",
+  "install.android_text": "添加到桌面，像 App 一样打开",
+  "install.android_btn": "添加",
+  "install.ios_text": "添加到主屏幕：点底部「分享」按钮，再选「添加到主屏幕」",
+  "install.dismiss": "关闭"
 }
