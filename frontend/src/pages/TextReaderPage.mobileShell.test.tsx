@@ -346,6 +346,47 @@ describe("沉浸模式：轻点正文切换上下栏", () => {
     expect(immersive(container)).toBe(false);
   });
 
+  // 2026-11-29 安卓真机（Chrome/WebAPK）用 CDP 记下长按选字的事件序列：
+  // touchstart → contextmenu → pointercancel → touchcancel —— 没有 touchend，也没有 mouseup。
+  // 原先手机只靠 touchend 弹浮层，于是白话 / 查辞典 / 全藏出处 / 问小津在安卓上从来弹不出来
+  // （30 天手机划选 8 会话、后续功能 0）。按真机序列模拟，不发 mouseup / touchend。
+  it("安卓长按选字（只有 touchcancel、没有 touchend）后，浮层照样弹出", async () => {
+    installMatchMedia("phone");
+    const { container } = await renderReader();
+    await waitFor(() => expect(container.querySelector(".cbeta-line")).not.toBeNull());
+    const p = firstPara(container);
+    const textNode = Array.from(p.childNodes).find((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.includes("如是"))!;
+    fireEvent.touchStart(p);
+    fireEvent.contextMenu(p);
+    fireEvent.touchCancel(p);
+    const range = document.createRange();
+    range.setStart(textNode, 0);
+    range.setEnd(textNode, 2);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+    await waitFor(() => expect(document.querySelector(".reader-dict-popover")).not.toBeNull(), { timeout: 2000 });
+    window.getSelection()!.removeAllRanges();
+  });
+
+  it("鼠标拖选途中不因 selectionchange 提前弹浮层（只认触摸）", async () => {
+    installMatchMedia("desktop");
+    const { container } = await renderReader();
+    await waitFor(() => expect(container.querySelector(".cbeta-line")).not.toBeNull());
+    const p = firstPara(container);
+    const textNode = Array.from(p.childNodes).find((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.includes("如是"))!;
+    fireEvent.mouseDown(p);
+    const range = document.createRange();
+    range.setStart(textNode, 0);
+    range.setEnd(textNode, 2);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+    await new Promise((r) => setTimeout(r, 700));
+    expect(document.querySelector(".reader-dict-popover")).toBeNull();
+    window.getSelection()!.removeAllRanges();
+  });
+
   it("浮层开着时点正文：只关浮层，不切换", async () => {
     installMatchMedia("phone");
     const { container } = await renderReader();
