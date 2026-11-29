@@ -355,10 +355,20 @@ export default function HistoryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [placedById, px],
   );
+  // 长卷可见宽度：深链打开时人物卡、地图在首帧之后才排好版，长卷随之变窄，
+  // 只在选中那一刻判断会把人留在地图后面（11-29 用户截图：?p=法显 停在公元 0–300 年）。宽度一变就再判断一次。
+  const [scrollW, setScrollW] = useState(0);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setScrollW(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [data]);
   useEffect(() => {
     // 宽屏时页面右侧给人物卡让位（history-page--card），长卷不被挡；窄屏人物卡盖在上面，要扣掉
     if (selectedId) ensureVisible(selectedId, narrow);
-  }, [selectedId, ensureVisible, narrow]);
+  }, [selectedId, ensureVisible, narrow, scrollW]);
   useEffect(() => {
     if (step && !selectedId) ensureVisible(step.id, false);
     // 只在换站时滚；关掉人物卡不要把视野拽回来
