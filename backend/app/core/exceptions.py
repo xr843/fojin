@@ -127,6 +127,19 @@ class LLMServiceError(ServiceError):
     message = "AI 服务暂时不可用"
 
 
+class ParagraphVernacularError(LLMServiceError):
+    """逐段白话（para-v2）两次都不合格（缺句/空句/过短/调用失败）。reasons 按尝试顺序记录原因（评测用）。
+
+    必须在 STATUS_MAP 里单独登记：STATUS_MAP 按类型精确查表，子类不登记会落到 500。
+    """
+
+    message = "白话暂不可用"
+
+    def __init__(self, reasons: list[str]):
+        super().__init__()
+        self.reasons = reasons
+
+
 class EmbeddingServiceError(ServiceError):
     """Embedding API error."""
 
@@ -231,6 +244,7 @@ STATUS_MAP: dict[type, int] = {
     SearchServiceError: status.HTTP_503_SERVICE_UNAVAILABLE,
     DianjinServiceError: status.HTTP_502_BAD_GATEWAY,
     LLMServiceError: status.HTTP_503_SERVICE_UNAVAILABLE,
+    ParagraphVernacularError: status.HTTP_503_SERVICE_UNAVAILABLE,
     EmbeddingServiceError: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 

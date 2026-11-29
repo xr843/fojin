@@ -1427,6 +1427,11 @@ export interface VernacularResponse {
   model: string;
   prompt_version: string;
   cached: boolean;
+  /**
+   * 仅 paragraph 模式（para-v2）：逐句白话，与服务端按句末标点切出的原文句子一一对应、按序排列。
+   * 服务端已核过句数与每句长度，缺句时整块报错而不是返回残缺译文。selection 模式没有这个字段。
+   */
+  sentences?: string[];
 }
 
 /** selection = 划选一句（默认）；paragraph = 阅读页逐段对照（单独额度与限流档） */

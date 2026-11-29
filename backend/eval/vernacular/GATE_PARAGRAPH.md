@@ -105,3 +105,105 @@ python -m eval.vernacular.score_paragraph \
   - **T1585-4**：「根」= 三善根、「彼」= 精进与三根，译成「（信等）诸根」「它们（不放逸）」，论难对象译反。
 - 结论：3 段里 2 段是**漏译整句**——逐段比划选一句多出来的失败形态，划选评测（GATE.md）看不到。
   下一轮先从机制上堵漏译（逐句编号输出、句数对不上就重试），再考虑换更强的模型，然后**换新样本**重评（本样本已被看过，不能再拿来验修复）。
+
+---
+
+## 第二轮判据（写于跑之前，2026-11-29）
+
+第一轮结论：3 段严重里 2 段是**模型静默漏译整句**。第二轮先从机制上堵：
+
+- **提示词 para-v2**（`vernacular_prompt.PARAGRAPH_SYSTEM_PROMPT`，只用于 paragraph 模式；selection 仍是 v1，一字未改）：
+  服务端把每块按句末标点（。！？；：，其后紧跟的收引号/括号归入本句）切成编号句子
+  （`vernacular.split_sentences`），要求模型输出 `{"sentences": [...], "uncertain": bool}`，
+  条数等于句数、顺序对应；品题/过渡句（「頌曰：」「師曰：」）也各自成句并给白话。
+- **服务端校验**（`vernacular.check_sentences`）：句数不等 / 任一句为空 / 任一句白话汉字数 < 原句汉字数 × 0.4
+  → 重试一次；调用失败（HTTP/截断/非 JSON）同样重试一次；仍不合格 → 503，前端显示「白话暂不可用 · 重试」。
+  **绝不返回缺句的译文。** 每次尝试超时 20 s，两次合计 40 s < 前端 45 s。
+- 缓存键含 `para-v2`：不读 v1 的缓存，也不和 selection 共用缓存。
+
+### 判据（与第一轮相同，不因结果改口径）
+
+1. 复核后严重 **≤ 1 / 40**（严重的定义、裁判说明、复核规则与第一轮逐字相同，见上文）。
+2. 单块延迟 p95 **≤ 3 s**。**延迟按含重试的总时长计**：一块里首次不合格、重试后合格，计的是两次调用加起来的时间
+   （`run_paragraph.py` 的 `latency_s` 就是这个口径）。
+3. **0** 块失败。v2 两次都不合格的块（读者看到「白话暂不可用」）**算失败块**——缺句被拦住是安全的，
+   但读者没拿到白话，不能算过门。网络类错误仍允许对该块重跑一次并记录。
+4. 有效段 < 36 作废重跑。
+
+另外记录（不计入门槛）：重试过的块数 / 总块数、两次都不合格的原因。重试率若 > 20%，即使过门也要在结果里写明
+（说明提示词与切句不贴合，线上延迟与成本会比 p95 显示的更差）。
+
+### 样本：换新（`sample_paragraph_r2.jsonl`，已抽好提交，不再重抽）
+
+第一轮 40 段已经被看过、被拿来分析失败原因，不能再用来验修复。
+
+- 同 10 部、每部 4 段、同一抽法（同 MIN 20 / MAX 800 字、同 reflowText 分段、同 paragraphChunks 切块与语境），
+  **新种子 20261130**，并排除第一轮 40 段（按 经-卷-段序号；实际抽中 0 次，文本也 0 重叠——已核）。id 形如 `T0235-r2-1`。
+- 命令：`node --experimental-strip-types backend/eval/vernacular/sample_paragraph.mjs --seed 20261130 --exclude backend/eval/vernacular/sample_paragraph.jsonl --tag r2 > backend/eval/vernacular/sample_paragraph_r2.jsonl`
+- 实测分布：40 段 / **57 块**；段长中位 84 字（20–553）；20–49 字 12 段、50–99 字 10、100–199 字 6、200–399 字 7、400–800 字 5；
+  28 段 1 块、7 段 2 块、5 段 3 块；按 para-v2 切句共 338 句，每块中位 5 句、最多 19 句。
+  （第一轮：58 块，段长中位 90.5，20–791；分布接近。抽过的各卷里 >800 字被排除 29/3,232 = 0.9%，同样集中在论疏：
+  俱舍論 7/64、俱舍論記 8/539——已知偏乐观的偏差不变。）
+
+### 两个臂（都关思考、都用 para-v2、都走线上同一函数 `call_llm_paragraph`）
+
+- **A** = `deepseek-v4-flash`（现线上默认）
+- **B** = `deepseek-v4-pro`（`settings.vernacular_model` 已评测过的另一个可选值；#1264 划选评测关思考严重 2/40、p95 2.7 s）
+
+每臂各自一套 4 个裁判、各自乱序；裁判看不到臂名，**同一个裁判不同时评两臂的同一段**（避免两两对比代替按判据打分）。
+两臂的复核分别写进 `judge_paragraph_r2/A/review.json`、`judge_paragraph_r2/B/review.json`。
+
+### 选择规则（事先写定）
+
+- 两臂都过门 → 选 **p95 更低**的（p95 相同到 0.01 s 时选 A，便宜）；
+- 只有一臂过门 → 选那一臂；
+- 都不过门 → **不上线**，前端开关不放出，结论写进本文件与记忆。
+- 选 B 时：改 `app/config.py` 里 `vernacular_paragraph_model` 的代码默认值为 `deepseek-v4-pro`
+  （docker-compose 没转发这个键，生产生效的是代码默认值）；**不改 `vernacular_model`**，划选保持 flash。
+
+### 怎么跑（第二轮）
+
+本 PR 未部署时，生产容器 `/app`（挂载的生产仓库）里还是旧代码，v2 的 `call_llm_paragraph` 不存在。
+做法：把本 PR 的 `backend/app` 与 `backend/eval/vernacular` 拷进容器 `/tmp/vern2`（容器 `/tmp` 不是挂载目录，
+**不碰挂载的生产仓库**），在 `/tmp/vern2` 下用 `python -m` 跑——cwd 在 sys.path 最前，`app` 包取的就是 `/tmp/vern2/app`。
+配置全部来自容器环境变量（LLM key 等），与 cwd 无关。
+
+```bash
+# 本地（worktree 根目录）：打包 PR 代码，传到 sg-vps 宿主机 /tmp
+tar czf /tmp/vern2.tgz --exclude='__pycache__' -C backend app eval/__init__.py eval/vernacular
+scp /tmp/vern2.tgz sg-vps:/tmp/vern2.tgz
+
+# sg-vps 上：解到宿主 /tmp，再 docker cp 进容器 /tmp
+ssh sg-vps 'rm -rf /tmp/vern2 && mkdir -p /tmp/vern2 && tar xzf /tmp/vern2.tgz -C /tmp/vern2 && docker exec fojin-backend rm -rf /tmp/vern2 && docker cp /tmp/vern2 fojin-backend:/tmp/'
+
+# 先确认容器里用的是 PR 代码（应打印 para-v2 和 /tmp/vern2/app/...）
+ssh sg-vps 'docker exec -w /tmp/vern2 fojin-backend python -c "import app.services.vernacular as v; print(v.PARAGRAPH_PROMPT_VERSION, v.__file__)"'
+
+# 臂 A（flash 关思考 + v2）与臂 B（pro 关思考 + v2）——依次跑，别同时跑（并发 2 是按读者体验定的，两臂并行会互相拖慢延迟）
+ssh sg-vps 'docker exec -w /tmp/vern2 fojin-backend python -m eval.vernacular.run_paragraph eval/vernacular/sample_paragraph_r2.jsonl /tmp/vern_r2_A.jsonl --model deepseek-v4-flash'
+ssh sg-vps 'docker exec -w /tmp/vern2 fojin-backend python -m eval.vernacular.run_paragraph eval/vernacular/sample_paragraph_r2.jsonl /tmp/vern_r2_B.jsonl --model deepseek-v4-pro'
+#   中途断了重跑同一命令，按 id 续跑。
+
+# 取回结果
+ssh sg-vps 'docker cp fojin-backend:/tmp/vern_r2_A.jsonl /tmp/ && docker cp fojin-backend:/tmp/vern_r2_B.jsonl /tmp/'
+scp sg-vps:/tmp/vern_r2_A.jsonl sg-vps:/tmp/vern_r2_B.jsonl /tmp/
+
+# 盲评包与计分（本地，backend 目录）
+python -m eval.vernacular.make_judge_packets_paragraph eval/vernacular/sample_paragraph_r2.jsonl /tmp/vern_r2_A.jsonl eval/vernacular/judge_paragraph_r2/A/
+python -m eval.vernacular.make_judge_packets_paragraph eval/vernacular/sample_paragraph_r2.jsonl /tmp/vern_r2_B.jsonl eval/vernacular/judge_paragraph_r2/B/
+python -m eval.vernacular.score_paragraph eval/vernacular/sample_paragraph_r2.jsonl /tmp/vern_r2_A.jsonl eval/vernacular/judge_paragraph_r2/A/
+python -m eval.vernacular.score_paragraph eval/vernacular/sample_paragraph_r2.jsonl /tmp/vern_r2_B.jsonl eval/vernacular/judge_paragraph_r2/B/
+
+# 跑完清理（容器与宿主 /tmp）
+ssh sg-vps 'docker exec fojin-backend rm -rf /tmp/vern2 /tmp/vern_r2_A.jsonl /tmp/vern_r2_B.jsonl; rm -rf /tmp/vern2 /tmp/vern2.tgz'
+```
+
+### 已知盲区（判据看不见的）
+
+- 切句只认句末标点。逗号连着的品题/过渡句（如「於此所說業差別中，頌曰：」）与前文同属一句，
+  模型若只漏掉「頌曰」两个字，长度校验拦不住（10 字原句给 9 字白话照样合格）——仍靠提示词第 2 条与裁判兜底。
+- 长度校验只拦「只剩零头」，拦不住「句数对上、但把第 3 句的意思写进第 2 句、第 3 句随便凑字」的错位。
+
+## 结果（第二轮）
+
+（未跑。两臂的 `score_paragraph` 输出、重试统计、复核记录、按选择规则的结论填在这里。）

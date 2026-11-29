@@ -44,9 +44,12 @@ class VernacularResponse(BaseModel):
     model: str
     prompt_version: str
     cached: bool
+    # 只有 paragraph 模式（para-v2）给：逐句白话，与服务端切出的原文句子一一对应；
+    # translation 是它们按序拼接。selection 模式不带这个字段（exclude_none），响应与原来逐字节相同
+    sentences: list[str] | None = None
 
 
-@router.post("/vernacular", response_model=VernacularResponse)
+@router.post("/vernacular", response_model=VernacularResponse, response_model_exclude_none=True)
 async def vernacular(
     payload: VernacularRequest,
     request: Request,

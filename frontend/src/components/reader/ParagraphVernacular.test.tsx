@@ -127,6 +127,27 @@ describe("ParagraphVernacular", () => {
     expect(screen.getAllByText("AI 白话")).toHaveLength(1);
   });
 
+  it("逐句返回（para-v2）：按序拼接 sentences 显示", async () => {
+    getVernacular.mockResolvedValue({
+      ...ok("旧字段不该被用"),
+      prompt_version: "para-v2",
+      sentences: ["【第一句白话】", "【第二句白话】", "【第三句白话】"],
+    });
+    renderPV(<ParagraphVernacular textId={7} paragraph="一句。二句。三句。" />);
+    setVisible(true);
+    expect(await screen.findByText("【第一句白话】【第二句白话】【第三句白话】")).toBeInTheDocument();
+    expect(screen.queryByText(/旧字段不该被用/)).toBeNull();
+  });
+
+  it("服务端判缺句（两次都不合格 → 5xx）：显示「白话暂不可用 · 重试」", async () => {
+    const res = { status: 503, data: { detail: "AI 服务暂时不可用" }, statusText: "", headers: {}, config: { headers: new AxiosHeaders() } } as AxiosResponse;
+    getVernacular.mockRejectedValueOnce(new AxiosError("503", "ERR_BAD_RESPONSE", undefined, undefined, res));
+    renderPV(<ParagraphVernacular textId={7} paragraph="宣詔第九。速赴上京。" />);
+    setVisible(true);
+    expect(await screen.findByText(/白话暂不可用/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "重试" })).toBeInTheDocument();
+  });
+
   it("任一块 uncertain → 提示对照原文与注疏", async () => {
     getVernacular.mockResolvedValue(ok("译文", { uncertain: true }));
     renderPV(<ParagraphVernacular textId={7} paragraph="難解之句。" />);

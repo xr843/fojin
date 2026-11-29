@@ -27,6 +27,7 @@ export interface ParagraphVernacularProps {
 }
 
 interface ChunkResult {
+  /** 本块白话：para-v2 起按句返回、按序拼接（没有 sentences 的旧响应退回 translation） */
   translation: string;
   uncertain: boolean;
   cached: boolean;
@@ -70,7 +71,8 @@ function useNearViewport(ref: RefObject<HTMLElement | null>): boolean {
 /**
  * 逐段白话对照：段落下方一块灰底的 AI 白话。
  * - 进入视口前一屏才请求；全页并发 ≤ 2（vernacularQueue）；滚出视口时撤掉尚未发出的块。
- * - 段落 > 200 字按句末标点切块逐块请求，按序拼接（paragraphChunks）。
+ * - 段落 > 200 字按句末标点切块逐块请求，按序拼接（paragraphChunks）；块内服务端再切句、逐句返回，
+ *   句数对不上就报错（不会静默缺句），这里按序拼接各句。
  * - 失败只显示一行「白话暂不可用 · 重试」，不抛错、不挡正文；部分块成功也不显示半段译文。
  * - 今日额度用尽：全页停止后续请求，只由第一个撞上的段落提示一次。
  */
@@ -136,7 +138,8 @@ export default function ParagraphVernacular({
           return;
         }
         if (!alive) return;
-        results.push({ translation: res.translation, uncertain: res.uncertain, cached: res.cached });
+        const translation = res.sentences ? res.sentences.join("") : res.translation;
+        results.push({ translation, uncertain: res.uncertain, cached: res.cached });
         const done = results.length >= requests.length;
         setState({ key: reqKey, results: [...results], status: done ? "done" : "loading", owner: false });
         if (done) {

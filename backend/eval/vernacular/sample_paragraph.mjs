@@ -5,9 +5,14 @@
 // 原文取自公开 API（不连库、不调模型），必须带 User-Agent: curl/8.5.0，否则 403。
 //
 // 在仓库根目录运行（Node ≥ 22.6）：
-//   node --experimental-strip-types backend/eval/vernacular/sample_paragraph.mjs > backend/eval/vernacular/sample_paragraph.jsonl
-// 抽样统计（每部候选段数、因超长被排除的段数）写到 stderr。
+//   第一轮：node --experimental-strip-types backend/eval/vernacular/sample_paragraph.mjs > backend/eval/vernacular/sample_paragraph.jsonl
+//   第二轮（新种子、排除第一轮 40 段、id 带 r2）：
+//     node --experimental-strip-types backend/eval/vernacular/sample_paragraph.mjs \
+//       --seed 20261130 --exclude backend/eval/vernacular/sample_paragraph.jsonl --tag r2 \
+//       > backend/eval/vernacular/sample_paragraph_r2.jsonl
+// 抽样统计（每部候选段数、因超长被排除的段数、因已在旧样本里被跳过的段数）写到 stderr。
 
+import { readFileSync } from "node:fs";
 import { reflowText } from "../../../frontend/src/utils/textReflow.ts";
 import { chunkRequests, splitParagraph } from "../../../frontend/src/components/reader/paragraphChunks.ts";
 
@@ -16,7 +21,22 @@ const UA = "curl/8.5.0";
 // 经：金剛 法華 楞嚴 雜阿含；律：四分律；论：俱舍 成唯識 中論；疏：俱舍論記；禅宗：壇經
 const TEXTS = ["T0235", "T0262", "T0945", "T0099", "T1428", "T1558", "T1585", "T1564", "T1821", "T2008"];
 const PER_TEXT = 4;
-const SEED = 20261129;
+function arg(name, dflt) {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : dflt;
+}
+const SEED = Number(arg("seed", "20261129"));
+const TAG = arg("tag", ""); // 非空时 id 形如 T0235-r2-1，与旧样本的 T0235-1 一眼可分
+// 排除旧样本里出现过的段（按 经-卷-段序号）：评测修复不能用已经看过的段
+const EXCLUDE = new Set();
+const excludePath = arg("exclude", "");
+if (excludePath) {
+  for (const line of readFileSync(excludePath, "utf8").split("\n")) {
+    if (!line.trim()) continue;
+    const r = JSON.parse(line);
+    EXCLUDE.add(`${r.cbeta_id}:${r.juan}:${r.segment_index}`);
+  }
+}
 const MIN_CHARS = 20; // 「如是我聞：」这类引导短句不算一段
 const MAX_CHARS = 800; // 超长段排除（裁判读不动），被排除的比例写进 stderr 与 GATE 结果
 const CONTEXT = 150;
@@ -56,6 +76,7 @@ for (const cid of TEXTS) {
   let tries = 0;
   let candidates = 0;
   let tooLong = 0;
+  let excluded = 0;
   const cache = new Map();
   while (picked < PER_TEXT && tries < 50) {
     tries++;
@@ -75,6 +96,10 @@ for (const cid of TEXTS) {
     const k = `${juan}:${i}`;
     if (seen.has(k)) continue;
     seen.add(k);
+    if (EXCLUDE.has(`${cid}:${k}`)) {
+      excluded++;
+      continue;
+    }
     picked++;
     // 组件的 before/after：相邻正文（含偈颂、品题）拼起来取 150 字——主会话接线时按同样口径传
     const before = segs.slice(0, i).map((x) => x.text).join("").slice(-CONTEXT);
@@ -83,7 +108,7 @@ for (const cid of TEXTS) {
     const chunks = chunkRequests(splitParagraph(paragraph), before, after);
     process.stdout.write(
       JSON.stringify({
-        id: `${cid}-${picked}`,
+        id: TAG ? `${cid}-${TAG}-${picked}` : `${cid}-${picked}`,
         cbeta_id: cid,
         text_id: tid,
         title: meta.title_zh,
@@ -99,5 +124,5 @@ for (const cid of TEXTS) {
     );
   }
   if (picked < PER_TEXT) throw new Error(`${cid} 只抽到 ${picked} 段`);
-  process.stderr.write(`${cid} ${meta.title_zh}: 抽过的卷里候选段 ${candidates}，其中 >${MAX_CHARS} 字被排除 ${tooLong}\n`);
+  process.stderr.write(`${cid} ${meta.title_zh}: 抽过的卷里候选段 ${candidates}，其中 >${MAX_CHARS} 字被排除 ${tooLong}；抽中旧样本段跳过 ${excluded}\n`);
 }

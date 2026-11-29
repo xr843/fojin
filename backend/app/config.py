@@ -80,6 +80,9 @@ class Settings(BaseSettings):
     llm_fallback_model: str = ""
     # 阅读器「白话」所用模型，见 app/services/vernacular.py 与 eval/vernacular/GATE.md
     vernacular_model: str = "deepseek-v4-flash"
+    # 逐段白话（mode=paragraph）单独的模型；空 = 跟 vernacular_model。分开是为了逐段评测选了更强的臂时
+    # 不连带改动划选。注意 docker-compose 没转发这两个键，生产生效的是这里的代码默认值
+    vernacular_paragraph_model: str = ""
     # /chat：用户贴了经文时，把那段原文所在的检索块放进上下文第 1 位（passage_locator）
     enable_paste_locate: bool = True
     # 研读记忆是否进入作答（services/study_memory.py）。2026-11-24 同窗配对评测 90 题

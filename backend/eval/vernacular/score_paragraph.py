@@ -54,6 +54,13 @@ def main(sample_path: str, out_path: str, judge_dir: str) -> int:
     print(f"复核后严重: {len(severe)} {severe}" + (f"  ⚠️ 未复核按严重计: {unreviewed}" if unreviewed else ""))
     if lat:
         print(f"单块延迟 中位 {statistics.median(lat):.2f}s  p95 {p95(lat):.2f}s  最慢 {max(lat):.2f}s")
+    attempts = [c["attempts"] for c in chunks if "attempts" in c]  # 第二轮（para-v2）起才有
+    if attempts:
+        retried = sum(1 for a in attempts if a > 1)
+        print(f"重试过的块: {retried}/{len(attempts)}（延迟已含重试）")
+        for c in chunks:
+            if c.get("reasons"):
+                print(f"  两次都不合格: {c['sentence'][:30]}… {c['reasons']}")
     uncertain = sum(1 for i in valid if outs[i]["uncertain"])
     print(f"uncertain 段: {uncertain}（不计入门槛，只记录）")
 
