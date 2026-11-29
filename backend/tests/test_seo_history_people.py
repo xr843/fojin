@@ -139,3 +139,25 @@ def test_inner_quotes_become_double_corner_brackets():
     from app.api.seo_history_people import _inner
 
     assert _inner("謂龜茲王白純曰：「汝國尋衰，吾其去矣。」") == "謂龜茲王白純曰：『汝國尋衰，吾其去矣。』"
+
+
+def test_pilgrimage_route_renders_before_biography_journey():
+    """求法行程（据本人游记）：约年、位置待考、西域記此国条链接；排在本传行迹之前。"""
+    import json
+    from pathlib import Path
+
+    from app.api.seo_history_people import render_person_page
+
+    pub = Path(__file__).resolve().parents[2] / "frontend" / "public"
+    people = json.loads((pub / "history-people.json").read_text(encoding="utf-8"))["people"]
+    by_id = {x["id"]: x for x in people}
+    jd = json.loads((pub / "history-journeys.json").read_text(encoding="utf-8"))
+    own = json.loads((pub / "history-pilgrimages.json").read_text(encoding="utf-8"))["pilgrims"]
+    html = render_person_page(
+        by_id["A000750"], jd["journeys"]["A000750"], jd["places"], by_id, "https://fojin.app", "zh", None, own["A000750"]
+    )
+    assert html.index("<h2>求法行程</h2>") < html.index("<h2>本传行迹</h2>")
+    assert "耶婆提" in html and "（约 412 年）" in html and "位置待考" in html
+    assert "法显生不值佛" in html  # 耆闍崛山那一站的原句（简体界面转简）
+    xz = render_person_page(by_id["A000294"], jd["journeys"]["A000294"], jd["places"], by_id, "https://fojin.app", "zh", None, own["A000294"])
+    assert "《大唐西域记》此国条" in xz and "（645）" in xz

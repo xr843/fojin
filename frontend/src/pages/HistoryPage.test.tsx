@@ -202,6 +202,45 @@ describe("佛教史长卷", () => {
     await waitFor(() => expect(screen.getByTestId("loc").textContent).toContain("p=A000294"));
   });
 
+  it("求法行程：有本人游记时默认显示游记行程（约年、位置待考、西域記此国条），可切回本传", async () => {
+    const PG = {
+      pilgrims: {
+        A001719: {
+          b: "測試遊記",
+          src: "T2053",
+          see: "大唐西域記",
+          stops: [
+            { n: "長安", lon: 108.9, lat: 34.3, y: 629, q: "（測試）首塗。", u: "/texts/9/read?juan=1&anchor=p0222c01" },
+            { n: "耶婆提", lon: 110.4, lat: -7, y: 412, ya: 1, gq: 1, q: "（測試）乃到一國。", u: "/texts/9/read?juan=1&anchor=p0222c02", x: "/texts/8/read?juan=1&anchor=p0870a17" },
+          ],
+        },
+      },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const u = String(url);
+        const body = u.includes("pilgrimages") ? PG : u.includes("translations") ? TR : u.includes("journeys") ? JR : DATA;
+        return new Response(JSON.stringify(body), { status: 200 });
+      }),
+    );
+    renderPage("/history?p=A001719");
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("求法行程");
+    let stops = within(dialog).getAllByRole("listitem").filter((li) => li.hasAttribute("data-stop"));
+    expect(stops).toHaveLength(2);
+    expect(within(stops[0]).getByText("629 年")).toBeInTheDocument();
+    expect(within(stops[1]).getByText("约 412 年")).toBeInTheDocument();
+    expect(within(stops[1]).getByText("位置待考")).toBeInTheDocument();
+    expect(within(stops[1]).getByRole("link", { name: "《大唐西域记》此国条" })).toHaveAttribute("href", "/texts/8/read?juan=1&anchor=p0870a17");
+
+    fireEvent.click(within(dialog).getByRole("tab", { name: "据本传" }));
+    await within(dialog).findByText("本传行迹");
+    stops = within(dialog).getAllByRole("listitem").filter((li) => li.hasAttribute("data-stop"));
+    expect(stops).toHaveLength(3);
+    expect(within(dialog).getByRole("tab", { name: "据本传" })).toHaveAttribute("aria-selected", "true");
+  });
+
   it("相遇：卡片列出相遇的人、地点、年份与原文链接，点名字换人", async () => {
     renderPage("/history?p=A001719");
     const dialog = await screen.findByRole("dialog");

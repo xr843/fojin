@@ -2209,5 +2209,15 @@
   "history.meets_title": "相遇",
   "reader.audio.misread": "读音有误",
   "reader.audio.misread_tip": "听到这一句念错了？点一下告诉我们（会记下是哪一句）",
-  "reader.audio.misread_thanks": "已记下，谢谢"
+  "reader.audio.misread_thanks": "已记下，谢谢",
+  "history.journey_own_title": "求法行程",
+  "history.journey_tab_own": "据本人游记",
+  "history.journey_tab_bio": "据本传",
+  "history.journey_own_note": "据《{{b}}》逐站整理，每站附原句；「约」字年份按书中夏坐、住留先后推算。点一站在地图上看。",
+  "history.journey_year_approx": "约 {{y}} 年",
+  "history.journey_geo_uncertain": "位置待考",
+  "history.journey_geo_uncertain_tip": "古地名今在何处有异说，地图上的位置是推定的",
+  "history.journey_see": "《{{b}}》此国条",
+  "history.journey_own_source": "原句出自佛津经文库（CBETA）所藏游记原文，逐站人工核对；坐标取法鼓文理学院 DILA 地名规范库，库中未收的按学界通行比定。",
+  "history.journey_sea_note": "地图上虚线为海路。"
 }

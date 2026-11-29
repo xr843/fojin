@@ -1004,3 +1004,13 @@ a.history-view:hover {
   font-size: 13px;
   color: var(--fj-ink-light);
 }
+
+/* 求法行程：据本人游记 / 据本传 切换；位置待考；西域記此国条 */
+.history-journey-tabs { display: flex; gap: 6px; margin: 2px 0 8px; }
+.history-journey-tabs button {
+  border: 1px solid var(--history-line, #d8cdb8); background: transparent; color: inherit;
+  border-radius: 14px; padding: 2px 12px; font-size: 13px; cursor: pointer;
+}
+.history-journey-tabs button.is-on { background: #8b2500; border-color: #8b2500; color: #fff; }
+.history-journey-gq { font-size: 11px; color: #8a7a62; border: 1px dashed #b9a98a; border-radius: 3px; padding: 0 4px; margin-left: 6px; }
+.history-journey-see { margin-left: 8px; font-size: 12px; }
