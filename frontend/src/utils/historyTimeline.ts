@@ -338,3 +338,8 @@ export function stopNumbers(idx: number[]): string {
 export function placeNames(names: string[], more: (n: number) => string): string {
   return names.length <= 2 ? names.join("·") : `${names.slice(0, 2).join("·")}${more(names.length)}`;
 }
+
+/** 引文外面要再套一层「」显示：原文里的「」改成『』，免得出现「…「…」」两层同样的引号（中文排版内层用『』） */
+export function innerQuotes(s: string): string {
+  return s.replace(/「/g, "『").replace(/」/g, "』");
+}
