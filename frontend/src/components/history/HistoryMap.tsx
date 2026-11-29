@@ -61,6 +61,7 @@ export default function HistoryMap({
   traditional = false,
   onPick,
   onPickStop,
+  compactAttribution = false,
   attribution,
   overlay = null,
 }: {
@@ -74,6 +75,8 @@ export default function HistoryMap({
   onPick: (personId: string) => void;
   /** 点了行迹的某一站 */
   onPickStop?: (i: number) => void;
+  /** 小地图（手机人物卡里）：署名一开始就收成「ⓘ」，免得盖住四分之一画面 */
+  compactAttribution?: boolean;
   attribution: string;
   /** 地图右下角的大字年份（如「645 · 唐」），播放年份时看时代流转 */
   overlay?: string | null;
@@ -172,7 +175,13 @@ export default function HistoryMap({
       localIdeographFontFamily="'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', serif"
       interactiveLayerIds={["hm-points", "hm-tour"]}
       onClick={onClick}
-      onLoad={() => applyFocus(false)}
+      onLoad={() => {
+        applyFocus(false);
+        // maplibre 的 compact 署名在小画布上先展开显示；收起来，点「ⓘ」再看
+        if (compactAttribution) {
+          ref.current?.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
+        }
+      }}
       cursor="default"
       attributionControl={{ compact: true, customAttribution: attribution }}
       style={{ width: "100%", height: "100%" }}

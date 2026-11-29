@@ -964,3 +964,21 @@ a.history-view:hover {
 .history-journey-also {
   margin-top: 4px;
 }
+
+/* 手机：人物卡里嵌的行迹小地图（长卷旁的地图在手机上默认收起、且被全屏人物卡盖住） */
+.history-journey-map {
+  /* 往下翻后面的站时地图钉在卡片顶上，点哪站都看得到 */
+  position: sticky;
+  top: calc(-1 * var(--fj-drawer-pad, 24px)); /* 抽屉内容区有上内边距：贴到可视区顶边，上面不露半截列表 */
+  z-index: 2;
+  height: 240px;
+  /* 用底色盖住顶上的内边距、以及左边探出列表的站号圆点（站号在列表左缘外 11px） */
+  box-shadow:
+    0 calc(-1 * var(--fj-drawer-pad, 24px)) 0 var(--fj-surface),
+    -40px 0 0 var(--fj-surface),
+    -40px calc(-1 * var(--fj-drawer-pad, 24px)) 0 var(--fj-surface);
+  margin: 4px 0 10px;
+  border: 1px solid var(--fj-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
