@@ -1404,10 +1404,9 @@ export default function TextReaderPage() {
     audioPlayer.play({
       textId: Number(textId),
       juanNum,
-      title: t("reader.seo.title", {
-        title: content?.title_zh ?? "",
-        n: juanNum,
-      }),
+      // 播放条与锁屏卡片的标题：经名（随界面语言转简繁）+ 卷。不用 reader.seo.title——
+      // 它带「— 佛津」后缀，锁屏卡片的专辑名已是「佛津」，等于显示两遍。
+      title: `${content?.title_zh ? localizeTitle(content.title_zh, i18n.language) : ""} ${t("reader.toc.juan", { n: juanNum })}`.trim(),
       audio: audioData,
     });
   };

@@ -33,6 +33,12 @@
     padding-bottom: 16px;
   }
 
+  /* 读诵中：播放条（手机两行，约 84px）在工具栏上方，正文底部再多留出它的高度，不挡最后一段 */
+  body:has(.reader-m-shell):has(.reader-audio-bar) .reader-m-shell .reader-content,
+  body:has(.reader-m-shell):has(.reader-audio-bar) .reader-m-shell .reader-body {
+    padding-bottom: 100px;
+  }
+
   /* 读诵播放条、回到顶部浮钮：抬到工具栏上方 */
   body:has(.reader-m-shell) .reader-audio-bar {
     bottom: calc(var(--reader-m-toolbar-h) + var(--reader-m-safe-bottom));
