@@ -281,6 +281,23 @@ describe("沉浸模式：轻点正文切换上下栏", () => {
     expect(immersive(container)).toBe(false);
   });
 
+  // 2026-11-29 真机：点「跨藏对照」毫无反应——面板以宽屏侧栏渲染，在手机列布局里排到整卷经文之后
+  // （金刚经实测在第 14,760px）。手机必须在底部抽屉里打开。
+  it("跨藏对照：手机在底部抽屉里打开，不排到经文末尾", async () => {
+    installMatchMedia("phone");
+    const { container } = await renderReader();
+    fireEvent.click(screen.getByRole("button", { name: /更多/ }));
+    fireEvent.click(within(await screen.findByRole("menu")).getByText("跨藏对照"));
+    const drawer = await waitFor(() => {
+      const el = document.querySelector(".reader-parallel-drawer .ant-drawer-content");
+      if (!el) throw new Error("no drawer yet");
+      return el;
+    });
+    expect(drawer).toBeTruthy();
+    // 宽屏侧栏不得出现在手机版面里
+    expect(container.querySelector(".reader-ai-sidebar .reader-parallel-panel, .reader-ai-sidebar")).toBeNull();
+  });
+
   it("点校勘标记 [n]：照原逻辑弹出校注，不切换；校注开着时点正文只关校注、不切换", async () => {
     installMatchMedia("phone");
     const { container } = await renderReader();
