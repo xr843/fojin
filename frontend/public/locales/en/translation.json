@@ -1708,7 +1708,7 @@
   "reader.audio.button": "Recitation",
   "reader.audio.tooltip": "AI-synthesized reading; plays with the screen locked",
   "reader.audio.unavailable": "No recitation audio for this fascicle yet",
-  "reader.audio.synthetic_label": "AI-synthesized reading",
+  "reader.audio.synthetic_label": "AI-synthesized reading · follow the text for pronunciation",
   "reader.audio.album": "FoJin",
   "reader.audio.play": "Play",
   "reader.audio.pause": "Pause",
@@ -2206,5 +2206,8 @@
   "history.map_stops": "stops {{n}}",
   "history.map_more_places": " and {{n}} places",
   "history.journey_burial": "burial",
-  "history.meets_title": "Encounters"
+  "history.meets_title": "Encounters",
+  "reader.audio.misread": "Mispronounced",
+  "reader.audio.misread_tip": "Heard this line read wrong? Tap to tell us (we note which line)",
+  "reader.audio.misread_thanks": "Noted, thank you"
 }

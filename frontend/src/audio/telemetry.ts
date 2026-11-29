@@ -19,3 +19,13 @@ export function trackAudio(event: AudioEvent, textId: number, juanNum: number): 
   if (typeof umami === "undefined") return;
   umami.track(event, { text_id: textId, juan_num: juanNum });
 }
+
+/**
+ * 「读音有误」：读者听到某句念错，一键报告（2026-11-29 法师定：读诵先上线、不逐句听审，
+ * 每周汇总被报的句子给法师复核）。游客也能报，所以走统计事件、不走要登录的反馈表单。
+ * cue = 按下时正在念的第几句（从 0 起）；sec = 按下时的秒数——读者反应慢半拍时可据此看前一句。
+ */
+export function trackMisread(textId: number, juanNum: number, cue: number, sec: number): void {
+  if (typeof umami === "undefined") return;
+  umami.track("audio_misread", { text_id: textId, juan_num: juanNum, cue, sec });
+}
