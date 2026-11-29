@@ -2219,5 +2219,6 @@
   "history.journey_geo_uncertain_tip": "Where this ancient place lies today is disputed; the map position is an estimate",
   "history.journey_see": "{{b}}: this country",
   "history.journey_own_source": "Sentences are quoted from the travel records in FoJin’s CBETA library and checked stop by stop; coordinates come from the DILA Place Authority, or the commonly accepted identification where DILA has none.",
-  "history.journey_sea_note": " Dashed lines on the map are sea passages."
+  "history.journey_sea_note": " Dashed lines on the map are sea passages.",
+  "history.map_own_journey": "{{n}} · pilgrimage route (own travel record)"
 }
