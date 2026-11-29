@@ -98,7 +98,7 @@ def concat_to_mp3(parts: list[Path], out_path: Path, bitrate: str = DEFAULT_BITR
         Path(lst).unlink(missing_ok=True)
 
 
-def synth_hash_of(cfg: dict, raw: str, pron: list[str]) -> str:
+def synth_hash_of(cfg: dict, raw: str, pron: list[str], recite: dict | None = None) -> str:
     """**合成身份** —— 只由影响波形的参数决定，给 ``.parts`` 目录命名。
 
     ⚠️ 字段名与取值必须与 2026-08-12 之前的单层 fingerprint **逐字节一致**。
@@ -116,6 +116,8 @@ def synth_hash_of(cfg: dict, raw: str, pron: list[str]) -> str:
             "model": cfg.get("model", "speech-2.8-hd"),
             "speed": cfg.get("speed", 1.0),
             "pipeline": 2,   # 分段/规范化规则改动时手动 +1
+            # 读诵覆盖（截止句、课诵本补段）只在有时出现：没有覆盖的经，哈希逐字节不变
+            **({"recite": recite} if recite else {}),
         },
         ensure_ascii=False, sort_keys=True,
     )
@@ -143,6 +145,44 @@ def content_hash_of(synth_hash: str, cfg: dict) -> str:
     return hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()
 
 
+def apply_recite(raw: str, segs: list, recite: dict) -> list:
+    """按课诵习惯裁剪 / 补段（2026-11-29 法师定：阿彌陀經念到「作禮而去」接课诵本往生咒，附记不念）。
+
+    - ``end_after``：只保留结束于这句（含）之前的段；之后的 CBETA 文字不合成。
+    - ``append``：追加若干段**不在 CBETA 原文里**的文字（如课诵本咒文）。合成用 ``text``，
+      高亮坐标指向原文里对应的那一段（``highlight_from`` 起、``highlight_to`` 止）——
+      屏幕上显示的仍是 CBETA 原文，念到咒时整段高亮 CBETA 的咒，字不逐一对应。
+    """
+    from scripts.audio.segment import Segment
+
+    out = list(segs)
+    if recite.get("end_after"):
+        marker = recite["end_after"]
+        flat_i = raw.replace("\n", "").find(marker)
+        if flat_i < 0:
+            raise RuntimeError(f"end_after 在原文里找不到：{marker}")
+        # 原文含 CBETA 折行，按「去掉折行后的位置」换回原文坐标
+        seen = 0
+        end = len(raw)
+        for idx, ch in enumerate(raw):
+            if ch == "\n":
+                continue
+            if seen == flat_i + len(marker) - 1:
+                end = idx + 1
+                break
+            seen += 1
+        out = [sg for sg in out if sg.char_end <= end]
+        if not out or out[-1].char_end != end:
+            raise RuntimeError(f"end_after 没有落在段尾：{marker}（最后一段止于 {out[-1].char_end if out else None}，应为 {end}）")
+    for item in recite.get("append", []):
+        hs = raw.find(item["highlight_from"])
+        he = raw.find(item["highlight_to"], hs)
+        if hs < 0 or he < 0:
+            raise RuntimeError(f"append 的高亮范围在原文里找不到：{item['highlight_from']}…{item['highlight_to']}")
+        out.append(Segment(item["text"], hs, he + len(item["highlight_to"]), item.get("kind", "prose")))
+    return out
+
+
 # MiniMax 每分钟请求数有上限（2026-11-29 试听样本第 3 个音色就撞上「1002 rate limit exceeded(RPM)」）。
 # 撞上就等、再试；其他错误照常抛出。已合成的分片在磁盘上，就算最终失败重跑也不重复付费。
 RATE_LIMIT_WAIT_S = 20
@@ -163,17 +203,22 @@ def _synthesize_with_backoff(text: str, out: Path, **kw):
 
 def build_juan(
     cfg: dict, text_id: int, juan: int, api_base: str, out_root: Path,
-    key: str | None, no_synth: bool = False,
+    key: str | None, no_synth: bool = False, recite: dict | None = None,
 ) -> dict:
     raw = fetch_juan(api_base, text_id, juan)
     if not raw:
         raise RuntimeError(f"text_id={text_id} juan={juan} 无正文")
 
     segs = split_content(raw)
-    pron = to_minimax_dict(text=raw.replace("\n", ""))
+    if recite:
+        segs = apply_recite(raw, segs, recite)
+        spoken = "".join(seg.text for seg in segs)
+        pron = to_minimax_dict(text=spoken.replace("\n", ""))
+    else:
+        pron = to_minimax_dict(text=raw.replace("\n", ""))
 
     # 两层哈希，各管一件事，理由见 synth_hash_of / content_hash_of 的文档串。
-    synth_hash = synth_hash_of(cfg, raw, pron)
+    synth_hash = synth_hash_of(cfg, raw, pron, recite)
     content_hash = content_hash_of(synth_hash, cfg)
     hash8 = content_hash[:8]
     bitrate = cfg.get("bitrate", DEFAULT_BITRATE)
@@ -285,7 +330,7 @@ def main(argv: list[str] | None = None) -> int:
         for juan in entry["juans"]:
             try:
                 build_juan(cfg, entry["text_id"], juan, args.api_base, out_root,
-                           key, no_synth=args.no_synth)
+                           key, no_synth=args.no_synth, recite=entry.get("recite"))
                 done += 1
             except Exception as exc:
                 log(f"✗ text_id={entry['text_id']} juan={juan}: {type(exc).__name__}: {exc}")

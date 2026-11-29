@@ -169,3 +169,49 @@ def test_rate_limit_is_retried_other_errors_are_not(monkeypatch) -> None:
 
     with pytest.raises(RuntimeError, match="2013"):
         ba._synthesize_with_backoff("x", "o")
+
+
+# ---- 课诵覆盖：截止句 + 课诵本补段（2026-11-29 阿彌陀經）----
+
+AMI_RAW = (
+    "佛說阿彌陀經\n姚秦龜茲三藏鳩摩羅什譯\n\n如是我聞：一時，佛在舍衛國祇樹給孤\n獨園，與大比丘僧俱。\n\n"
+    "佛說此經已，舍利弗及諸比丘，聞佛所說，歡喜\n信受，作禮而去。\n\n"
+    "無量壽佛　說往生淨土呪：\n\n南無阿彌多\n婆夜　莎婆訶\n\n誦此呪者，阿彌陀佛常住其頂。\n"
+)
+RECITE = {
+    "end_after": "作禮而去。",
+    "append": [{"text": "南無阿彌多婆夜，哆他伽多夜，娑婆訶。", "highlight_from": "無量壽佛", "highlight_to": "莎婆訶"}],
+}
+
+
+def test_recite_cuts_after_marker_and_appends_liturgical_text() -> None:
+    from scripts.audio.build_audio import apply_recite
+    from scripts.audio.segment import split_content
+
+    segs = apply_recite(AMI_RAW, split_content(AMI_RAW), RECITE)
+    spoken = "".join(s.text for s in segs)
+    assert "作禮而去" in spoken
+    assert "誦此呪者" not in spoken  # 附记不念
+    last = segs[-1]
+    assert last.text == RECITE["append"][0]["text"]  # 念课诵本
+    # 高亮落在 CBETA 原文的咒上
+    assert AMI_RAW[last.char_start:last.char_end].startswith("無量壽佛")
+    assert AMI_RAW[last.char_start:last.char_end].endswith("莎婆訶")
+    # 截止句之后、咒之前的 CBETA 文字一段都不念
+    assert all(s.char_end <= AMI_RAW.find("作禮而去。") + len("作禮而去。") for s in segs[:-1])
+
+
+def test_recite_is_in_synth_hash_but_absent_recite_keeps_old_hash() -> None:
+    a = synth_hash_of(CFG, RAW, PRON)
+    assert synth_hash_of(CFG, RAW, PRON, None) == a  # 已上线心經 / 金剛經不变
+    assert synth_hash_of(CFG, RAW, PRON, RECITE) != a
+
+
+def test_recite_end_marker_missing_fails_loudly() -> None:
+    import pytest
+
+    from scripts.audio.build_audio import apply_recite
+    from scripts.audio.segment import split_content
+
+    with pytest.raises(RuntimeError, match="找不到"):
+        apply_recite(AMI_RAW, split_content(AMI_RAW), {"end_after": "不存在的句子。"})
