@@ -172,7 +172,12 @@ export default function AdminFeedbacksPage() {
             {record.admin_reply ? t("admin_crud.feedback.view_reply") : t("admin_crud.feedback.reply")}
           </Button>
           {record.status !== "resolved" && record.content.startsWith(RESET_REQUEST_PREFIX) && (
-            <Popconfirm title={t("admin_crud.users.reset_link_confirm")} onConfirm={() => handleResetLink(record)}>
+            <Popconfirm
+              title={t("admin_crud.users.reset_link_confirm")}
+              okText={t("admin_crud.common.confirm")}
+              cancelText={t("admin_crud.common.cancel")}
+              onConfirm={() => handleResetLink(record)}
+            >
               <Button size="small" type="primary" ghost>{t("admin_crud.feedback.reset_link_btn")}</Button>
             </Popconfirm>
           )}
