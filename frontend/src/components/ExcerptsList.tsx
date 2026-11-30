@@ -68,7 +68,12 @@ function ExcerptRow({ item }: { item: ExcerptItem }) {
           <Button type="link" size="small" onClick={() => setEditing(true)}>
             {item.note ? t("profile.excerpt_edit_note") : t("profile.excerpt_add_note")}
           </Button>
-          <Popconfirm title={t("profile.excerpt_delete_confirm")} onConfirm={() => remove.mutate()}>
+          <Popconfirm
+            title={t("profile.excerpt_delete_confirm")}
+            okText={t("profile.excerpt_delete")}
+            cancelText={t("auth.cancel")}
+            onConfirm={() => remove.mutate()}
+          >
             <Button type="link" size="small" danger loading={remove.isPending}>
               {t("profile.excerpt_delete")}
             </Button>
