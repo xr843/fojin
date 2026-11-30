@@ -43,6 +43,25 @@ describe("LoginPage", () => {
     await i18n.changeLanguage("zh");
   });
 
+  // 2026-11-30：手机键盘把用户名首字母自动大写（lotus→Lotus），登录按用户名匹配，读者登不上只好申请找回密码。
+  it("login username box doesn't auto-capitalize and says username or email", () => {
+    const { container } = render(
+      <HelmetProvider>
+        <MemoryRouter initialEntries={["/login"]}>
+          <LoginPage />
+        </MemoryRouter>
+      </HelmetProvider>,
+    );
+    const box = screen.getByPlaceholderText("Username or email");
+    expect(box.getAttribute("autocapitalize")).toBe("none");
+    expect(box.getAttribute("autocorrect")).toBe("off");
+    expect(box.getAttribute("spellcheck")).toBe("false");
+    // 页面上所有 autoComplete=username 的框（登录 / 注册 / 找回）都不许自动大写
+    for (const el of container.querySelectorAll('input[autocomplete="username"]')) {
+      expect(el.getAttribute("autocapitalize")).toBe("none");
+    }
+  });
+
   it("renders social login copy in the active UI language", () => {
     render(
       <HelmetProvider>
