@@ -2221,5 +2221,12 @@
   "history.journey_own_source": "原句出自佛津经文库（CBETA）所藏游记原文，逐站人工核对；坐标取法鼓文理学院 DILA 地名规范库，库中未收的按学界通行比定。",
   "history.journey_sea_note": "地图上虚线为海路。",
   "history.map_own_journey": "{{n}} · 求法行程（据本人游记）",
-  "auth.username_or_email": "用户名或邮箱"
+  "auth.username_or_email": "用户名或邮箱",
+  "admin_crud.feedback.reset_link_btn": "生成重置链接",
+  "admin_crud.feedback.reset_contact_matches": "申请人留的联系方式就是注册邮箱，可以直接发送。",
+  "admin_crud.feedback.reset_contact_mismatch": "申请人留的联系方式（{{contact}}）与注册邮箱不一致：请先核实是本人，再决定发到哪里。",
+  "admin_crud.feedback.reset_send_email": "用邮件发送",
+  "admin_crud.feedback.reset_mark_resolved": "已发出，标为已解决",
+  "admin_crud.feedback.reset_mail_subject": "佛津：找回密码",
+  "admin_crud.feedback.reset_mail_body": "您好，收到您在佛津的找回密码申请（账号：{{username}}）。请在 24 小时内点击下面的链接设置新密码，链接只能用一次：\n\n{{url}}\n\n另外，佛津登录时用户名已不区分大小写，也可以直接填注册邮箱登录；您可以先用原密码试试。如有问题直接回复这封邮件即可。"
 }

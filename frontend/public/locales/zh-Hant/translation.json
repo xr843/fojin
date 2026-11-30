@@ -2221,5 +2221,12 @@
   "history.journey_own_source": "原句出自佛津經文庫（CBETA）所藏遊記原文，逐站人工核對；座標取法鼓文理學院 DILA 地名規範庫，庫中未收的按學界通行比定。",
   "history.journey_sea_note": "地圖上虛線為海路。",
   "history.map_own_journey": "{{n}} · 求法行程（據本人遊記）",
-  "auth.username_or_email": "使用者名稱或電子郵件"
+  "auth.username_or_email": "使用者名稱或電子郵件",
+  "admin_crud.feedback.reset_link_btn": "產生重設連結",
+  "admin_crud.feedback.reset_contact_matches": "申請人留的聯絡方式就是註冊信箱，可以直接寄送。",
+  "admin_crud.feedback.reset_contact_mismatch": "申請人留的聯絡方式（{{contact}}）與註冊信箱不一致：請先核實是本人，再決定寄到哪裡。",
+  "admin_crud.feedback.reset_send_email": "用郵件寄送",
+  "admin_crud.feedback.reset_mark_resolved": "已寄出，標為已解決",
+  "admin_crud.feedback.reset_mail_subject": "佛津：找回密碼",
+  "admin_crud.feedback.reset_mail_body": "您好，收到您在佛津的找回密碼申請（帳號：{{username}}）。請在 24 小時內點擊下面的連結設定新密碼，連結只能用一次：\n\n{{url}}\n\n另外，佛津登入時使用者名稱已不區分大小寫，也可以直接填註冊信箱登入；您可以先用原密碼試試。如有問題直接回覆這封郵件即可。"
 }

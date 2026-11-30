@@ -1,13 +1,18 @@
 import { useEffect, useState, useCallback } from "react";
-import { Table, Tag, Space, Select, Typography, message, Button, Modal, Input } from "antd";
+import { Table, Tag, Space, Select, Typography, message, Button, Modal, Input, Popconfirm, Alert } from "antd";
 import { Helmet } from "react-helmet-async";
 import { useTranslation } from "react-i18next";
 import {
   getAdminFeedbacks,
   updateFeedbackStatus,
   replyFeedback,
+  createAdminResetLink,
   type AdminFeedbackItem,
+  type AdminResetLink,
 } from "../api/client";
+
+/** 与后端 password_reset.REQUEST_CONTENT_PREFIX 一致：登录页「忘记密码」写进收件箱的申请以此开头 */
+export const RESET_REQUEST_PREFIX = "【找回密码申请】"; // i18n-exempt —— 数据值，须与后端写入的前缀逐字一致
 import { adminLabel, formatAdminDate } from "./adminI18n";
 
 const statusColorMap: Record<string, string> = {
@@ -32,6 +37,8 @@ export default function AdminFeedbacksPage() {
   const [replyModal, setReplyModal] = useState<AdminFeedbackItem | null>(null);
   const [replyText, setReplyText] = useState("");
   const [replying, setReplying] = useState(false);
+  // 找回密码申请：就地生成重置链接（原先要另开「用户管理」搜账号，2026-11-30 管理员找不到入口）
+  const [resetFor, setResetFor] = useState<{ item: AdminFeedbackItem; link: AdminResetLink } | null>(null);
 
   const fetchData = useCallback(() => {
     return getAdminFeedbacks({ page, size: 20, status: statusFilter })
@@ -96,6 +103,31 @@ export default function AdminFeedbacksPage() {
     }
   };
 
+  const handleResetLink = async (record: AdminFeedbackItem) => {
+    try {
+      setResetFor({ item: record, link: await createAdminResetLink(record.user_id) });
+    } catch {
+      message.error(t("admin_crud.common.action_failed"));
+    }
+  };
+
+  const copyResetLink = async () => {
+    if (!resetFor) return;
+    try {
+      await navigator.clipboard.writeText(resetFor.link.url);
+      message.success(t("admin_crud.users.reset_link_copied"));
+    } catch {
+      message.error(t("admin_crud.common.action_failed"));
+    }
+  };
+
+  // 申请人留的联系方式与注册邮箱一致，才给「用邮件发送」——不一致时链接可能落到别人手里，先核实
+  const contactMatches = !!resetFor?.item.contact &&
+    resetFor.item.contact.trim().toLowerCase() === resetFor.link.email.trim().toLowerCase();
+  const mailtoHref = resetFor && contactMatches
+    ? `mailto:${encodeURIComponent(resetFor.link.email)}?subject=${encodeURIComponent(t("admin_crud.feedback.reset_mail_subject"))}&body=${encodeURIComponent(t("admin_crud.feedback.reset_mail_body", { url: resetFor.link.url, username: resetFor.link.username }))}`
+    : null;
+
   const columns = [
     {
       title: t("admin_crud.column.user"),
@@ -129,7 +161,7 @@ export default function AdminFeedbacksPage() {
     },
     {
       title: t("admin_crud.column.actions"),
-      width: 260,
+      width: 360,
       render: (_: unknown, record: AdminFeedbackItem) => (
         <Space>
           <Button
@@ -139,6 +171,11 @@ export default function AdminFeedbacksPage() {
           >
             {record.admin_reply ? t("admin_crud.feedback.view_reply") : t("admin_crud.feedback.reply")}
           </Button>
+          {record.status !== "resolved" && record.content.startsWith(RESET_REQUEST_PREFIX) && (
+            <Popconfirm title={t("admin_crud.users.reset_link_confirm")} onConfirm={() => handleResetLink(record)}>
+              <Button size="small" type="primary" ghost>{t("admin_crud.feedback.reset_link_btn")}</Button>
+            </Popconfirm>
+          )}
           {record.status === "pending" && (
             <Button
               size="small"
@@ -201,6 +238,46 @@ export default function AdminFeedbacksPage() {
           size="middle"
         />
       </div>
+
+      <Modal
+        title={resetFor ? t("admin_crud.users.reset_link_title", { username: resetFor.link.username }) : ""}
+        open={resetFor !== null}
+        onCancel={() => setResetFor(null)}
+        footer={null}
+      >
+        {resetFor && (
+          <>
+            <Typography.Paragraph type="secondary">{t("admin_crud.users.reset_link_note")}</Typography.Paragraph>
+            <Typography.Paragraph>
+              {t("admin_crud.users.reset_link_email", { email: resetFor.link.email })}
+              {!resetFor.link.email_verified && t("admin_crud.users.reset_link_unverified")}
+            </Typography.Paragraph>
+            <Alert
+              type={contactMatches ? "success" : "warning"}
+              showIcon
+              style={{ marginBottom: 12 }}
+              message={contactMatches
+                ? t("admin_crud.feedback.reset_contact_matches")
+                : t("admin_crud.feedback.reset_contact_mismatch", { contact: resetFor.item.contact || "-" })}
+            />
+            <Input.TextArea value={resetFor.link.url} readOnly autoSize style={{ marginBottom: 12 }} />
+            <Space wrap>
+              <Button onClick={copyResetLink}>{t("admin_crud.users.reset_link_copy")}</Button>
+              {mailtoHref && (
+                <Button type="primary" href={mailtoHref}>{t("admin_crud.feedback.reset_send_email")}</Button>
+              )}
+              <Button
+                onClick={async () => {
+                  await handleStatusChange(resetFor.item.id, "resolved");
+                  setResetFor(null);
+                }}
+              >
+                {t("admin_crud.feedback.reset_mark_resolved")}
+              </Button>
+            </Space>
+          </>
+        )}
+      </Modal>
 
       <Modal
         title={replyModal ? t("admin_crud.feedback.reply_modal_title", { username: replyModal.username }) : t("admin_crud.feedback.reply")}

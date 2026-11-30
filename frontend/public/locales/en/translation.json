@@ -2221,5 +2221,12 @@
   "history.journey_own_source": "Sentences are quoted from the travel records in FoJin’s CBETA library and checked stop by stop; coordinates come from the DILA Place Authority, or the commonly accepted identification where DILA has none.",
   "history.journey_sea_note": " Dashed lines on the map are sea passages.",
   "history.map_own_journey": "{{n}} · pilgrimage route (own travel record)",
-  "auth.username_or_email": "Username or email"
+  "auth.username_or_email": "Username or email",
+  "admin_crud.feedback.reset_link_btn": "Create reset link",
+  "admin_crud.feedback.reset_contact_matches": "The contact left by the requester is the registered email — safe to send.",
+  "admin_crud.feedback.reset_contact_mismatch": "The contact left by the requester ({{contact}}) differs from the registered email: verify it is the account owner before sending.",
+  "admin_crud.feedback.reset_send_email": "Send by email",
+  "admin_crud.feedback.reset_mark_resolved": "Sent — mark resolved",
+  "admin_crud.feedback.reset_mail_subject": "FoJin: reset your password",
+  "admin_crud.feedback.reset_mail_body": "Hello, we received your FoJin password reset request (account: {{username}}). Open this link within 24 hours to set a new password; it works once:\n\n{{url}}\n\nUsernames are no longer case-sensitive at sign-in, and you can sign in with your registered email too — you may want to try your old password first. Just reply to this email if anything goes wrong."
 }
