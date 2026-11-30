@@ -2225,8 +2225,12 @@
   "admin_crud.feedback.reset_link_btn": "產生重設連結",
   "admin_crud.feedback.reset_contact_matches": "申請人留的聯絡方式就是註冊信箱，可以直接寄送。",
   "admin_crud.feedback.reset_contact_mismatch": "申請人留的聯絡方式（{{contact}}）與註冊信箱不一致：請先核實是本人，再決定寄到哪裡。",
-  "admin_crud.feedback.reset_send_email": "用郵件寄送",
+  "admin_crud.feedback.reset_send_email": "用郵件程式寄送",
   "admin_crud.feedback.reset_mark_resolved": "已寄出，標為已解決",
   "admin_crud.feedback.reset_mail_subject": "佛津：找回密碼",
-  "admin_crud.feedback.reset_mail_body": "您好，收到您在佛津的找回密碼申請（帳號：{{username}}）。請在 24 小時內點擊下面的連結設定新密碼，連結只能用一次：\n\n{{url}}\n\n另外，佛津登入時使用者名稱已不區分大小寫，也可以直接填註冊信箱登入；您可以先用原密碼試試。如有問題直接回覆這封郵件即可。"
+  "admin_crud.feedback.reset_mail_body": "您好，收到您在佛津的找回密碼申請（帳號：{{username}}）。請在 24 小時內點擊下面的連結設定新密碼，連結只能用一次：\n\n{{url}}\n\n另外，佛津登入時使用者名稱已不區分大小寫，也可以直接填註冊信箱登入；您可以先用原密碼試試。如有問題直接回覆這封郵件即可。",
+  "admin_crud.feedback.reset_copy_mail": "複製整封郵件（網頁信箱貼上）",
+  "admin_crud.feedback.reset_mail_copied": "已複製：收件人、標題、正文，到網頁信箱貼上即可",
+  "admin_crud.feedback.reset_mail_to": "收件人：",
+  "admin_crud.feedback.reset_mail_subject_label": "標題："
 }

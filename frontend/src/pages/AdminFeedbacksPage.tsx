@@ -121,6 +121,24 @@ export default function AdminFeedbacksPage() {
     }
   };
 
+  // 整封邮件复制到剪贴板：没装桌面邮件程序（只用网页邮箱）时 mailto 点了没反应（2026-11-30 管理员实测），
+  // 复制后在网页邮箱里粘贴即可——收件人、标题、正文一次带走
+  const copyResetMail = async () => {
+    if (!resetFor) return;
+    const text = [
+      `${t("admin_crud.feedback.reset_mail_to")}${resetFor.link.email}`,
+      `${t("admin_crud.feedback.reset_mail_subject_label")}${t("admin_crud.feedback.reset_mail_subject")}`,
+      "",
+      t("admin_crud.feedback.reset_mail_body", { url: resetFor.link.url, username: resetFor.link.username }),
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      message.success(t("admin_crud.feedback.reset_mail_copied"));
+    } catch {
+      message.error(t("admin_crud.common.action_failed"));
+    }
+  };
+
   // 申请人留的联系方式与注册邮箱一致，才给「用邮件发送」——不一致时链接可能落到别人手里，先核实
   const contactMatches = !!resetFor?.item.contact &&
     resetFor.item.contact.trim().toLowerCase() === resetFor.link.email.trim().toLowerCase();
@@ -269,7 +287,10 @@ export default function AdminFeedbacksPage() {
             <Space wrap>
               <Button onClick={copyResetLink}>{t("admin_crud.users.reset_link_copy")}</Button>
               {mailtoHref && (
-                <Button type="primary" href={mailtoHref}>{t("admin_crud.feedback.reset_send_email")}</Button>
+                <>
+                  <Button type="primary" onClick={copyResetMail}>{t("admin_crud.feedback.reset_copy_mail")}</Button>
+                  <Button href={mailtoHref}>{t("admin_crud.feedback.reset_send_email")}</Button>
+                </>
               )}
               <Button
                 onClick={async () => {
