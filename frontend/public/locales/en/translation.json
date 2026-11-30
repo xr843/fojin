@@ -2220,5 +2220,6 @@
   "history.journey_see": "{{b}}: this country",
   "history.journey_own_source": "Sentences are quoted from the travel records in FoJin’s CBETA library and checked stop by stop; coordinates come from the DILA Place Authority, or the commonly accepted identification where DILA has none.",
   "history.journey_sea_note": " Dashed lines on the map are sea passages.",
-  "history.map_own_journey": "{{n}} · pilgrimage route (own travel record)"
+  "history.map_own_journey": "{{n}} · pilgrimage route (own travel record)",
+  "auth.username_or_email": "Username or email"
 }

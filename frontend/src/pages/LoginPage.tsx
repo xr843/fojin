@@ -171,7 +171,8 @@ export default function LoginPage() {
                 <>
                   <Form onFinish={handleLogin} layout="vertical">
                     <Form.Item name="username" rules={[{ required: true, message: t("auth.username_required") }]}>
-                      <Input prefix={<UserOutlined />} placeholder={t("auth.username")} size="large" />
+                      {/* 手机键盘会把首字母自动大写（lotus→Lotus），曾让人登不上、只好申请找回密码（2026-11-30） */}
+                      <Input prefix={<UserOutlined />} placeholder={t("auth.username_or_email")} size="large" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
                     </Form.Item>
                     <Form.Item
                       name="password"
@@ -199,7 +200,7 @@ export default function LoginPage() {
               children: (
                 <Form onFinish={handleRegister} layout="vertical">
                   <Form.Item name="username" rules={[{ required: true, message: t("auth.username_required") }]}>
-                    <Input prefix={<UserOutlined />} placeholder={t("auth.username")} size="large" />
+                    <Input prefix={<UserOutlined />} placeholder={t("auth.username")} size="large" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
                   </Form.Item>
                   <Form.Item
                     name="email"
@@ -208,7 +209,7 @@ export default function LoginPage() {
                       { type: "email", message: t("auth.email_invalid") },
                     ]}
                   >
-                    <Input prefix={<MailOutlined />} placeholder={t("auth.email")} size="large" />
+                    <Input prefix={<MailOutlined />} placeholder={t("auth.email")} size="large" type="email" autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
                   </Form.Item>
                   <Form.Item
                     name="password"
@@ -324,7 +325,7 @@ function ForgotPasswordLink() {
                 label={t("auth.forgot.account")}
                 rules={[{ required: true, whitespace: true, message: t("auth.forgot.account_required") }]}
               >
-                <Input maxLength={200} autoComplete="username" />
+                <Input maxLength={200} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
               </Form.Item>
               <Form.Item
                 name="contact"

@@ -1,7 +1,7 @@
 import logging
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import create_access_token, hash_password, verify_password
@@ -19,9 +19,9 @@ logger = logging.getLogger(__name__)
 
 
 async def register_user(db: AsyncSession, data: UserRegister) -> User:
-    # Check username
-    result = await db.execute(select(User).where(User.username == data.username))
-    if result.scalar_one_or_none():
+    # Check username —— 忽略大小写查重：只差大小写的两个账号会让手机登录（首字母自动大写）对不上人
+    result = await db.execute(select(User).where(func.lower(User.username) == data.username.lower()).limit(1))
+    if result.scalars().first():
         raise DuplicateUsernameError()
 
     # Check email
@@ -43,9 +43,34 @@ async def register_user(db: AsyncSession, data: UserRegister) -> User:
     return user
 
 
-async def login_user(db: AsyncSession, username: str, password: str, redis=None) -> TokenResponse:
-    result = await db.execute(select(User).where(User.username == username))
+async def _find_login_user(db: AsyncSession, ident: str) -> User | None:
+    """登录框里填的是什么，就找哪个账号（2026-11-30，几条找回密码申请引出）。
+
+    1. 用户名精确匹配；
+    2. 没有 → 忽略大小写，**只有唯一一个**账号时才用（手机键盘把「lotus」自动变成「Lotus」；
+       生产上有 1 组只差大小写的重名，两个都对得上时不猜，按不存在处理）；
+    3. 仍没有且像邮箱 → 按注册邮箱（忽略大小写）**唯一**匹配（每天 3–8 次把邮箱填进用户名框）。
+    只决定「核对哪个账号的密码」，密码照常核对，不放松认证。
+    """
+    result = await db.execute(select(User).where(User.username == ident))
     user = result.scalar_one_or_none()
+    if user is not None:
+        return user
+    folded = ident.strip().lower()
+    if not folded:
+        return None
+    rows = (await db.execute(select(User).where(func.lower(User.username) == folded).limit(2))).scalars().all()
+    if len(rows) == 1:
+        return rows[0]
+    if "@" in folded:
+        rows = (await db.execute(select(User).where(func.lower(User.email) == folded).limit(2))).scalars().all()
+        if len(rows) == 1:
+            return rows[0]
+    return None
+
+
+async def login_user(db: AsyncSession, username: str, password: str, redis=None) -> TokenResponse:
+    user = await _find_login_user(db, username)
 
     # Always run password verification to prevent timing-based user enumeration.
     # When user is not found, verify against a dummy hash so the response time
@@ -64,6 +89,10 @@ async def login_user(db: AsyncSession, username: str, password: str, redis=None)
     if not user.is_active:
         await record_login_failure(redis, "disabled")
         raise AccountDisabledError()
+
+    # 宽容匹配救回的登录也记个数（与失败原因同一张日计数表，键名 ok_*），12-09 复查找回密码时看效果
+    if user.username != username:
+        await record_login_failure(redis, "ok_email" if "@" in username and user.email.lower() == username.strip().lower() else "ok_case_fold")
 
     user.last_active_at = datetime.now(UTC)
     await db.commit()
