@@ -51,7 +51,7 @@ describe("用户反馈：找回密码申请就地生成重置链接", () => {
     fireEvent.click(within(row).getByRole("button", { name: "生成重置链接" }));
     fireEvent.click(await screen.findByRole("button", { name: /确\s*定|OK/ }));
     await waitFor(() => expect(createAdminResetLink).toHaveBeenCalledWith(11));
-    const send = await screen.findByRole("link", { name: "用邮件发送" });
+    const send = await screen.findByRole("link", { name: "用邮件程序发送" });
     const href = decodeURIComponent(send.getAttribute("href")!);
     expect(href.startsWith("mailto:lotus@example.com?")).toBe(true);
     expect(href).toContain("https://fojin.app/reset-password#token=abc");
@@ -66,6 +66,27 @@ describe("用户反馈：找回密码申请就地生成重置链接", () => {
     fireEvent.click(within(row).getByRole("button", { name: "生成重置链接" }));
     fireEvent.click(await screen.findByRole("button", { name: /确\s*定|OK/ }));
     await screen.findByText(/与注册邮箱不一致/);
-    expect(screen.queryByRole("link", { name: "用邮件发送" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "用邮件程序发送" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /复制整封邮件/ })).toBeNull();
   });
+});
+
+// 2026-11-30 管理员实测：电脑没装桌面邮件程序，mailto 点了没反应——复制整封邮件到网页邮箱粘贴
+it("「复制整封邮件」把收件人、标题、带链接的正文一起放进剪贴板", async () => {
+  vi.mocked(getAdminFeedbacks).mockResolvedValue({ items, total: 3, page: 1, size: 20 } as never);
+  vi.mocked(createAdminResetLink).mockResolvedValue({
+    url: "https://fojin.app/reset-password#token=xyz", expires_in: 86400, username: "lotus", email: "lotus@example.com", email_verified: false,
+  });
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  renderPage();
+  const row = (await screen.findByText("lotus")).closest("tr") as HTMLElement;
+  fireEvent.click(within(row).getByRole("button", { name: "生成重置链接" }));
+  fireEvent.click(await screen.findByRole("button", { name: /确\s*定|OK/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /复制整封邮件/ }));
+  await waitFor(() => expect(writeText).toHaveBeenCalled());
+  const text = writeText.mock.calls[0][0] as string;
+  expect(text).toContain("收件人：lotus@example.com");
+  expect(text).toContain("标题：佛津：找回密码");
+  expect(text).toContain("https://fojin.app/reset-password#token=xyz");
 });

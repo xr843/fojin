@@ -2225,8 +2225,12 @@
   "admin_crud.feedback.reset_link_btn": "Create reset link",
   "admin_crud.feedback.reset_contact_matches": "The contact left by the requester is the registered email — safe to send.",
   "admin_crud.feedback.reset_contact_mismatch": "The contact left by the requester ({{contact}}) differs from the registered email: verify it is the account owner before sending.",
-  "admin_crud.feedback.reset_send_email": "Send by email",
+  "admin_crud.feedback.reset_send_email": "Open in mail app",
   "admin_crud.feedback.reset_mark_resolved": "Sent — mark resolved",
   "admin_crud.feedback.reset_mail_subject": "FoJin: reset your password",
-  "admin_crud.feedback.reset_mail_body": "Hello, we received your FoJin password reset request (account: {{username}}). Open this link within 24 hours to set a new password; it works once:\n\n{{url}}\n\nUsernames are no longer case-sensitive at sign-in, and you can sign in with your registered email too — you may want to try your old password first. Just reply to this email if anything goes wrong."
+  "admin_crud.feedback.reset_mail_body": "Hello, we received your FoJin password reset request (account: {{username}}). Open this link within 24 hours to set a new password; it works once:\n\n{{url}}\n\nUsernames are no longer case-sensitive at sign-in, and you can sign in with your registered email too — you may want to try your old password first. Just reply to this email if anything goes wrong.",
+  "admin_crud.feedback.reset_copy_mail": "Copy whole email (for webmail)",
+  "admin_crud.feedback.reset_mail_copied": "Copied recipient, subject and body — paste into your webmail",
+  "admin_crud.feedback.reset_mail_to": "To: ",
+  "admin_crud.feedback.reset_mail_subject_label": "Subject: "
 }

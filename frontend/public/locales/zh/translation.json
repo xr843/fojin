@@ -2225,8 +2225,12 @@
   "admin_crud.feedback.reset_link_btn": "生成重置链接",
   "admin_crud.feedback.reset_contact_matches": "申请人留的联系方式就是注册邮箱，可以直接发送。",
   "admin_crud.feedback.reset_contact_mismatch": "申请人留的联系方式（{{contact}}）与注册邮箱不一致：请先核实是本人，再决定发到哪里。",
-  "admin_crud.feedback.reset_send_email": "用邮件发送",
+  "admin_crud.feedback.reset_send_email": "用邮件程序发送",
   "admin_crud.feedback.reset_mark_resolved": "已发出，标为已解决",
   "admin_crud.feedback.reset_mail_subject": "佛津：找回密码",
-  "admin_crud.feedback.reset_mail_body": "您好，收到您在佛津的找回密码申请（账号：{{username}}）。请在 24 小时内点击下面的链接设置新密码，链接只能用一次：\n\n{{url}}\n\n另外，佛津登录时用户名已不区分大小写，也可以直接填注册邮箱登录；您可以先用原密码试试。如有问题直接回复这封邮件即可。"
+  "admin_crud.feedback.reset_mail_body": "您好，收到您在佛津的找回密码申请（账号：{{username}}）。请在 24 小时内点击下面的链接设置新密码，链接只能用一次：\n\n{{url}}\n\n另外，佛津登录时用户名已不区分大小写，也可以直接填注册邮箱登录；您可以先用原密码试试。如有问题直接回复这封邮件即可。",
+  "admin_crud.feedback.reset_copy_mail": "复制整封邮件（网页邮箱粘贴）",
+  "admin_crud.feedback.reset_mail_copied": "已复制：收件人、标题、正文，去网页邮箱粘贴即可",
+  "admin_crud.feedback.reset_mail_to": "收件人：",
+  "admin_crud.feedback.reset_mail_subject_label": "标题："
 }
