@@ -4,7 +4,7 @@ import { Helmet } from "react-helmet-async";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { AutoComplete, Button, Drawer, Empty, Segmented, Spin, Tooltip } from "antd";
-import { MinusOutlined, PauseOutlined, CaretRightOutlined, PlusOutlined } from "@ant-design/icons";
+import { MinusOutlined, PauseOutlined, CaretRightOutlined, PlusOutlined, FullscreenOutlined } from "@ant-design/icons";
 import { localizeHan, scriptForLanguage } from "../utils/hanScript";
 import { BANDS, TIMELINE_END, TIMELINE_START, dynastyAt } from "../data/historyDynasties";
 import { innerQuotes,
@@ -34,9 +34,12 @@ import { innerQuotes,
 import TOURS_DATA from "../data/historyTours.json";
 import EVENTS_DATA from "../data/historyEvents.json";
 import { useEffectiveTheme } from "../hooks/useTheme";
-import { useNarrowViewport } from "../hooks/useNarrowViewport";
+import { PHONE_VIEWPORT_QUERY, useNarrowViewport } from "../hooks/useNarrowViewport";
 import type { MapEdge, MapPoint } from "../components/history/HistoryMap";
+// 直接从图例文件导入：从 HistoryMap 导入会把整个地图库拉进首屏
+import HistoryMapLegend from "../components/history/HistoryMapLegend";
 import HistoryShareButton from "../components/history/HistoryShareButton";
+import HistoryFullscreen, { type FsSpeed } from "../components/history/HistoryFullscreen";
 import "../styles/history.css";
 
 // 地图（maplibre 约 800KB）单独分包：长卷先出来，地图随后
@@ -183,6 +186,12 @@ export default function HistoryPage() {
   const narrow = useNarrowViewport("(max-width: 1199px)");
   // 手机：导览 / 大事 / 译经长河面板改成底部弹层（history.css），长卷留在弹层上方
   const phone = useNarrowViewport("(max-width: 640px)");
+  // 全屏地图（?view=map，借鉴「江山时序」）：地图铺满、底部朝代时间轴；年份、播放、选中的人、导览都与长卷共用
+  const fullscreen = params.get("view") === "map";
+  // 全屏版面的手机断点与阅读页同一个数（≤768px：概况卡、人物卡改底部抽屉）
+  const fsPhone = useNarrowViewport(PHONE_VIEWPORT_QUERY);
+  // 播放倍速（全屏时间轴上选；只加快逐年那一拍，大事停顿、导览换站不变）
+  const [speed, setSpeed] = useState<FsSpeed>(1);
 
   const px = ZOOMS[zoom];
   const byId = useMemo(() => new Map((data?.people ?? []).map((p) => [p.id, p])), [data]);
@@ -448,10 +457,10 @@ export default function HistoryPage() {
         else if (next > 1949) setPlaying(false);
         else setParam("y", String(next));
       },
-      tour ? 4500 : cursor === null ? 0 : selEvent && selEvent.y === cursor ? 3200 : 450,
+      tour ? 4500 : cursor === null ? 0 : selEvent && selEvent.y === cursor ? 3200 : 450 / speed,
     );
     return () => window.clearTimeout(id);
-  }, [playing, tour, stepIdx, cursor, goStep, setParam, selectEvent, selEvent]);
+  }, [playing, tour, stepIdx, cursor, goStep, setParam, selectEvent, selEvent, speed]);
   // 空格键播放 / 暂停（焦点在输入框、按钮上时不抢）
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -463,6 +472,73 @@ export default function HistoryPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [togglePlay]);
+
+  // ---- 全屏地图：进出、跳年份、快捷键 ----
+  const setFullscreen = useCallback(
+    (on: boolean, via: string) => {
+      setParam("view", on ? "map" : null);
+      track("history_fullscreen", { on: String(on), via });
+    },
+    [setParam],
+  );
+  /** 全屏时间轴：拖动 / 输入跳到某一年，或（delta）在当前年份上前后挪（同点长卷：关掉大事与译经面板）；手动跳年时停下播放。
+   *  挪动按 latestYear（最近一次写进去的年份）算：按住方向键连发时两次按键之间来不及重渲染，
+   *  cursor 和 setParams 的 prev 都还是旧的，会丢步（真机实测 77 → → Shift→ 得 87） */
+  const latestYear = useRef(cursor);
+  useEffect(() => {
+    latestYear.current = cursor;
+  }, [cursor]);
+  const goYear = useCallback(
+    (year: number, via: string, delta = false) => {
+      setPlaying(false);
+      const base = latestYear.current;
+      const y = Math.min(TIMELINE_END, Math.max(TIMELINE_START, Math.round(delta ? (base ?? PLAY_FROM - year) + year : year)));
+      latestYear.current = y;
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set("y", String(y));
+          next.delete("e");
+          next.delete("r");
+          return next;
+        },
+        { replace: true },
+      );
+      if (via !== "drag" && via !== "key") track("history_cursor", { year: y });
+    },
+    [setParams],
+  );
+  // F 进入全屏；全屏中 Esc 先关人物卡、再退出；← → 逐年、Shift ±10 年（导览中方向键仍是换站，见上）。
+  // 除 Esc 外，焦点在输入框（找人、年份、时间轴滑块）时都不抢；带 Ctrl / ⌘ / Alt 的组合键（Ctrl+F 查找）也不抢。
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      const typing = !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
+      // Esc 在输入框里也算：选完人、关了卡片，焦点会被抽屉还回找人框（真机实测），这时 Esc 应当退出全屏；
+      // 只有找人候选列表正展开时让给它（Esc 先收起列表）
+      if (fullscreen && e.key === "Escape" && !e.ctrlKey && !e.metaKey && !e.altKey && !(typing && el?.getAttribute("aria-expanded") === "true")) {
+        if (selectedId) setParam("p", null);
+        else setFullscreen(false, "key");
+        return;
+      }
+      if (typing) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!fullscreen) {
+        if (e.key === "f" || e.key === "F") {
+          e.preventDefault();
+          setFullscreen(true, "key");
+        }
+        return;
+      }
+      if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && !tour) {
+        e.preventDefault();
+        const d = (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 10 : 1);
+        goYear(d, "key", true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [fullscreen, selectedId, tour, setParam, setFullscreen, goYear]);
 
 
   // 播放年份时让游标留在长卷视野里（落到右侧三分之一外就往前翻一屏）
@@ -778,6 +854,10 @@ export default function HistoryPage() {
         <Button size="small" onClick={() => { setMapOpen(!showMap); track("history_map_toggle", { open: String(!showMap) }); }}>
           {showMap ? t("history.map_hide") : t("history.map_show")}
         </Button>
+        {/* 手机默认收起地图、看不到地图右上角的全屏钮：工具栏也给一个入口 */}
+        <Button size="small" className="history-fs-enter-toolbar" icon={<FullscreenOutlined />} onClick={() => setFullscreen(true, "toolbar")}>
+          {t("history.fs_enter")}
+        </Button>
         <span className="history-zoom">
           <Tooltip title={t("history.zoom_out")}>
             <Button size="small" icon={<MinusOutlined />} aria-label={t("history.zoom_out")} disabled={zoom === 0} onClick={() => setZoom((z) => Math.max(0, z - 1))} />
@@ -1086,9 +1166,15 @@ export default function HistoryPage() {
           </div>
         </div>
         </div>
-        {showMap && (
+        {/* 全屏时地图搬到全屏层里，这里不再挂第二张（省一个 WebGL 上下文） */}
+        {showMap && !fullscreen && (
           <aside className="history-map" aria-label={t("history.map_title")}>
             <div className="history-map-caption">{mapModel.caption}</div>
+            <Tooltip title={t("history.fs_enter_tip")} placement="left">
+              <button type="button" className="history-fs-enter" aria-label={t("history.fs_enter_tip")} onClick={() => setFullscreen(true, "button")}>
+                <FullscreenOutlined />
+              </button>
+            </Tooltip>
             <Suspense fallback={<div className="history-loading"><Spin /></div>}>
               <HistoryMap
                 points={mapModel.points}
@@ -1123,9 +1209,96 @@ export default function HistoryPage() {
         {t("history.attribution_end")}
       </p>
 
+      {fullscreen && data && (
+        <HistoryFullscreen
+          map={
+            <Suspense fallback={<div className="history-loading"><Spin /></div>}>
+              <HistoryMap
+                points={mapModel.points}
+                edges={mapModel.edges}
+                focus={mapModel.focus}
+                dark={dark}
+                traditional={scriptForLanguage(lang) === "traditional"}
+                onPick={(id) => openPerson(id, "fs-map")}
+                onPickStop={(i) => pickStop(i, "map")}
+                attribution={t("history.map_attribution")}
+                // 全屏画面够大：默认看到天竺、西域（13% 高僧的籍贯在中国本部之外）
+                extent="silkroad"
+                // 人物卡开着时（宽屏右侧 440px 浮动卡 / 手机底部 62vh 抽屉），取景避开它
+                padRight={selected && !fsPhone ? 460 : 0}
+                padBottom={selected && fsPhone ? Math.round(window.innerHeight * 0.62) : 0}
+              />
+            </Suspense>
+          }
+          caption={mapModel.caption}
+          cursor={cursor}
+          alive={alive.map((p) => ({ id: p.id, name: L(p.n) }))}
+          onPickPerson={openPerson}
+          onYear={goYear}
+          playing={playing}
+          onTogglePlay={togglePlay}
+          speed={speed}
+          onSpeed={setSpeed}
+          search={search}
+          searchOptions={options}
+          onSearch={setSearch}
+          onSearchSelect={(id) => {
+            setSearch("");
+            openPerson(id, "fs-search");
+          }}
+          notice={
+            tour && step ? (
+              <>
+                <strong>{L(tourFamilyRoot ? `${tourFamilyRoot.short ?? ""} · ${tour.branch ?? tour.title}` : tour.title)}</strong>
+                {" · "}
+                {t("history.tour_step", { k: stepIdx + 1, n: tour.steps.length })}
+                {" · "}
+                <button type="button" className="history-tour-name" onClick={() => openPerson(step.id, "fs-tour")}>
+                  {L(byId.get(step.id)?.n ?? "")}
+                </button>
+                <div>{L(step.t)}</div>
+                <div className="history-fs-notice-actions">
+                  <Button size="small" disabled={stepIdx === 0} onClick={() => goStep(stepIdx - 1)}>
+                    {t("history.tour_prev")}
+                  </Button>
+                  <Button size="small" type="primary" disabled={stepIdx === tour.steps.length - 1} onClick={() => goStep(stepIdx + 1)}>
+                    {t("history.tour_next")}
+                  </Button>
+                  <Button size="small" onClick={() => startTour(null)}>
+                    {t("history.tour_exit")}
+                  </Button>
+                </div>
+              </>
+            ) : selEvent ? (
+              <>
+                <strong>
+                  {t("history.event_year", { y: `${selEvent.approx ? t("history.approx") : ""}${selEvent.y}` })} · {L(selEvent.s)}
+                </strong>
+                <div>{L(selEvent.t)}</div>
+                <blockquote className="history-fs-quote">「{innerQuotes(clipText(L(selEvent.q.split("｜")[0]), 90))}」</blockquote>
+                <div className="history-fs-notice-actions">
+                  <Button size="small" onClick={() => setFullscreen(false, "event")}>
+                    {t("history.fs_event_more")}
+                  </Button>
+                  <Button size="small" autoInsertSpace={false} onClick={() => selectEvent(null, "close")}>
+                    {t("history.event_close")}
+                  </Button>
+                </div>
+              </>
+            ) : null
+          }
+          legend={<HistoryMapLegend />}
+          onExit={() => setFullscreen(false, "button")}
+          phone={fsPhone}
+          L={L}
+        />
+      )}
+
       <Drawer
         open={!!selected}
         onClose={() => setParam("p", null)}
+        // 全屏地图里：宽屏是右侧浮动卡片（不压住底部时间轴，见 historyFullscreen.css），手机是底部抽屉
+        {...(fullscreen ? { rootClassName: "history-fs-drawer", placement: fsPhone ? ("bottom" as const) : ("right" as const), height: "62vh" } : {})}
         width="min(440px, 100vw)"
         // 不加遮罩：卡片开着时长卷仍可见、可点（看师承连线、换人）
         mask={false}
@@ -1149,7 +1322,7 @@ export default function HistoryPage() {
             meets={selected ? jData?.meets?.[selected.id] : undefined}
             mapSlot={
               // 手机上人物卡铺满全屏、长卷旁的地图默认收起，行迹「点一站在地图上看」看不到：卡片里嵌一张小地图（11-29 实测）
-              phone && journey ? (
+              phone && journey && !fullscreen ? (
                 <div className="history-journey-map">
                   <Suspense fallback={<div className="history-loading"><Spin /></div>}>
                     <HistoryMap

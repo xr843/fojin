@@ -103,6 +103,8 @@ export default function HistoryMap({
   onExtentChange,
   showLegend = false,
   showExtentToggle = !compactAttribution,
+  padRight = 0,
+  padBottom = 0,
 }: {
   points: MapPoint[];
   edges: MapEdge[];
@@ -127,6 +129,9 @@ export default function HistoryMap({
   showLegend?: boolean;
   /** 地图内「中国本部 / 东传之路」切换按钮（默认显示；手机人物卡里的小地图默认不显示） */
   showExtentToggle?: boolean;
+  /** 地图右侧/底部被浮动卡片盖住的像素：镜头取景（飞向人物、框住行迹）避开这块 */
+  padRight?: number;
+  padBottom?: number;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -198,13 +203,17 @@ export default function HistoryMap({
   useEffect(() => {
     focusRef.current = focus;
   });
+  const padRef = useRef({ r: padRight, b: padBottom });
+  useEffect(() => {
+    padRef.current = { r: padRight, b: padBottom };
+  }, [padRight, padBottom]);
   const applyFocus = (animate: boolean) => {
     const map = ref.current;
     const f = focusRef.current;
     if (!map || f.length === 0) return;
     const duration = animate ? 900 : 0;
     if (f.length === 1) {
-      map.flyTo({ center: f[0], zoom: Math.max(map.getZoom(), 5.2), duration });
+      map.flyTo({ center: f[0], zoom: Math.max(map.getZoom(), 5.2), duration, padding: { top: 0, left: 0, right: padRef.current.r, bottom: padRef.current.b } });
       return;
     }
     const lons = f.map((x) => x[0]);
@@ -214,7 +223,7 @@ export default function HistoryMap({
         [Math.min(...lons), Math.min(...lats)],
         [Math.max(...lons), Math.max(...lats)],
       ],
-      { padding: 56, maxZoom: 6.5, duration },
+      { padding: { top: 56, left: 56, right: 56 + padRef.current.r, bottom: 56 + padRef.current.b }, maxZoom: 6.5, duration },
     );
   };
   const focusKey = focus.map((f) => f.join(",")).join(";");
