@@ -41,7 +41,7 @@
 薄伽梵	bo2 qie2 fan4	seed
 阿蘭若	a1 lan2 re3	seed
 伽藍	qie2 lan2	seed
-優婆塞	you1 po2 se4	confirmed	2026-11-29 法師聽審：塞讀 sè（原 seed 誤作 sāi）
+優婆塞	you1 po2 se4	confirmed	2026-11-29 維護者聽審：塞讀 sè（原 seed 誤作 sāi）
 優婆夷	you1 po2 yi2	seed
 比丘	bi3 qiu1	seed
 比丘尼	bi3 qiu1 ni2	seed
@@ -99,7 +99,7 @@
 罣礙	gua4 ai4	seed	⚠️ MiniMax 读成 gao4 ai4；pypinyin 本身是对的
 顛倒	dian1 dao3	seed	pypinyin 作 dian1 dao4
 #
-# ── 2026-11-29 金剛經（鳩摩羅什譯 T0235）補充 —— 全部 seed，待法師聽審定讀 ──
+# ── 2026-11-29 金剛經（鳩摩羅什譯 T0235）補充 —— 全部 seed，待維護者聽審定讀 ──
 降伏	xiang2 fu2	seed	金剛經「云何降伏其心」；降 默认 jiang4
 著衣持鉢	zhuo2 yi1 chi2 bo1	seed	著(zhuó)=穿；鉢 bō
 偏袒右肩	pian1 tan3 you4 jian1	seed
@@ -129,17 +129,17 @@
 應生	ying1 sheng1	seed	應生清淨心
 應作如是觀	ying1 zuo4 ru2 shi4 guan1	seed
 不應	bu4 ying1	seed
-# 金剛經卷末真言 —— 咒語讀音依課誦傳承，⚠️ 以下僅為常見讀法佔位，務必由法師逐字審定
-那謨	na1 mo2	confirmed	2026-11-29 法師聽審：金剛經卷末真言此讀法可
-婆伽跋帝	po2 qie2 ba2 di4	confirmed	2026-11-29 法師聽審：金剛經卷末真言此讀法可
-鉢喇壤	bo1 la3 rang3	confirmed	2026-11-29 法師聽審：金剛經卷末真言此讀法可
-波羅弭多曳	bo1 luo2 mi3 duo1 ye4	confirmed	2026-11-29 法師聽審：金剛經卷末真言此讀法可
-伊利底	yi1 li4 di3	confirmed	2026-11-29 法師聽審：金剛經卷末真言此讀法可
-伊室利	yi1 shi4 li4	confirmed	2026-11-29 法師聽審：金剛經卷末真言此讀法可
-輸盧馱	shu1 lu2 tuo2	confirmed	2026-11-29 法師聽審：金剛經卷末真言此讀法可
-毘舍耶	pi2 she4 ye2	confirmed	2026-11-29 法師聽審：金剛經卷末真言此讀法可
+# 金剛經卷末真言 —— 咒語讀音依課誦傳承，⚠️ 以下僅為常見讀法佔位，務必由維護者逐字審定
+那謨	na1 mo2	confirmed	2026-11-29 維護者聽審：金剛經卷末真言此讀法可
+婆伽跋帝	po2 qie2 ba2 di4	confirmed	2026-11-29 維護者聽審：金剛經卷末真言此讀法可
+鉢喇壤	bo1 la3 rang3	confirmed	2026-11-29 維護者聽審：金剛經卷末真言此讀法可
+波羅弭多曳	bo1 luo2 mi3 duo1 ye4	confirmed	2026-11-29 維護者聽審：金剛經卷末真言此讀法可
+伊利底	yi1 li4 di3	confirmed	2026-11-29 維護者聽審：金剛經卷末真言此讀法可
+伊室利	yi1 shi4 li4	confirmed	2026-11-29 維護者聽審：金剛經卷末真言此讀法可
+輸盧馱	shu1 lu2 tuo2	confirmed	2026-11-29 維護者聽審：金剛經卷末真言此讀法可
+毘舍耶	pi2 she4 ye2	confirmed	2026-11-29 維護者聽審：金剛經卷末真言此讀法可
 #
-# ── 2026-11-29 佛說阿彌陀經（羅什譯 T0366）補充 —— 全部 seed，待法師聽審 ──
+# ── 2026-11-29 佛說阿彌陀經（羅什譯 T0366）補充 —— 全部 seed，待維護者聽審 ──
 目乾連	mu4 qian2 lian2	seed	CBETA 本作「目乾連」
 迦栴延	jia1 zhan1 yan2	seed
 拘絺羅	ju1 chi1 luo2	seed
@@ -175,7 +175,7 @@
 廣長舌相	guang3 chang2 she2 xiang4	seed
 五濁惡世	wu3 zhuo2 e4 shi4	seed
 為甚難	wei2 shen4 nan2	seed	是為甚難
-# 往生咒（課誦本）—— 讀法依課誦常見讀音佔位，⚠️待法師逐字審定
+# 往生咒（課誦本）—— 讀法依課誦常見讀音佔位，⚠️待維護者逐字審定
 阿彌多	a1 mi2 duo1	seed	⚠️待審
 婆夜	po2 ye4	seed	⚠️待審
 哆他伽多夜	duo1 ta1 qie2 duo1 ye4	seed	⚠️待審
@@ -190,3 +190,5 @@
 伽彌膩	qie2 mi2 ni4	seed	⚠️待審
 伽伽那	qie2 qie2 na4	seed	⚠️待審
 枳多迦利	zhi3 duo1 jia1 li4	seed	⚠️待審
+# ── 2026-12-01 維護者指正：西域國名 ──
+龜茲	qiu1 ci2	confirmed	維護者指正（12-01）：阿彌陀經譯者署名「姚秦龜茲三藏鳩摩羅什譯」原讀成 guī zī；龜茲即今新疆庫車
