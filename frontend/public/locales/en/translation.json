@@ -2222,6 +2222,7 @@
   "history.journey_sea_note": " Dashed lines on the map are sea passages.",
   "history.map_own_journey": "{{n}} · pilgrimage route (own travel record)",
   "history.fs_title": "Buddhist history — full-screen map",
+  "history.fs_enter": "Full-screen map",
   "history.fs_enter_tip": "Full-screen map (F)",
   "history.fs_exit": "Exit full screen",
   "history.fs_exit_tip": "Exit full screen (Esc)",

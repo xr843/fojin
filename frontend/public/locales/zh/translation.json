@@ -2222,6 +2222,7 @@
   "history.journey_sea_note": "地图上虚线为海路。",
   "history.map_own_journey": "{{n}} · 求法行程（据本人游记）",
   "history.fs_title": "佛教史全屏地图",
+  "history.fs_enter": "全屏地图",
   "history.fs_enter_tip": "全屏地图（F）",
   "history.fs_exit": "退出全屏",
   "history.fs_exit_tip": "退出全屏（Esc）",

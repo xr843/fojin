@@ -391,3 +391,9 @@ body:has(.history-fs) .bottom-tabs-spacer {
 .history-fs--phone .history-fs-map {
   bottom: calc(var(--history-fs-bar-h) + 48px);
 }
+
+/* 全屏时地图内「中国本部 / 东传之路」切换钮让到找人框下面（原位置 38px 会压住找人框） */
+.history-fs-map .hm-extent {
+  top: 54px;
+  left: 12px;
+}

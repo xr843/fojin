@@ -36,6 +36,8 @@ import EVENTS_DATA from "../data/historyEvents.json";
 import { useEffectiveTheme } from "../hooks/useTheme";
 import { PHONE_VIEWPORT_QUERY, useNarrowViewport } from "../hooks/useNarrowViewport";
 import type { MapEdge, MapPoint } from "../components/history/HistoryMap";
+// 直接从图例文件导入：从 HistoryMap 导入会把整个地图库拉进首屏
+import HistoryMapLegend from "../components/history/HistoryMapLegend";
 import HistoryShareButton from "../components/history/HistoryShareButton";
 import HistoryFullscreen, { type FsSpeed } from "../components/history/HistoryFullscreen";
 import "../styles/history.css";
@@ -852,6 +854,10 @@ export default function HistoryPage() {
         <Button size="small" onClick={() => { setMapOpen(!showMap); track("history_map_toggle", { open: String(!showMap) }); }}>
           {showMap ? t("history.map_hide") : t("history.map_show")}
         </Button>
+        {/* 手机默认收起地图、看不到地图右上角的全屏钮：工具栏也给一个入口 */}
+        <Button size="small" className="history-fs-enter-toolbar" icon={<FullscreenOutlined />} onClick={() => setFullscreen(true, "toolbar")}>
+          {t("history.fs_enter")}
+        </Button>
         <span className="history-zoom">
           <Tooltip title={t("history.zoom_out")}>
             <Button size="small" icon={<MinusOutlined />} aria-label={t("history.zoom_out")} disabled={zoom === 0} onClick={() => setZoom((z) => Math.max(0, z - 1))} />
@@ -1216,6 +1222,11 @@ export default function HistoryPage() {
                 onPick={(id) => openPerson(id, "fs-map")}
                 onPickStop={(i) => pickStop(i, "map")}
                 attribution={t("history.map_attribution")}
+                // 全屏画面够大：默认看到天竺、西域（13% 高僧的籍贯在中国本部之外）
+                extent="silkroad"
+                // 人物卡开着时（宽屏右侧 440px 浮动卡 / 手机底部 62vh 抽屉），取景避开它
+                padRight={selected && !fsPhone ? 460 : 0}
+                padBottom={selected && fsPhone ? Math.round(window.innerHeight * 0.62) : 0}
               />
             </Suspense>
           }
@@ -1276,8 +1287,7 @@ export default function HistoryPage() {
               </>
             ) : null
           }
-          // 图例插槽：B 分支的 HistoryMapLegend 合并后接这里（legend={<HistoryMapLegend />}）
-          legend={null}
+          legend={<HistoryMapLegend />}
           onExit={() => setFullscreen(false, "button")}
           phone={fsPhone}
           L={L}

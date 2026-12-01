@@ -808,6 +808,10 @@ a.history-view:hover {
   .history-tours > * {
     flex: 0 0 auto;
   }
+  /* 手机：工具栏横向滑，「全屏地图」排第一个，不用滑就看得到（手机默认收起地图，这是唯一入口） */
+  .history-tools-row > .history-fs-enter-toolbar {
+    order: -1;
+  }
   /* 一行横向滑：宽度钉死在屏宽，否则会被内容撑到 520px，把整页撑宽、手机随之缩放（底部弹层跑出可见区） */
   .history-tools-row,
   .history-tours {

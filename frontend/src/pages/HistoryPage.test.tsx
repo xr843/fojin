@@ -516,7 +516,7 @@ describe("佛教史长卷：普通版面（非全屏）不受全屏模式影响"
   const snap = () => {
     const box = document.createElement("div");
     for (const el of [document.querySelector(".history-page"), ...document.querySelectorAll(".ant-drawer")]) if (el) box.appendChild(el.cloneNode(true));
-    box.querySelectorAll(".history-fs-enter").forEach((el) => el.remove());
+    box.querySelectorAll(".history-fs-enter, .history-fs-enter-toolbar").forEach((el) => el.remove());
     return box.innerHTML
       .replace(/rc_select_\d+/g, "rc_select_N")
       .replace(/«r[0-9a-z]+»|:r[0-9a-z]+:/g, "«rid»")
@@ -665,8 +665,8 @@ describe("佛教史全屏地图（?view=map）", () => {
     await screen.findByRole("region", { name: "佛教史全屏地图" });
     fireEvent.click(screen.getByRole("radio", { name: "4×" }));
     fireEvent.click(within(fs()!).getByRole("button", { name: "播放年代" }));
-    // 1× 走三拍要 1.35 秒；4× 不到 0.4 秒
-    await waitFor(() => expect(Number(q().get("y"))).toBeGreaterThanOrEqual(1445), { timeout: 800 });
+    // 1× 走三拍至少 1.35 秒；4× 约 0.34 秒。时限 1.3 秒：整套并行跑时机器忙、4× 也会慢一倍（曾在 0.8 秒时限下偶发超时）
+    await waitFor(() => expect(Number(q().get("y"))).toBeGreaterThanOrEqual(1445), { timeout: 1300 });
     fireEvent.click(within(fs()!).getByRole("button", { name: "暂停" }));
   });
 
