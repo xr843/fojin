@@ -6,7 +6,16 @@ import { SILKROAD_BOUNDS } from "./historyMapLayers";
 
 // WebGL-free stand-in：记下 HistoryMap 交给地图的 props，镜头方法换成 spy
 const mapProps: Array<Record<string, unknown>> = [];
-const camera = { fitBounds: vi.fn(), flyTo: vi.fn(), getZoom: () => 3.6, getContainer: () => document.createElement("div") };
+// cameraForBounds：窄面板框住中国本部只要 3 级（< 3.6，沿用 3.6）；测试可改成宽画布的 4.6
+const camera = {
+  fitBounds: vi.fn(),
+  flyTo: vi.fn(),
+  jumpTo: vi.fn(),
+  cameraForBounds: vi.fn(() => ({ zoom: 3 })),
+  getZoom: () => 3.6,
+  getContainer: () => document.createElement("div"),
+};
+const layerProps: Array<Record<string, unknown>> = [];
 vi.mock("react-map-gl/maplibre", () => ({
   Map: forwardRef((props: Record<string, unknown> & { children?: ReactNode }, ref) => {
     useImperativeHandle(ref, () => camera);
@@ -14,7 +23,10 @@ vi.mock("react-map-gl/maplibre", () => ({
     return <div data-testid="map">{props.children}</div>;
   }),
   Source: ({ children }: { children?: ReactNode }) => <>{children}</>,
-  Layer: () => null,
+  Layer: (props: Record<string, unknown>) => {
+    layerProps.push(props);
+    return null;
+  },
   Popup: ({ children }: { children?: ReactNode }) => <div className="popup">{children}</div>,
 }));
 
@@ -50,8 +62,11 @@ async function renderMap(props: Partial<Parameters<typeof HistoryMap>[0]> = {}) 
 
 beforeEach(() => {
   mapProps.length = 0;
+  layerProps.length = 0;
   camera.fitBounds.mockClear();
   camera.flyTo.mockClear();
+  camera.jumpTo.mockClear();
+  camera.cameraForBounds.mockImplementation(() => ({ zoom: 3 }));
   vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ layers: [], sources: {} }) } as Response)));
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -70,6 +85,25 @@ describe("HistoryMap 可读性", () => {
     expect(camera.fitBounds).toHaveBeenCalledWith(SILKROAD_BOUNDS, expect.anything());
     fireEvent.click(china);
     expect(camera.flyTo).toHaveBeenCalledWith(expect.objectContaining({ center: [112, 32], zoom: 3.6 }));
+  });
+
+  it("全屏宽画布：「中国本部」按中国本部范围放大（3.6 级会把印度、中亚都框进来）", async () => {
+    camera.cameraForBounds.mockImplementation(() => ({ zoom: 4.6 }));
+    await renderMap({ extent: "silkroad" });
+    fireEvent.click(screen.getByRole("button", { name: "中国本部" }));
+    expect(camera.flyTo).toHaveBeenCalledWith(expect.objectContaining({ center: [112, 32], zoom: 4.6 }));
+    // 打开时就是中国本部：载入后也放大
+    await renderMap();
+    act(() => last().onLoad(undefined));
+    expect(camera.jumpTo).toHaveBeenCalledWith({ zoom: 4.6 });
+  });
+
+  it("籍贯圆点、人数、连线画在省会层之下（重镇古名不被圆点切断）；行迹站与人名仍在最上层", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ layers: [{ id: "City labels", type: "symbol", source: "openmaptiles", "source-layer": "place", filter: ["==", "class", "city"], paint: {}, layout: {} }], sources: {} }) } as Response)));
+    await renderMap();
+    const before = Object.fromEntries(layerProps.map((l) => [l.id as string, l.beforeId]));
+    for (const id of ["hm-points", "hm-count", "hm-edges-solid", "hm-edges-gap"]) expect(before[id]).toBe("hm-capitals-label");
+    for (const id of ["hm-tour", "hm-tour-n", "hm-labels"]) expect(before[id]).toBeUndefined();
   });
 
   it("extent=silkroad 一打开就是东传之路视野；外面改 extent 镜头跟着切", async () => {

@@ -4,9 +4,10 @@ import type { ExpressionSpecification, StyleSpecification } from "maplibre-gl";
 import { useTranslation } from "react-i18next";
 import { patchZhLabels } from "../kg-map/zhMapStyle";
 import { localizeHan } from "../../utils/hanScript";
-import { addProvincialCapitals } from "./provincialCapitals";
+import { addProvincialCapitals, CAPITALS_LAYER } from "./provincialCapitals";
 import {
   addSacredPlaces,
+  CHINA_BOUNDS,
   CHINA_CAMERA,
   clusterModern,
   clusterPlaceNames,
@@ -239,13 +240,16 @@ export default function HistoryMap({
     setPrevExtent(extent);
     if (extent) setExt(extent);
   }
+  // 中国本部：窄面板沿用 3.6 级；全屏宽画布上 3.6 级会把印度、中亚都框进来，按中国本部范围放大
+  const chinaZoom = (map: NonNullable<typeof ref.current>) =>
+    Math.max(CHINA_CAMERA.zoom, map.cameraForBounds(CHINA_BOUNDS, { padding: 24 })?.zoom ?? 0);
   const extInit = useRef(ext);
   useEffect(() => {
     const map = ref.current;
     if (!map || extInit.current === ext) return;
     extInit.current = ext;
     if (ext === "silkroad") map.fitBounds(SILKROAD_BOUNDS, { padding: 24, duration: 900 });
-    else map.flyTo({ center: [CHINA_CAMERA.longitude, CHINA_CAMERA.latitude], zoom: CHINA_CAMERA.zoom, duration: 900 });
+    else map.flyTo({ center: [CHINA_CAMERA.longitude, CHINA_CAMERA.latitude], zoom: chinaZoom(map), duration: 900 });
   }, [ext]);
   const pickExtent = (e: MapExtent) => {
     setExt(e);
@@ -329,6 +333,9 @@ export default function HistoryMap({
   const pinnedC = live(pinned);
 
   if (!style) return null;
+  // 籍贯圆点、人数、连线插在省会层之下：省会与重镇古名写在圆点上面（原来「五台山」被人数圆点切成「五②山」）。
+  // 行迹站与人名仍在最上层。样式里没有省会层（测试桩等）就照旧放在最上面。
+  const labelsBelow = style.layers?.some((l) => l.id === CAPITALS_LAYER) ? CAPITALS_LAYER : undefined;
   return (
     <>
     {overlay && <div className="history-map-year" aria-hidden>{overlay}</div>}
@@ -346,6 +353,8 @@ export default function HistoryMap({
       }}
       onMouseLeave={() => setHover(null)}
       onLoad={() => {
+        const m = ref.current;
+        if (m && ext === "china") m.jumpTo({ zoom: chinaZoom(m) });
         applyFocus(false);
         // maplibre 的 compact 署名在小画布上先展开显示；收起来，点「ⓘ」再看
         if (compactAttribution) {
@@ -361,6 +370,7 @@ export default function HistoryMap({
       <Source id="hm-edges" type="geojson" data={edgeData}>
         <Layer
           id="hm-edges-solid"
+          beforeId={labelsBelow}
           type="line"
           filter={["==", ["get", "gap"], 0]}
           paint={{ "line-color": COLORS.tour, "line-width": 2, "line-opacity": 0.75 }}
@@ -368,6 +378,7 @@ export default function HistoryMap({
         />
         <Layer
           id="hm-edges-gap"
+          beforeId={labelsBelow}
           type="line"
           filter={["==", ["get", "gap"], 1]}
           paint={{ "line-color": COLORS.tour, "line-width": 2, "line-opacity": 0.6, "line-dasharray": [2, 2] }}
@@ -376,6 +387,7 @@ export default function HistoryMap({
       <Source id="hm-pts" type="geojson" data={pointData}>
         <Layer
           id="hm-points"
+          beforeId={labelsBelow}
           type="circle"
           filter={["!", ["in", ["get", "kind"], ["literal", ["tour", "current"]]]]}
           // 多人点画大的压在下面：sort-key 小的先画
@@ -391,6 +403,7 @@ export default function HistoryMap({
         />
         <Layer
           id="hm-count"
+          beforeId={labelsBelow}
           type="symbol"
           filter={["all", isMany, ["!", ["in", ["get", "kind"], ["literal", ["tour", "current"]]]]]}
           layout={{

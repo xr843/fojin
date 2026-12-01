@@ -14,6 +14,11 @@ export type MapExtent = "china" | "silkroad";
 
 /** 中国本部：沿用原来的初始视野（中心与缩放级不变） */
 export const CHINA_CAMERA = { longitude: 112, latitude: 32, zoom: 3.6 } as const;
+/** 中国本部的地理范围：大画布（全屏）上按它放大，小面板仍用 CHINA_CAMERA（取两者中较大的缩放级） */
+export const CHINA_BOUNDS: [[number, number], [number, number]] = [
+  [97, 18],
+  [127, 46],
+];
 /** 东传之路：含天竺、西域（约东经 60–135、北纬 5–50） */
 export const SILKROAD_BOUNDS: [[number, number], [number, number]] = [
   [60, 5],
