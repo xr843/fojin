@@ -1,0 +1,128 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { forwardRef, useImperativeHandle, type ReactNode } from "react";
+import HistoryMap, { HistoryMapLegend, type MapPoint } from "./HistoryMap";
+import { SILKROAD_BOUNDS } from "./historyMapLayers";
+
+// WebGL-free stand-in：记下 HistoryMap 交给地图的 props，镜头方法换成 spy
+const mapProps: Array<Record<string, unknown>> = [];
+const camera = { fitBounds: vi.fn(), flyTo: vi.fn(), getZoom: () => 3.6, getContainer: () => document.createElement("div") };
+vi.mock("react-map-gl/maplibre", () => ({
+  Map: forwardRef((props: Record<string, unknown> & { children?: ReactNode }, ref) => {
+    useImperativeHandle(ref, () => camera);
+    mapProps.push(props);
+    return <div data-testid="map">{props.children}</div>;
+  }),
+  Source: ({ children }: { children?: ReactNode }) => <>{children}</>,
+  Layer: () => null,
+  Popup: ({ children }: { children?: ReactNode }) => <div className="popup">{children}</div>,
+}));
+
+const last = () => mapProps[mapProps.length - 1] as Record<string, (e: unknown) => void>;
+/** 模拟在 hm-points 第 cid 个点上的鼠标事件 */
+const onPoint = (cid: number, extra: Record<string, unknown> = {}) => ({
+  features: [{ layer: { id: "hm-points" }, properties: { cid, stop: -1, person: "", ...extra } }],
+});
+
+const P = (id: string, lon: number, lat: number, extra: Partial<MapPoint> = {}): MapPoint => ({
+  id,
+  lon,
+  lat,
+  label: `人${id}`,
+  kind: "alive",
+  person: id,
+  place: "某地",
+  ...extra,
+});
+// 同一处 7 人（悬停只列 5 个 + 「等 7 人」）、另一处 1 人
+const SEVEN = Array.from({ length: 7 }, (_, i) => P(`p${i}`, 120, 30 + i * 0.01));
+const POINTS = [...SEVEN, P("solo", 100, 25, { place: "他处" })];
+
+async function renderMap(props: Partial<Parameters<typeof HistoryMap>[0]> = {}) {
+  const onPick = vi.fn();
+  const onPickStop = vi.fn();
+  const utils = render(
+    <HistoryMap points={POINTS} edges={[]} focus={[]} dark={false} onPick={onPick} onPickStop={onPickStop} attribution="DILA" {...props} />,
+  );
+  await screen.findByTestId("map");
+  return { ...utils, onPick, onPickStop };
+}
+
+beforeEach(() => {
+  mapProps.length = 0;
+  camera.fitBounds.mockClear();
+  camera.flyTo.mockClear();
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ layers: [], sources: {} }) } as Response)));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("HistoryMap 可读性", () => {
+  it("默认视野与原来一样（中国本部 112,32 / 3.6 级）；地图内切到「东传之路」框住天竺西域并通知外面", async () => {
+    const onExtentChange = vi.fn();
+    await renderMap({ onExtentChange });
+    expect(last().initialViewState).toEqual({ longitude: 112, latitude: 32, zoom: 3.6 });
+    const china = screen.getByRole("button", { name: "中国本部" });
+    const silk = screen.getByRole("button", { name: "东传之路" });
+    expect(china).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(silk);
+    expect(silk).toHaveAttribute("aria-pressed", "true");
+    expect(onExtentChange).toHaveBeenCalledWith("silkroad");
+    expect(camera.fitBounds).toHaveBeenCalledWith(SILKROAD_BOUNDS, expect.anything());
+    fireEvent.click(china);
+    expect(camera.flyTo).toHaveBeenCalledWith(expect.objectContaining({ center: [112, 32], zoom: 3.6 }));
+  });
+
+  it("extent=silkroad 一打开就是东传之路视野；外面改 extent 镜头跟着切", async () => {
+    const { rerender, onPick } = await renderMap({ extent: "silkroad" });
+    expect(last().initialViewState).toMatchObject({ bounds: SILKROAD_BOUNDS });
+    rerender(<HistoryMap points={POINTS} edges={[]} focus={[]} dark={false} onPick={onPick} attribution="DILA" extent="china" />);
+    expect(camera.flyTo).toHaveBeenCalledWith(expect.objectContaining({ center: [112, 32] }));
+    expect(screen.getByRole("button", { name: "中国本部" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("手机人物卡里的小地图（compactAttribution）默认不放切换按钮；图例默认不显示、showLegend 才有", async () => {
+    const { unmount } = await renderMap({ compactAttribution: true });
+    expect(screen.queryByRole("button", { name: "东传之路" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "图例" })).toBeNull();
+    unmount();
+    await renderMap({ showLegend: true });
+    expect(screen.getByRole("list", { name: "图例" })).toBeInTheDocument();
+  });
+
+  it("悬停聚合点：古地名 + 最多 5 个名字 + 「等 7 人」", async () => {
+    await renderMap();
+    act(() => last().onMouseMove(onPoint(0)));
+    const tip = screen.getByTestId("hm-tip");
+    expect(tip).toHaveTextContent("某地");
+    expect(tip).toHaveTextContent("人p0、人p1、人p2、人p3、人p4");
+    expect(tip).not.toHaveTextContent("人p5");
+    expect(tip).toHaveTextContent("等 7 人");
+    act(() => last().onMouseLeave(undefined));
+    expect(screen.queryByTestId("hm-tip")).toBeNull();
+  });
+
+  it("点多人聚合点：不直接打开某人，弹出名单，点名字才选人", async () => {
+    const { onPick } = await renderMap();
+    act(() => last().onClick(onPoint(0)));
+    expect(onPick).not.toHaveBeenCalled();
+    const pinned = screen.getByTestId("hm-tip-pinned");
+    fireEvent.click(within(pinned).getByRole("button", { name: "人p6" }));
+    expect(onPick).toHaveBeenCalledWith("p6");
+  });
+
+  it("点单人点、行迹站：回调与原来一样", async () => {
+    const { onPick, onPickStop } = await renderMap();
+    act(() => last().onClick(onPoint(1, { person: "solo" })));
+    expect(onPick).toHaveBeenCalledWith("solo");
+    act(() => last().onClick({ features: [{ layer: { id: "hm-tour" }, properties: { stop: 3 } }] }));
+    expect(onPickStop).toHaveBeenCalledWith(3);
+  });
+});
+
+describe("HistoryMapLegend", () => {
+  it("籍贯 / 葬地 / 行迹站 / 空心＝坐标不确定 / 人数 / 重镇 六项", () => {
+    render(<HistoryMapLegend />);
+    const items = within(screen.getByRole("list", { name: "图例" })).getAllByRole("listitem");
+    expect(items.map((li) => li.textContent)).toEqual(["籍贯", "葬地", "1行迹 / 导览站", "空心＝坐标不确定", "3数字＝同地人数", "佛教重镇（古名）"]);
+  });
+});
