@@ -23,6 +23,8 @@ VPS="${FOJIN_VPS:-admin@100.67.232.7}"
 # ⚠️ 这台 WSL 连 sg-vps 必须指定 KEX：默认的后量子 KEX 包超过代理隧道 MTU，
 #    会卡在 SSH2_MSG_KEX_ECDH_REPLY。
 SSH_OPTS="-o KexAlgorithms=curve25519-sha256"
+# 复用一条 SSH 连接：每次新建连接实测 2.7 秒，本脚本要连 5 次以上（2026-12-01）。
+SSH_OPTS="$SSH_OPTS -o ControlMaster=auto -o ControlPath=/tmp/fojin-audio-ssh-%C -o ControlPersist=120"
 REPO_OUT="/home/admin/fojin/backend/out/audio/"
 STATIC_DIR="/srv/fojin/audio/"
 LOCAL_OUT="backend/out/audio/"
@@ -37,7 +39,9 @@ for a in "$@"; do
   esac
 done
 
-log() { printf '\n\033[1;36m>>> %s\033[0m\n' "$*"; }
+# 每步打时间：2026-12-01 一次上线跑了 10 分钟，事后分不清慢在哪一步（实为线路临时变慢，平时 rsync 5MB 约 10 秒）。
+T0=$(date +%s)
+log() { printf '\n\033[1;36m>>> [%s +%ss] %s\033[0m\n' "$(date +%H:%M:%S)" "$(( $(date +%s) - T0 ))" "$*"; }
 fail() { printf '\n\033[1;31m!!! %s\033[0m\n' "$*" >&2; exit 1; }
 
 [ -d "$LOCAL_OUT" ] || fail "$LOCAL_OUT 不存在 —— 先跑 build_audio.py"
@@ -62,7 +66,7 @@ ssh $SSH_OPTS "$VPS" "mkdir -p $REPO_OUT &&
 #     字典序 7<b，**旧的最后处理反而赢**，线上静默退回 128k 且日志显示成功。
 #   * /srv/fojin/audio/（第③步）是**对外静态目录**，旧文件要留着 ——
 #     已经打开页面的用户手里还攥着旧 URL，删了他们正在听的就断了。
-rsync -av --delete $DRY --include='*/' --include='*.mp3' --include='*.cues.json' \
+rsync -av --info=progress2 --delete $DRY --include='*/' --include='*.mp3' --include='*.cues.json' \
   --exclude='*' --prune-empty-dirs -e "ssh $SSH_OPTS" \
   "$LOCAL_OUT" "$VPS:$REPO_OUT"
 
@@ -75,8 +79,9 @@ if [ -z "$DRY" ]; then
 fi
 
 log "③ mp3 → /srv/fojin/audio/（nginx 静态直出）"
-rsync -av $DRY --include='*/' --include='*.mp3' --exclude='*' --prune-empty-dirs \
-  -e "ssh $SSH_OPTS" "$LOCAL_OUT" "$VPS:$STATIC_DIR"
+# 在服务器上从第①步的入库目录复制过去，不再从本机上传第二遍（音频几 MB，线路慢时这一步曾占一半时间）。
+ssh $SSH_OPTS "$VPS" "rsync -av $DRY --include='*/' --include='*.mp3' --exclude='*' --prune-empty-dirs \
+  $REPO_OUT $STATIC_DIR"
 
 if [ "$DO_NGINX" = "1" ]; then
   log "④ host nginx 配置同步 + reload"
@@ -112,4 +117,5 @@ echo "  API:"
 TID=$(echo "$FIRST_MP3" | cut -d/ -f1)
 curl -s "https://fojin.app/api/texts/$TID/juans/1/audio" | head -c 180 | sed 's/^/    /'
 echo
+ssh $SSH_OPTS -O exit "$VPS" 2>/dev/null || true
 log "完成。打开 https://fojin.app/texts/$TID/read?juan=1 确认顶栏出现「读诵」按钮。"
