@@ -1,9 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Map, Source, Layer, type MapRef, type MapLayerMouseEvent } from "react-map-gl/maplibre";
+import { Map, Source, Layer, Popup, type MapRef, type MapLayerMouseEvent } from "react-map-gl/maplibre";
 import type { ExpressionSpecification, StyleSpecification } from "maplibre-gl";
+import { useTranslation } from "react-i18next";
 import { patchZhLabels } from "../kg-map/zhMapStyle";
+import { localizeHan } from "../../utils/hanScript";
 import { addProvincialCapitals } from "./provincialCapitals";
+import {
+  addSacredPlaces,
+  CHINA_CAMERA,
+  clusterModern,
+  clusterPlaceNames,
+  clusterPoints,
+  clusterRadius,
+  SILKROAD_BOUNDS,
+  softenHillshade,
+  type MapCluster,
+  type MapExtent,
+} from "./historyMapLayers";
+import HistoryMapLegend from "./HistoryMapLegend";
 import "maplibre-gl/dist/maplibre-gl.css";
+import "./historyMap.css";
+
+export { default as HistoryMapLegend } from "./HistoryMapLegend";
+export type { MapExtent } from "./historyMapLayers";
 
 /**
  * 佛教史长卷旁边的地图（借鉴「江山时序」时间与地图联动）。只画有出处的点：
@@ -11,6 +30,8 @@ import "maplibre-gl/dist/maplibre-gl.css";
  * - 导览各站：该站说明里写到的地点（historyTours.json 的 pl）；
  * - 本传行迹：DILA 高僧传标注的人—地关系点，逐站附本传原文（history-journeys.json）。
  * 底图与 /map 同一个 MapTiler key（限 fojin.app 来源）。
+ * 可读性（12-01）：同地多人聚合并标人数、坐标不确定画空心、悬停看古地名与这里的高僧、佛教重镇古名层、
+ * 晕渲调淡、「中国本部 / 东传之路」视野切换——见 historyMapLayers.ts。
  */
 
 const MAPTILER_KEY = "sBS5GCqJuftwymqkp64I";
@@ -34,6 +55,10 @@ export interface MapPoint {
   person?: string;
   /** 本传行迹的第几站（0 起）：点它选中这一站 */
   stop?: number;
+  /** 古地名（不给就按 person 查 DILA 籍贯 / 葬地，见 historyMapLayers.placeOf） */
+  place?: string;
+  /** 坐标不确定（画空心点）；不给就按 DILA 可信度 */
+  low?: boolean;
 }
 
 export interface MapEdge {
@@ -53,6 +78,15 @@ const COLORS: Record<MapPoint["kind"], string> = {
 };
 
 const colorExpr: ExpressionSpecification = ["match", ["get", "kind"], ...Object.entries(COLORS).flat(), "#8b2500"] as unknown as ExpressionSpecification;
+const isLow: ExpressionSpecification = ["==", ["get", "low"], 1];
+const isMany: ExpressionSpecification = [">", ["get", "count"], 1];
+/** 深色底图上空心圈用的亮朱色（原色 #8b2500 在深蓝底上几乎看不见，12-01 实测） */
+export const HOLLOW_DARK = "#f0946a";
+/** 悬停提示里最多列几个名字，其余写「等 N 人」 */
+export const TIP_NAMES = 5;
+
+/** 触屏没有悬停：点按先出提示（名字可点），不直接打开人物 */
+const isTouch = () => typeof window !== "undefined" && !!window.matchMedia?.("(hover: none)").matches;
 
 export default function HistoryMap({
   points,
@@ -65,6 +99,10 @@ export default function HistoryMap({
   compactAttribution = false,
   attribution,
   overlay = null,
+  extent,
+  onExtentChange,
+  showLegend = false,
+  showExtentToggle = !compactAttribution,
 }: {
   points: MapPoint[];
   edges: MapEdge[];
@@ -81,7 +119,17 @@ export default function HistoryMap({
   attribution: string;
   /** 地图右下角的大字年份（如「645 · 唐」），播放年份时看时代流转 */
   overlay?: string | null;
+  /** 视野：china=中国本部（默认，与原来一样）；silkroad=东传之路（含天竺、西域）。改这个值镜头跟着切 */
+  extent?: MapExtent;
+  /** 地图内切换按钮切了视野 */
+  onExtentChange?: (e: MapExtent) => void;
+  /** 地图左下角自带一份图例（全屏模式的卡片里另放 HistoryMapLegend 时不必开） */
+  showLegend?: boolean;
+  /** 地图内「中国本部 / 东传之路」切换按钮（默认显示；手机人物卡里的小地图默认不显示） */
+  showExtentToggle?: boolean;
 }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
   const ref = useRef<MapRef>(null);
   // 底图地名改中文（MapTiler 的 language 参数对中文不生效，要改样式里的文字层，与 /map 共用同一补丁）
   const [style, setStyle] = useState<StyleSpecification | null>(null);
@@ -90,7 +138,10 @@ export default function HistoryMap({
     fetch(styleUrl(dark))
       .then((r) => r.json())
       .then((json) => {
-        if (!cancelled) setStyle(addProvincialCapitals(patchZhLabels(json, traditional), traditional) as unknown as StyleSpecification);
+        if (cancelled) return;
+        const s = addProvincialCapitals(patchZhLabels(json, traditional), traditional);
+        const local = (x: string) => (traditional ? x : localizeHan(x, "zh"));
+        setStyle(addSacredPlaces(softenHillshade(s), { dark, localize: local }) as unknown as StyleSpecification);
       })
       .catch(() => {
         if (!cancelled) setStyle(null);
@@ -100,16 +151,34 @@ export default function HistoryMap({
     };
   }, [dark, traditional]);
 
+  // 同地多人合成一个点（见 historyMapLayers.clusterPoints）
+  const clusters = useMemo(() => clusterPoints(points), [points]);
   const pointData = useMemo(
     () => ({
       type: "FeatureCollection" as const,
-      features: points.map((p) => ({
-        type: "Feature" as const,
-        geometry: { type: "Point" as const, coordinates: [p.lon, p.lat] },
-        properties: { id: p.id, label: p.label, kind: p.kind, n: p.n ?? 0, nl: p.nl ?? String(p.n ?? ""), person: p.person ?? "", stop: p.stop ?? -1 },
-      })),
+      features: clusters.map((c, i) => {
+        const p = c.members[0];
+        const count = c.members.length;
+        return {
+          type: "Feature" as const,
+          geometry: { type: "Point" as const, coordinates: [c.lon, c.lat] },
+          properties: {
+            cid: i,
+            id: p.id,
+            label: count > 1 ? t("history.map_cluster_label", { name: p.label, n: count }) : p.label,
+            kind: p.kind,
+            n: p.n ?? 0,
+            nl: p.nl ?? String(p.n ?? ""),
+            person: count > 1 ? "" : (p.person ?? ""),
+            stop: p.stop ?? -1,
+            count,
+            low: c.low ? 1 : 0,
+            r: clusterRadius(p.kind, count),
+          },
+        };
+      }),
     }),
-    [points],
+    [clusters, t],
   );
   const edgeData = useMemo(
     () => ({
@@ -154,7 +223,43 @@ export default function HistoryMap({
     // focusKey 足以代表 focus 的变化；applyFocus 读 ref
   }, [focusKey]);
 
+  // 视野：外面给的 extent 变了就跟着变；地图内按钮也能切（再通知外面）
+  const [ext, setExt] = useState<MapExtent>(extent ?? "china");
+  const [prevExtent, setPrevExtent] = useState(extent);
+  if (extent !== prevExtent) {
+    setPrevExtent(extent);
+    if (extent) setExt(extent);
+  }
+  const extInit = useRef(ext);
+  useEffect(() => {
+    const map = ref.current;
+    if (!map || extInit.current === ext) return;
+    extInit.current = ext;
+    if (ext === "silkroad") map.fitBounds(SILKROAD_BOUNDS, { padding: 24, duration: 900 });
+    else map.flyTo({ center: [CHINA_CAMERA.longitude, CHINA_CAMERA.latitude], zoom: CHINA_CAMERA.zoom, duration: 900 });
+  }, [ext]);
+  const pickExtent = (e: MapExtent) => {
+    setExt(e);
+    onExtentChange?.(e);
+  };
+
+  // 悬停提示（鼠标）与钉住的提示（触屏点按，或点了多人聚合点）
+  const [hover, setHover] = useState<MapCluster | null>(null);
+  const [pinned, setPinned] = useState<MapCluster | null>(null);
+  const clusterOf = (e: MapLayerMouseEvent) => {
+    const f = e.features?.find((x) => x.layer?.id === "hm-points");
+    const cid = Number(f?.properties?.cid ?? -1);
+    return cid >= 0 ? (clusters[cid] ?? null) : null;
+  };
+
   const onClick = (e: MapLayerMouseEvent) => {
+    const c = clusterOf(e);
+    if (c && (c.members.length > 1 || isTouch())) {
+      setPinned(c);
+      setHover(null);
+      return;
+    }
+    setPinned(null);
     const f = e.features?.[0];
     const stop = Number(f?.properties?.stop ?? -1);
     if (stop >= 0 && onPickStop) {
@@ -165,17 +270,72 @@ export default function HistoryMap({
     if (person) onPick(person);
   };
 
+  const L = (s: string) => localizeHan(s, lang);
+  const tip = (c: MapCluster, pin: boolean) => {
+    const names = clusterPlaceNames(c).map(L);
+    const modern = clusterModern(c);
+    const shown = pin ? c.members : c.members.slice(0, TIP_NAMES);
+    return (
+      <div className="hm-tip" data-testid={pin ? "hm-tip-pinned" : "hm-tip"}>
+        {names.length > 0 && (
+          <div className="hm-tip-place">
+            <span className="hm-tip-kind">{t(c.kind === "burial" ? "history.map_tip_burial" : "history.map_origin")}</span>
+            {names.slice(0, 2).join("、")}
+            {names.length > 2 && t("history.map_more_places", { n: names.length })}
+            {modern && <span className="hm-tip-modern">{t("history.map_tip_modern", { m: L(modern) })}</span>}
+            {c.low && <span className="hm-tip-low">{t("history.map_tip_uncertain")}</span>}
+          </div>
+        )}
+        {pin ? (
+          <ul className="hm-tip-people">
+            {shown.map((m) => (
+              <li key={m.id}>
+                {m.person ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPinned(null);
+                      onPick(m.person!);
+                    }}
+                  >
+                    {m.label}
+                  </button>
+                ) : (
+                  m.label
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="hm-tip-names">
+            {shown.map((m) => m.label).join("、")}
+            {c.members.length > TIP_NAMES && ` ${t("history.map_tip_more", { n: c.members.length })}`}
+          </div>
+        )}
+      </div>
+    );
+  };
+  const live = (c: MapCluster | null) => (c && clusters.includes(c) ? c : null);
+  const hovered = live(hover);
+  const pinnedC = live(pinned);
+
   if (!style) return null;
   return (
     <>
     {overlay && <div className="history-map-year" aria-hidden>{overlay}</div>}
     <Map
       ref={ref}
-      initialViewState={{ longitude: 112, latitude: 32, zoom: 3.6 }}
+      initialViewState={ext === "silkroad" ? { bounds: SILKROAD_BOUNDS, fitBoundsOptions: { padding: 24 } } : { ...CHINA_CAMERA }}
       mapStyle={style}
       localIdeographFontFamily="'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', serif"
       interactiveLayerIds={["hm-points", "hm-tour"]}
       onClick={onClick}
+      onMouseMove={(e) => {
+        if (isTouch()) return;
+        const c = clusterOf(e);
+        if (c !== hover) setHover(c);
+      }}
+      onMouseLeave={() => setHover(null)}
       onLoad={() => {
         applyFocus(false);
         // maplibre 的 compact 署名在小画布上先展开显示；收起来，点「ⓘ」再看
@@ -183,7 +343,7 @@ export default function HistoryMap({
           ref.current?.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
         }
       }}
-      cursor="default"
+      cursor={hovered ? "pointer" : "default"}
       attributionControl={{ compact: true, customAttribution: attribution }}
       style={{ width: "100%", height: "100%" }}
       dragRotate={false}
@@ -209,13 +369,29 @@ export default function HistoryMap({
           id="hm-points"
           type="circle"
           filter={["!", ["in", ["get", "kind"], ["literal", ["tour", "current"]]]]}
+          // 多人点画大的压在下面：sort-key 小的先画
+          layout={{ "circle-sort-key": ["-", 0, ["get", "count"]] }}
           paint={{
             "circle-color": colorExpr,
-            "circle-radius": ["match", ["get", "kind"], "base", 2.6, "focus", 7, "related", 5, "burial", 5, 5],
-            "circle-opacity": ["match", ["get", "kind"], "base", 0.45, 0.9],
-            "circle-stroke-color": "#ffffff",
-            "circle-stroke-width": ["match", ["get", "kind"], "base", 0, 1.2],
+            "circle-radius": ["get", "r"],
+            // 坐标不确定：只画圈不填色（空心）
+            "circle-opacity": ["case", isLow, 0, ["match", ["get", "kind"], "base", ["case", isMany, 0.75, 0.45], 0.9]],
+            "circle-stroke-color": ["case", isLow, dark ? HOLLOW_DARK : colorExpr, "#ffffff"],
+            "circle-stroke-width": ["case", isLow, 1.6, ["match", ["get", "kind"], "base", ["case", isMany, 1, 0], 1.2]],
           }}
+        />
+        <Layer
+          id="hm-count"
+          type="symbol"
+          filter={["all", isMany, ["!", ["in", ["get", "kind"], ["literal", ["tour", "current"]]]]]}
+          layout={{
+            "text-field": ["to-string", ["get", "count"]],
+            "text-size": 9,
+            "text-allow-overlap": true,
+            "text-ignore-placement": true,
+            "text-font": ["Noto Sans Regular"],
+          }}
+          paint={{ "text-color": ["case", isLow, dark ? HOLLOW_DARK : colorExpr, "#ffffff"] }}
         />
         <Layer
           id="hm-tour"
@@ -243,7 +419,8 @@ export default function HistoryMap({
           layout={{
             "text-field": ["get", "label"],
             "text-size": ["match", ["get", "kind"], "current", 14, "focus", 14, 12],
-            "text-offset": [0, 1.1],
+            // 聚合点变大了，名字跟着往下挪，别压在圆点上
+            "text-offset": ["case", isMany, ["literal", [0, 1.5]], ["literal", [0, 1.1]]],
             "text-anchor": "top",
             "text-max-width": 10,
             // 当前站、选中的人优先摆字，其余撞了就让（text-allow-overlap 不支持按点取值，写成表达式整层都不画）
@@ -257,6 +434,26 @@ export default function HistoryMap({
           }}
         />
       </Source>
+      {hovered && !pinnedC && (
+        <Popup longitude={hovered.lon} latitude={hovered.lat} closeButton={false} closeOnClick={false} offset={10} className="hm-popup" maxWidth="260px">
+          {tip(hovered, false)}
+        </Popup>
+      )}
+      {pinnedC && (
+        <Popup longitude={pinnedC.lon} latitude={pinnedC.lat} closeOnClick={false} onClose={() => setPinned(null)} offset={10} className="hm-popup hm-popup--pinned" maxWidth="280px">
+          {tip(pinnedC, true)}
+        </Popup>
+      )}
+      {showExtentToggle && (
+        <div className="hm-extent" role="group" aria-label={t("history.map_extent_label")}>
+          {(["china", "silkroad"] as const).map((e) => (
+            <button key={e} type="button" aria-pressed={ext === e} className={ext === e ? "is-on" : ""} onClick={() => pickExtent(e)}>
+              {t(e === "china" ? "history.map_extent_china" : "history.map_extent_silkroad")}
+            </button>
+          ))}
+        </div>
+      )}
+      {showLegend && <HistoryMapLegend className="hm-legend--inmap" />}
     </Map>
     </>
   );
