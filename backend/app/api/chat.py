@@ -103,6 +103,44 @@ async def chat(
     )
 
 
+# 正在后台跑完的问答生成任务（保留强引用，防止被垃圾回收）。
+_DETACHED_STREAMS: set[asyncio.Task] = set()
+
+
+async def _survive_disconnect(gen):
+    """让回答在服务器上跑完，不跟着浏览器连接一起结束。
+
+    StreamingResponse 在客户端断开时会取消正在迭代的生成器——生成器停在半路，回答既不落库、
+    游客结果也不进 Redis。前端 #1582 起「30 秒没数据就判定断流并主动断开、转去回库/取回」，
+    主动断开恰好触发取消，于是回库永远取不到（2026-12-01 生产实测：游客提问 6 秒后断开，
+    150 秒后取回仍 404；不断开 9 秒收完、取回 200）。
+
+    做法：真正的生成放进独立任务、经队列交给响应；响应被取消只停在 ``queue.get()``，
+    生成任务照常跑完并落库/暂存，断线找回才有东西可找。代价：用户按「停止」后服务器也会把这条
+    回答生成完并存下（以前是整条丢弃，刷新后问答都不见）。
+    """
+    queue: asyncio.Queue = asyncio.Queue()
+    done = object()
+
+    async def _produce():
+        try:
+            async for chunk in gen:
+                queue.put_nowait(chunk)
+        except Exception:  # 生成器自己会把错误转成 SSE error 事件；这里只兜底，别让任务静默崩
+            logger.warning("detached chat stream failed", exc_info=True)
+        finally:
+            queue.put_nowait(done)
+
+    task = asyncio.create_task(_produce())
+    _DETACHED_STREAMS.add(task)
+    task.add_done_callback(_DETACHED_STREAMS.discard)
+    while True:
+        item = await queue.get()
+        if item is done:
+            return
+        yield item
+
+
 @router.post("/stream")
 async def chat_stream(
     request: Request,
@@ -127,14 +165,14 @@ async def chat_stream(
     client_ip = _get_client_ip(request)
     redis = getattr(request.app.state, "redis", None)
     return StreamingResponse(
-        send_message_stream(
+        _survive_disconnect(send_message_stream(
             None, data.message, data.session_id, token=token,
             client_ip=client_ip, redis=redis, master_id=data.master_id,
             text_id=data.text_id, juan_num=data.juan_num, selected_text=data.selected_text, page_content=data.page_content,
             hot_question_id=data.hot_question_id, model_id=data.model_id,
             attachment_ids=data.attachment_ids, regenerate=data.regenerate,
             guest_result_id=data.client_request_id,
-        ),
+        )),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache, no-transform",
