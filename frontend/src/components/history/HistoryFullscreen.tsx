@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AutoComplete, Button, Segmented, Tooltip } from "antd";
 import { CaretRightOutlined, CloseOutlined, DownOutlined, PauseOutlined, UpOutlined } from "@ant-design/icons";
 import { BANDS, TIMELINE_END, TIMELINE_START, dynastyAt } from "../../data/historyDynasties";
+import { bandLabel } from "./historyBands";
 import "./historyFullscreen.css";
 
 /** 全屏时间轴的倍速（每拍间隔除以它） */
@@ -56,6 +57,16 @@ export default function HistoryFullscreen(props: HistoryFullscreenProps) {
   const dyn = cursor === null ? null : dynastyAt(cursor);
   // 手机：概况卡默认收成一行，点开再看名单
   const [sheetOpen, setSheetOpen] = useState(false);
+  // 色带区的实际宽度（决定朝代名写全名、简称还是不写）
+  const bandsRef = useRef<HTMLDivElement>(null);
+  const [trackPx, setTrackPx] = useState(0);
+  useEffect(() => {
+    const el = bandsRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setTrackPx(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   // 年份输入框：打字时先存草稿（记着是在哪一年上打的），回车 / 失焦再跳；年份被别处改了草稿就作废
   const [draftAt, setDraftAt] = useState<{ at: number | null; v: string } | null>(null);
   const draft = draftAt && draftAt.at === cursor ? draftAt.v : null;
@@ -155,17 +166,20 @@ export default function HistoryFullscreen(props: HistoryFullscreenProps) {
       <div className="history-fs-bar">
         {playBtn}
         <div className="history-fs-track">
-          <div className="history-fs-bands" aria-hidden>
-            {BANDS.filter((b) => !phone || b.row === 0).map((b) => (
-              <div
-                key={`${b.name}-${b.from}`}
-                className={`history-fs-band history-fs-band--${b.row}${dyn && dyn.name === b.name && dyn.from === b.from ? " is-on" : ""}${b.to - b.from < (phone ? 150 : 30) ? " history-fs-band--short" : ""}`}
-                style={{ left: pct(b.from), width: pct(TIMELINE_START + b.to - b.from) }}
-                title={`${L(b.name)} ${b.from}–${b.to}`}
-              >
-                <span>{L(b.name)}</span>
-              </div>
-            ))}
+          <div className="history-fs-bands" aria-hidden ref={bandsRef}>
+            {BANDS.filter((b) => !phone || b.row === 0).map((b) => {
+              const label = bandLabel(b.name, b.to - b.from, trackPx, phone);
+              return (
+                <div
+                  key={`${b.name}-${b.from}`}
+                  className={`history-fs-band history-fs-band--${b.row}${dyn && dyn.name === b.name && dyn.from === b.from ? " is-on" : ""}${label === null ? " history-fs-band--short" : ""}`}
+                  style={{ left: pct(b.from), width: pct(TIMELINE_START + b.to - b.from) }}
+                  title={`${L(b.name)} ${b.from}–${b.to}`}
+                >
+                  <span>{L(label ?? b.name)}</span>
+                </div>
+              );
+            })}
             {!phone &&
               TICKS.map((y) => (
                 <span key={y} className="history-fs-tick" style={{ left: pct(y) }}>
