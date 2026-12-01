@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router";
 import { HelmetProvider } from "react-helmet-async";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import HistoryPage from "./HistoryPage";
+import { mockMatchMedia } from "../test/mockMatchMedia";
 
 // 地图依赖 WebGL，jsdom 里换成只列出点的替身
 vi.mock("../utils/shareCard", () => ({
@@ -486,7 +487,10 @@ describe("佛教史长卷", () => {
       expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: expect.any(Number) }));
       expect(document.querySelectorAll(".history-lane-alive").length).toBeGreaterThan(0);
     } finally {
+      // clientHeight 原本定义在 Element.prototype 上，HTMLElement.prototype 没有自有属性：删掉替身即复原
+      // （原先只在 ch 存在时复原，替身会漏到后面的用例里）
       if (ch) Object.defineProperty(HTMLElement.prototype, "clientHeight", ch);
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientHeight;
     }
   });
 
@@ -502,3 +506,184 @@ describe("佛教史长卷", () => {
   });
 });
 
+
+/**
+ * 非全屏渲染结果不变：这组快照是在加入全屏模式**之前**的代码上生成的（2026-12-01），
+ * 之后只允许多出地图面板右上角的「全屏」按钮（比对前去掉）。快照变了先看是不是全屏改动漏进了普通版面。
+ */
+describe("佛教史长卷：普通版面（非全屏）不受全屏模式影响", () => {
+  // 页面本体 + 人物卡抽屉（挂在 body 上）；别的用例留下的全局提示条不算
+  const snap = () => {
+    const box = document.createElement("div");
+    for (const el of [document.querySelector(".history-page"), ...document.querySelectorAll(".ant-drawer")]) if (el) box.appendChild(el.cloneNode(true));
+    box.querySelectorAll(".history-fs-enter").forEach((el) => el.remove());
+    return box.innerHTML
+      .replace(/rc_select_\d+/g, "rc_select_N")
+      .replace(/«r[0-9a-z]+»|:r[0-9a-z]+:/g, "«rid»")
+      // 抽屉进场动画的中间态类名（appear-start / appear-active）随机器快慢而变
+      .replace(/ [a-z-]+-motion-[a-z]+-appear(-start|-active)?/g, "");
+  };
+  const ready = async () => {
+    await waitFor(() => expect(document.querySelectorAll(".history-bar")).toHaveLength(4));
+    await screen.findByTestId("map");
+    await waitFor(() => expect(document.querySelector(".history-river-bar")).not.toBeNull());
+  };
+
+  it.each(["/history", "/history?y=650", "/history?tour=weishi&s=1", "/history?e=huichang"])("%s", async (url) => {
+    renderPage(url);
+    await ready();
+    expect(snap()).toMatchSnapshot();
+  });
+
+  it("/history?p=A000294（人物卡开着）", async () => {
+    renderPage("/history?p=A000294");
+    await ready();
+    await screen.findByRole("dialog");
+    await waitFor(() => expect(within(screen.getByTestId("map")).getByText("窥基")).toBeInTheDocument());
+    expect(snap()).toMatchSnapshot();
+  });
+});
+
+describe("佛教史全屏地图（?view=map）", () => {
+  const loc = () => screen.getByTestId("loc").textContent ?? "";
+  const q = () => new URLSearchParams(loc().split("?")[1] ?? "");
+  const fs = () => document.querySelector(".history-fs") as HTMLElement | null;
+
+  it("?view=map 进入全屏：地图搬进全屏层（只挂一张）；退出后回到长卷，年份与选中的人都还在", async () => {
+    renderPage("/history?view=map&y=650&p=A000294");
+    await screen.findByRole("region", { name: "佛教史全屏地图" });
+    await screen.findByTestId("map");
+    expect(screen.getAllByTestId("map")).toHaveLength(1);
+    expect(fs()!.contains(screen.getByTestId("map"))).toBe(true);
+    expect(document.querySelector(".history-map")).toBeNull();
+    // 人物卡（同一个抽屉）照样打开，在全屏里是右侧浮动卡片
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(document.querySelector(".history-fs-drawer")).not.toBeNull();
+    fireEvent.click(within(fs()!).getByRole("button", { name: /退出全屏/ }));
+    expect(fs()).toBeNull();
+    expect(q().get("view")).toBeNull();
+    expect(q().get("y")).toBe("650");
+    expect(q().get("p")).toBe("A000294");
+    expect(document.querySelector(".history-map")).not.toBeNull();
+    expect(document.querySelector(".history-fs-drawer")).toBeNull();
+  });
+
+  it("入口：地图右上「全屏」按钮、F 键；输入框里打 F、Ctrl+F 不触发", async () => {
+    renderPage("/history");
+    await screen.findAllByRole("button", { name: "玄奘" });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "f" });
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    expect(q().get("view")).toBeNull();
+    fireEvent.keyDown(window, { key: "f" });
+    expect(q().get("view")).toBe("map");
+    expect(fs()).not.toBeNull();
+    fireEvent.click(within(fs()!).getByRole("button", { name: /退出全屏/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "全屏地图（F）" }));
+    expect(q().get("view")).toBe("map");
+  });
+
+  it("Esc：人物卡开着先关卡片，再按一次退出全屏", async () => {
+    renderPage("/history?view=map&p=A000294");
+    await screen.findByRole("dialog");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(q().get("p")).toBeNull();
+    expect(q().get("view")).toBe("map");
+    // 焦点在找人框（抽屉关闭后会把焦点还给它）：Esc 照样退出；候选列表展开时不退（让它先收起）
+    const box = within(fs()!).getByRole("combobox");
+    box.setAttribute("aria-expanded", "true");
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(q().get("view")).toBe("map");
+    box.setAttribute("aria-expanded", "false");
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(q().get("view")).toBeNull();
+  });
+
+  it("← → 逐年、Shift ±10 年（只在全屏里；导览中方向键仍是换站）", async () => {
+    const r = renderPage("/history?y=650");
+    await screen.findAllByRole("button", { name: "玄奘" });
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(q().get("y")).toBe("650"); // 普通版面不变
+    r.unmount();
+
+    const r2 = renderPage("/history?view=map&y=650");
+    await screen.findByRole("region", { name: "佛教史全屏地图" });
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(q().get("y")).toBe("651");
+    fireEvent.keyDown(window, { key: "ArrowRight", shiftKey: true });
+    expect(q().get("y")).toBe("661");
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(q().get("y")).toBe("660");
+    r2.unmount();
+
+    renderPage("/history?view=map&tour=weishi");
+    await screen.findByRole("region", { name: "佛教史全屏地图" });
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(q().get("s")).toBe("1");
+    expect(q().get("y")).toBeNull();
+  });
+
+  it("连按方向键（两次按键之间来不及重渲染）不丢步", async () => {
+    renderPage("/history?view=map&y=77");
+    await screen.findByRole("region", { name: "佛教史全屏地图" });
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", shiftKey: true }));
+    });
+    expect(q().get("y")).toBe("88");
+  });
+
+  it("底部时间轴：拖动游标 / 输入年份跳过去，左下卡片列出那年在世的人，点名字打开人物卡", async () => {
+    renderPage("/history?view=map");
+    await screen.findByRole("region", { name: "佛教史全屏地图" });
+    const card = () => screen.getByRole("region", { name: "这一年" });
+    expect(within(card()).getByText(/拖动下方时间轴/)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("slider", { name: "年代时间轴" }), { target: { value: "650" } });
+    expect(q().get("y")).toBe("650");
+    expect(within(card()).getByText("公元 650 年")).toBeInTheDocument();
+    expect(within(card()).getByText("唐")).toBeInTheDocument();
+    expect(within(card()).getByText("在世 3 位")).toBeInTheDocument();
+    const year = screen.getByRole("spinbutton", { name: "跳到年份" });
+    fireEvent.change(year, { target: { value: "660" } });
+    fireEvent.keyDown(year, { key: "Enter" });
+    expect(q().get("y")).toBe("660");
+    fireEvent.click(within(card()).getByRole("button", { name: "窥基" }));
+    expect(q().get("p")).toBe("A001019");
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("左上找人：与长卷同一套搜索，选中后打开人物卡", async () => {
+    renderPage("/history?view=map");
+    await screen.findByRole("region", { name: "佛教史全屏地图" });
+    const box = within(fs()!).getByRole("combobox");
+    fireEvent.change(box, { target: { value: "窥" } });
+    fireEvent.click(await screen.findByText(/窥基 · 唐/));
+    expect(q().get("p")).toBe("A001019");
+  });
+
+  it("播放与倍速：4× 时逐年一拍约 0.11 秒（1× 是 0.45 秒）", async () => {
+    renderPage("/history?view=map&y=1430");
+    await screen.findByRole("region", { name: "佛教史全屏地图" });
+    fireEvent.click(screen.getByRole("radio", { name: "4×" }));
+    fireEvent.click(within(fs()!).getByRole("button", { name: "播放年代" }));
+    // 1× 走三拍要 1.35 秒；4× 不到 0.4 秒
+    await waitFor(() => expect(Number(q().get("y"))).toBeGreaterThanOrEqual(1445), { timeout: 800 });
+    fireEvent.click(within(fs()!).getByRole("button", { name: "暂停" }));
+  });
+
+  it("手机（≤768px）：概况卡收成底部一行、点开看名单；人物卡改成底部抽屉；时间轴不显示年份输入", async () => {
+    const restore = mockMatchMedia((x) => /max-width:\s*768px/.test(x));
+    try {
+      renderPage("/history?view=map&y=650");
+      await screen.findByRole("region", { name: "佛教史全屏地图" });
+      const card = screen.getByRole("region", { name: "这一年" });
+      expect(within(card).queryByRole("button", { name: "窥基" })).toBeNull();
+      expect(screen.queryByRole("spinbutton", { name: "跳到年份" })).toBeNull();
+      fireEvent.click(within(card).getByRole("button", { expanded: false }));
+      fireEvent.click(within(card).getByRole("button", { name: "窥基" }));
+      await screen.findByRole("dialog");
+      expect(document.querySelector(".history-fs-drawer.ant-drawer-bottom")).not.toBeNull();
+    } finally {
+      restore();
+    }
+  });
+});

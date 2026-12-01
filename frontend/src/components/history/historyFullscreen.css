@@ -1,0 +1,393 @@
+/* 佛教史「全屏地图」（/history?view=map）。所有规则都挂在 .history-fs 下，或用 :has(.history-fs) 限定：
+   普通版面（不带 view=map）一条都不受影响。 */
+
+:root {
+  --history-fs-bar-h: 64px;
+}
+
+/* 全屏时站点顶栏、页脚、手机底部 Tab 都让位（同阅读页 .reader-m-shell 的做法）；页面本身不滚动 */
+html:has(.history-fs),
+html:has(.history-fs) body {
+  overflow: hidden;
+}
+body:has(.history-fs) .ant-layout-header,
+body:has(.history-fs) .ant-layout-footer,
+body:has(.history-fs) .bottom-tabs,
+body:has(.history-fs) .bottom-tabs-spacer {
+  display: none !important;
+}
+/* 长卷仍挂着（退出全屏时滚动位置、尺寸监听都还在），只是不显示 */
+.history-page:has(> .history-fs) > :not(.history-fs) {
+  display: none !important;
+}
+
+.history-fs {
+  position: fixed;
+  inset: 0;
+  /* 低于 antd 抽屉（1000）与下拉框（1050）：人物卡、找人候选要盖在全屏上面 */
+  z-index: 900;
+  background: var(--fj-surface-alt);
+  color: var(--fj-ink);
+}
+.history-fs-map {
+  position: absolute;
+  inset: 0 0 var(--history-fs-bar-h) 0;
+}
+/* 普通版面右下角那种大字年份在全屏里由左下卡片承担 */
+.history-fs .history-map-year {
+  display: none;
+}
+
+/* ---- 左上：找人；右上：退出 ---- */
+.history-fs-top {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+.history-fs-top > * {
+  pointer-events: auto;
+}
+.history-fs-search {
+  width: min(320px, 100%);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  border-radius: 6px;
+}
+.history-fs-exit {
+  flex: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+/* ---- 左下：当年概况 ---- */
+.history-fs-card {
+  position: absolute;
+  left: 12px;
+  bottom: calc(var(--history-fs-bar-h) + 12px);
+  z-index: 3;
+  width: 300px;
+  max-height: calc(100% - var(--history-fs-bar-h) - 84px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--fj-surface) 94%, transparent);
+  border: 1px solid var(--fj-border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+  overflow: hidden;
+}
+.history-fs-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.history-fs-year {
+  font-family: var(--fj-font-serif, serif);
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--fj-accent);
+  font-variant-numeric: tabular-nums;
+}
+.history-fs-dyn {
+  font-family: var(--fj-font-serif, serif);
+  font-size: 16px;
+}
+.history-fs-count {
+  font-size: 13px;
+  color: var(--fj-ink-light);
+}
+.history-fs-hint {
+  font-size: 13px;
+  color: var(--fj-ink-light);
+}
+.history-fs-caption {
+  font-size: 12px;
+  color: var(--fj-ink-light);
+}
+.history-fs-notice {
+  font-size: 13px;
+  line-height: 1.6;
+}
+.history-fs-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.history-fs-alive {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.history-fs-legend {
+  flex: none;
+  padding-top: 6px;
+  border-top: 1px solid var(--fj-border);
+}
+
+/* ---- 底部时间轴条 ---- */
+.history-fs-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  height: var(--history-fs-bar-h);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  background: var(--fj-surface);
+  border-top: 1px solid var(--fj-border);
+}
+.history-fs-play {
+  flex: none;
+}
+.history-fs-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+}
+.history-fs-bands {
+  position: absolute;
+  inset: 0;
+}
+.history-fs-band {
+  position: absolute;
+  height: 18px;
+  line-height: 18px;
+  font-size: 11px;
+  text-align: center;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--fj-ink);
+  border-right: 1px solid var(--fj-surface);
+}
+.history-fs-band--0 {
+  top: 0;
+  background: var(--fj-timeline-band-a);
+}
+.history-fs-band--0:nth-of-type(even) {
+  background: var(--fj-timeline-band-b);
+}
+.history-fs-band--1 {
+  top: 19px;
+  height: 10px;
+  line-height: 10px;
+  font-size: 0;
+  background: color-mix(in srgb, var(--fj-gold) 28%, transparent);
+}
+.history-fs-band.is-on {
+  box-shadow: inset 0 -2px 0 var(--fj-accent);
+  font-weight: 600;
+}
+.history-fs-tick {
+  position: absolute;
+  bottom: 0;
+  transform: translateX(-50%);
+  font-size: 10px;
+  line-height: 12px;
+  color: var(--fj-ink-light);
+  font-variant-numeric: tabular-nums;
+}
+.history-fs-tick:first-of-type {
+  transform: none;
+}
+.history-fs-cursor {
+  position: absolute;
+  top: -4px;
+  bottom: 10px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--fj-accent);
+  pointer-events: none;
+}
+/* 拖动用原生滑块（键盘、读屏都能用）：轨道透明，只露出拇指 */
+.history-fs-range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.history-fs-range::-webkit-slider-runnable-track {
+  height: 100%;
+  background: transparent;
+}
+.history-fs-range::-moz-range-track {
+  height: 100%;
+  background: transparent;
+}
+.history-fs-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: var(--fj-accent);
+  border: 2px solid var(--fj-surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+.history-fs-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--fj-accent);
+  border: 2px solid var(--fj-surface);
+}
+.history-fs-range:focus-visible {
+  outline: 2px solid var(--fj-accent);
+  outline-offset: 2px;
+}
+.history-fs-year-input {
+  flex: none;
+  width: 72px;
+  height: 28px;
+  padding: 0 6px;
+  font-size: 13px;
+  color: var(--fj-ink);
+  background: var(--fj-surface);
+  border: 1px solid var(--fj-border);
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.history-fs-speed {
+  flex: none;
+}
+.history-fs-keys {
+  flex: none;
+  font-size: 11px;
+  color: var(--fj-ink-light);
+  white-space: nowrap;
+}
+@media (max-width: 1280px) {
+  .history-fs-keys {
+    display: none;
+  }
+}
+
+/* ---- 全屏里的人物卡：右侧浮动卡片，不压住底部时间轴 ---- */
+.history-fs-drawer.ant-drawer-right > .ant-drawer-content-wrapper {
+  top: 12px;
+  right: 12px;
+  bottom: calc(var(--history-fs-bar-h) + 12px);
+  height: auto;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+/* ---- 手机（≤768px）：概况卡改底部抽屉，时间轴条只留播放 + 色带 + 游标 ---- */
+.history-fs--phone {
+  --history-fs-bar-h: calc(52px + env(safe-area-inset-bottom, 0px));
+}
+.history-fs--phone .history-fs-bar {
+  gap: 10px;
+  padding: 0 12px env(safe-area-inset-bottom, 0px);
+}
+.history-fs--phone .history-fs-track {
+  height: 30px;
+}
+.history-fs--phone .history-fs-range::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  margin-top: 0;
+}
+.history-fs--phone .history-fs-search {
+  flex: 1;
+  width: auto;
+}
+.history-fs-sheet {
+  left: 0;
+  right: 0;
+  bottom: var(--history-fs-bar-h);
+  width: auto;
+  max-height: 55%;
+  padding: 0;
+  border-radius: 12px 12px 0 0;
+  border-bottom: 0;
+}
+.history-fs-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 14px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.history-fs-sheet-head .history-fs-year {
+  font-size: 18px;
+}
+.history-fs-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  padding: 0 14px 12px;
+  overflow-y: auto;
+}
+
+.history-fs-quote {
+  margin: 4px 0 0;
+  padding-left: 8px;
+  font-family: var(--fj-font-serif, serif);
+  color: var(--fj-ink-light);
+  border-left: 2px solid var(--fj-border);
+}
+
+/* ---- 普通版面地图面板右上角的「全屏」入口（地图说明条右边留了 48px） ---- */
+.history-fs-enter {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 2;
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  color: var(--fj-ink);
+  background: color-mix(in srgb, var(--fj-surface) 90%, transparent);
+  border: 1px solid var(--fj-border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.history-fs-enter:hover,
+.history-fs-enter:focus-visible {
+  color: var(--fj-accent);
+  border-color: var(--fj-accent);
+}
+
+/* 太短的朝代色带放不下名字（手机上不足 150 年、宽屏不足 30 年）：只留色块，名字在悬停提示里 */
+.history-fs-band--short > span {
+  visibility: hidden;
+}
+/* 播放 / 暂停换字时按钮不变宽，时间轴不跟着左右跳 */
+.history-fs-play:not(.ant-btn-circle) {
+  min-width: 112px;
+}
+/* 手机：地图底边让出收起时的概况条，比例尺署名不被压住；展开时概况抽屉盖在地图上 */
+.history-fs--phone .history-fs-map {
+  bottom: calc(var(--history-fs-bar-h) + 48px);
+}
