@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Map, Source, Layer, type MapRef, type MapLayerMouseEvent } from "react-map-gl/maplibre";
 import type { ExpressionSpecification, StyleSpecification } from "maplibre-gl";
 import { patchZhLabels } from "../kg-map/zhMapStyle";
+import { addProvincialCapitals } from "./provincialCapitals";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 /**
@@ -89,7 +90,7 @@ export default function HistoryMap({
     fetch(styleUrl(dark))
       .then((r) => r.json())
       .then((json) => {
-        if (!cancelled) setStyle(patchZhLabels(json, traditional) as unknown as StyleSpecification);
+        if (!cancelled) setStyle(addProvincialCapitals(patchZhLabels(json, traditional), traditional) as unknown as StyleSpecification);
       })
       .catch(() => {
         if (!cancelled) setStyle(null);
