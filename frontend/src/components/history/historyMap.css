@@ -1,0 +1,185 @@
+/* 佛教史地图：图例、视野切换、悬停提示（HistoryMap / HistoryMapLegend 自带） */
+.hm-legend {
+  --hm-origin: #8b2500;
+  --hm-burial: #5c4f3d;
+  --hm-stop: #b23a1a;
+  --hm-sacred: #9a3d12;
+  --hm-ring: #ffffff;
+  --hm-hollow: #8b2500;
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 3px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fj-ink);
+}
+:root[data-theme="dark"] .hm-legend {
+  --hm-sacred: #e9b47c;
+  --hm-hollow: #f0946a; /* 同 HistoryMap HOLLOW_DARK */
+}
+.hm-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.hm-lg {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  font-style: normal;
+  font-size: 9px;
+  line-height: 1;
+  color: #fff;
+  box-shadow: 0 0 0 1.2px var(--hm-ring);
+}
+.hm-lg--origin { background: var(--hm-origin); }
+.hm-lg--burial { background: var(--hm-burial); }
+.hm-lg--stop { width: 15px; height: 15px; background: var(--hm-stop); }
+.hm-lg--hollow { background: transparent; box-shadow: inset 0 0 0 1.6px var(--hm-hollow); }
+.hm-lg--count { width: 16px; height: 16px; background: var(--hm-origin); }
+.hm-lg--sacred {
+  width: 7px;
+  height: 7px;
+  margin: 0 2.5px;
+  background: var(--fj-surface);
+  box-shadow: 0 0 0 1.3px var(--hm-sacred);
+}
+.hm-lg-sacred-text {
+  color: var(--hm-sacred);
+  letter-spacing: 0.06em;
+}
+
+/* 地图内：视野切换在左上（说明条下面）；图例在左下（让开底部署名条） */
+.hm-legend--inmap {
+  position: absolute;
+  left: 8px;
+  bottom: 58px; /* 署名条在窄地图上会折成两行 */
+  z-index: 2;
+  max-width: calc(100% - 16px);
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fj-surface) 88%, transparent);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+.hm-extent {
+  position: absolute;
+  top: 38px;
+  left: 8px;
+  z-index: 2;
+  display: inline-flex;
+  border: 1px solid var(--fj-border);
+  border-radius: 4px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--fj-surface) 90%, transparent);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+.hm-extent button {
+  padding: 2px 9px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--fj-ink);
+  cursor: pointer;
+}
+.hm-extent button + button {
+  border-left: 1px solid var(--fj-border);
+}
+.hm-extent button.is-on {
+  background: var(--fj-accent);
+  color: #fff;
+}
+.hm-extent button:focus-visible {
+  outline: 2px solid var(--fj-accent);
+  outline-offset: -2px;
+}
+
+/* 悬停 / 点按提示 */
+.hm-popup .maplibregl-popup-content {
+  padding: 6px 9px;
+  border-radius: 5px;
+  background: var(--fj-surface);
+  color: var(--fj-ink);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.hm-popup--pinned .maplibregl-popup-content {
+  padding-right: 22px;
+}
+.hm-popup .maplibregl-popup-close-button {
+  color: var(--fj-ink);
+}
+.hm-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.hm-popup.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.hm-popup.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: var(--fj-surface);
+}
+.hm-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.hm-popup.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.hm-popup.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: var(--fj-surface);
+}
+.hm-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: var(--fj-surface);
+}
+.hm-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: var(--fj-surface);
+}
+.hm-tip-place {
+  font-weight: 600;
+}
+.hm-tip-kind {
+  margin-right: 4px;
+  font-weight: 400;
+  color: var(--fj-ink-muted, #8a7a62);
+}
+.hm-tip-modern {
+  font-weight: 400;
+  color: var(--fj-ink-muted, #8a7a62);
+}
+.hm-tip-low {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px dashed currentColor;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--fj-ink-muted, #8a7a62);
+}
+.hm-tip-names {
+  margin-top: 1px;
+}
+.hm-tip-people {
+  max-height: 180px;
+  margin: 3px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.hm-tip-people button {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--fj-accent);
+  cursor: pointer;
+  text-align: left;
+}
+.hm-tip-people button:hover {
+  text-decoration: underline;
+}
+@media (max-width: 768px) {
+  .hm-tip-people button {
+    padding: 5px 0; /* 触屏点得中 */
+  }
+}

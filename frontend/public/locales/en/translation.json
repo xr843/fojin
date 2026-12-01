@@ -2248,5 +2248,20 @@
   "admin_crud.feedback.reset_copy_mail": "Copy whole email (for webmail)",
   "admin_crud.feedback.reset_mail_copied": "Copied recipient, subject and body — paste into your webmail",
   "admin_crud.feedback.reset_mail_to": "To: ",
-  "admin_crud.feedback.reset_mail_subject_label": "Subject: "
+  "admin_crud.feedback.reset_mail_subject_label": "Subject: ",
+  "history.map_extent_label": "Map extent",
+  "history.map_extent_china": "China proper",
+  "history.map_extent_silkroad": "Route east",
+  "history.map_cluster_label": "{{name}} and others ({{n}})",
+  "history.map_tip_burial": "buried",
+  "history.map_tip_modern": " (today {{m}})",
+  "history.map_tip_uncertain": "approximate location",
+  "history.map_tip_more": "— {{n}} people in all",
+  "history.map_legend_title": "Legend",
+  "history.map_legend_origin": "Birthplace",
+  "history.map_legend_burial": "Burial place",
+  "history.map_legend_stop": "Journey / tour stop",
+  "history.map_legend_uncertain": "Hollow = approximate location",
+  "history.map_legend_count": "Number = people at this place",
+  "history.map_legend_sacred": "Buddhist center (historical name)"
 }
