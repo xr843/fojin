@@ -304,7 +304,8 @@
   justify-content: center;
   gap: 8px;
   max-width: 920px;
-  margin: -20px auto 32px;
+  /* 与上面「今日经句」拉开：原 -20px 两行几乎贴着，读者点 × 时容易点到经句（12-02 反馈） */
+  margin: -6px auto 32px;
   font-family: "Noto Serif SC", serif;
   font-size: 13px;
   /* 浅色底上压着山和飞鸟：加一圈纸色光晕，文字不发虚 */
@@ -343,29 +344,43 @@
 .home-recent-open:hover .home-recent-title,
 .home-recent-open:focus-visible .home-recent-title { color: var(--fj-highlight); text-decoration: underline; }
 .home-recent-del {
-  /* 浮在经名右上角、不占行内宽度（否则「·」前面空一块） */
-  position: absolute;
-  top: -8px;
-  right: -12px;
+  /* 行内占位（不再浮在「第1卷」右上角压字）；悬停才显示。点击区域 22px，比原来 16px 好点中 */
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 22px;
+  height: 22px;
+  margin-left: 1px;
   padding: 0;
   border: none;
   border-radius: 50%;
-  background: var(--fj-surface, #fff);
+  background: transparent;
   color: var(--fj-ink-muted);
-  font-size: 9px;
+  font-size: 10px;
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.15s;
+  transition: opacity 0.15s, background 0.15s;
 }
 .home-recent-item:hover .home-recent-del,
 .home-recent-del:focus-visible { opacity: 0.9; pointer-events: auto; }
-.home-recent-del:hover { color: var(--fj-highlight); }
+.home-recent-del:hover { color: var(--fj-highlight); background: rgba(139, 37, 0, 0.08); }
+/* 点了 × 的那条：原地淡显「已移除」，鼠标离开这一行才收拢——下一部经名不会滑到鼠标下被误点 */
+.home-recent-item--removed .home-recent-open { color: var(--fj-ink-muted); text-decoration: line-through; }
+.home-recent-removed-note { flex-shrink: 0; margin-left: 4px; font-size: 12px; color: var(--fj-ink-muted); }
+.home-recent-clear {
+  flex-shrink: 0;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: none;
+  background: transparent;
+  color: var(--fj-ink-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.home-recent-clear:hover, .home-recent-clear:focus-visible { color: var(--fj-highlight); text-decoration: underline; }
 /* 触屏没有悬停：不显示 ×（手机是个人设备，记录会随新阅读自然滚走） */
 @media (hover: none) { .home-recent-del { display: none; } }
 :root[data-theme="dark"] .home-recent-open { color: #e0d6c2; }

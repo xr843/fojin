@@ -2264,5 +2264,8 @@
   "history.map_legend_stop": "行跡 / 導覽站",
   "history.map_legend_uncertain": "空心＝座標不確定",
   "history.map_legend_count": "數字＝同地人數",
-  "history.map_legend_sacred": "佛教重鎮（古名）"
+  "history.map_legend_sacred": "佛教重鎮（古名）",
+  "home.recent_removed": "已移除",
+  "home.recent_clear": "清空",
+  "home.recent_clear_tip": "首頁不再顯示這些記錄（之後再讀的經會重新出現；閱讀頁記住的位置不受影響）"
 }
