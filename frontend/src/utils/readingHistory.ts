@@ -67,6 +67,31 @@ export function removeReading(textId: number): ReadingEntry[] {
   return rest;
 }
 
+const HOME_CLEARED_KEY = "fojin-home-recent-cleared-at";
+
+/**
+ * 首页「接着读」的「清空」：只记一个时间点，首页只显示这之后读的经。
+ * 不删阅读记录本身——阅读页「接着上次的位置」（getLastPosition）还要用它（2026-12-02 读者反馈想关掉这一栏）。
+ */
+export function clearHomeRecent(now = Date.now()): void {
+  try {
+    localStorage.setItem(HOME_CLEARED_KEY, String(now));
+  } catch {
+    /* 隐私模式 — 丢弃即可 */
+  }
+}
+
+/** 首页「接着读」该显示的记录：清空时间点之后读过的。 */
+export function homeRecentEntries(entries: ReadingEntry[]): ReadingEntry[] {
+  let cleared = 0;
+  try {
+    cleared = Number(localStorage.getItem(HOME_CLEARED_KEY)) || 0;
+  } catch {
+    cleared = 0;
+  }
+  return cleared ? entries.filter((e) => e.ts > cleared) : entries;
+}
+
 /**
  * 「3 天前」「昨天」这类相对时间，跟随界面语言（zh / zh-Hant / en）。
  * 一分钟内（含设备时钟回拨导致的未来时间）返回 justNow ——
