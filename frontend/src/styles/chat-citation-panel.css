@@ -289,3 +289,13 @@
   max-height: 16em;
   overflow-y: auto;
 }
+
+/* 已逐字核验引文的 CBETA 行首（12-03，对标 DILAbot 行级出处）：等宽小字、可选中复制 */
+.chat-cpanel-line {
+  display: block;
+  margin-top: 2px;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: var(--fj-ink-light);
+  user-select: text;
+}

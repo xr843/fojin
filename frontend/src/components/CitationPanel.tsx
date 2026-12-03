@@ -5,6 +5,7 @@ import { BookOutlined, CheckCircleFilled, CloseOutlined } from "@ant-design/icon
 import type { ChatMessageItem, ChatSource } from "../api/client";
 import { distinctSourceFascicles, extractAnswerCitations, type AnswerCitation } from "../utils/answerCitations";
 import { localizeTitle } from "../utils/hanScript";
+import CitationLineHead from "./CitationLineHead";
 import { quoteCheckDetail } from "../utils/trustDetail";
 import { trustStatusColor, trustStatusLabelKey } from "../utils/trustDisplay";
 
@@ -115,6 +116,14 @@ export default function CitationPanel({
                         <span className="chat-cpanel-badge">
                           <CheckCircleFilled /> {t("chat.cpanel.verbatim_checked")}
                         </span>
+                      )}
+                      {c.verbatimChecked && c.target.quote && (
+                        <CitationLineHead
+                          quote={c.target.quote}
+                          textId={c.target.textId}
+                          juanNum={c.target.juanNum}
+                          urn={message?.sources?.find((s) => s.text_id === c.target.textId)?.urn}
+                        />
                       )}
                     </button>
                   </li>

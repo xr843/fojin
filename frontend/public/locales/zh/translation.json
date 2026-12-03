@@ -2267,5 +2267,6 @@
   "history.map_legend_sacred": "佛教重镇（古名）",
   "home.recent_removed": "已移除",
   "home.recent_clear": "清空",
-  "home.recent_clear_tip": "首页不再显示这些记录（之后再读的经会重新出现；阅读页记住的位置不受影响）"
+  "home.recent_clear_tip": "首页不再显示这些记录（之后再读的经会重新出现；阅读页记住的位置不受影响）",
+  "chat.cpanel.line_head": "行首 {{ref}}"
 }

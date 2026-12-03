@@ -2267,5 +2267,6 @@
   "history.map_legend_sacred": "Buddhist center (historical name)",
   "home.recent_removed": "removed",
   "home.recent_clear": "Clear",
-  "home.recent_clear_tip": "Hide these from the home page (texts you read later will show again; saved reading positions are kept)"
+  "home.recent_clear_tip": "Hide these from the home page (texts you read later will show again; saved reading positions are kept)",
+  "chat.cpanel.line_head": "Line {{ref}}"
 }
