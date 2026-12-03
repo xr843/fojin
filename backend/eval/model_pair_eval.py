@@ -166,6 +166,9 @@ async def run(tag: str, model: str) -> None:
     api_url, api_key, _, _, _ = _resolve_llm_config(None)
     done = _load(tag)
     todo = [q for q in load_test_set()["questions"] if q["id"] not in done]
+    if os.environ.get("PAIR_IDS"):  # 只跑指定题号（逗号分隔），如 DILAbot 同题对比的 18 题
+        want = set(os.environ["PAIR_IDS"].split(","))
+        todo = [q for q in todo if q["id"] in want]
     todo = todo[: int(os.environ.get("LIMIT", "999"))]
     print(f"[{tag}] model={model} 本轮 {len(todo)} 题", flush=True)
     sem, lock = asyncio.Semaphore(CONCURRENCY), asyncio.Lock()
