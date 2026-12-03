@@ -57,6 +57,9 @@ async def _run_one(q, tag, model, sem, lock, api_url, api_key):
 
     async with sem:
         row = {"id": q["id"], "category": q["category"], "question": q["question"], "model": model}
+        if q.get("history"):
+            # 判官要知道追问承接的是什么：带上一问一答的开头（只落生产机 OUT_DIR）
+            row["prior"] = [{"role": m["role"], "content": m["content"][:400]} for m in q["history"][-2:]]
         try:
             # PAIR_MODE（12-03 详细回答实验）：base=普通回答；detail=详细回答（10 段+补读，结构化作答）；
             # detail_plan=详细回答+子查询多步检索。PAIR_DETAIL_CTX_CAP 覆盖详细回答的资料上限（字），
@@ -67,19 +70,25 @@ async def _run_one(q, tag, model, sem, lock, api_url, api_key):
 
                 pb.DETAIL_CONTEXT_MAX_CHARS = int(os.environ["PAIR_DETAIL_CTX_CAP"])
             detail = mode != "base"
+            from types import SimpleNamespace
+
+            hist = [SimpleNamespace(**m) for m in q.get("history") or []]
+            prev = next((m.content[:200] for m in reversed(hist) if m.role == "user"), None)
             async with async_session() as db:
                 if mode == "detail_plan":
                     from app.services.chat import _short_llm_call
                     from app.services.deep_retrieval import retrieve_detail_context
 
                     sources, ctx = await retrieve_detail_context(
-                        db, q["question"], llm_call=_short_llm_call(api_url, api_key, model, None)
+                        db, q["question"], prev_query=prev, llm_call=_short_llm_call(api_url, api_key, model, None)
                     )
                 elif detail:
-                    sources, ctx = await retrieve_rag_context(db, q["question"], max_chunks=10, expand_chars=300)
+                    sources, ctx = await retrieve_rag_context(
+                        db, q["question"], prev_query=prev, max_chunks=10, expand_chars=300
+                    )
                 else:
-                    sources, ctx = await retrieve_rag_context(db, q["question"])
-            msgs = _build_llm_messages([], ctx, q["question"], detail=detail)
+                    sources, ctx = await retrieve_rag_context(db, q["question"], prev_query=prev)
+            msgs = _build_llm_messages(hist, ctx, q["question"], detail=detail)
             body = build_eval_llm_body(model, msgs, 0)
             from app.services.chat import _answer_token_cap, _with_reasoning_headroom
 
@@ -165,7 +174,13 @@ async def run(tag: str, model: str) -> None:
     await init_es()
     api_url, api_key, _, _, _ = _resolve_llm_config(None)
     done = _load(tag)
-    todo = [q for q in load_test_set()["questions"] if q["id"] not in done]
+    if os.environ.get("PAIR_SET"):  # 真实提问集（eval.real_set 产出，带 history）；默认仍是手工 test_set.json
+        from eval.real_set import load_cases
+
+        questions = load_cases(os.environ["PAIR_SET"])
+    else:
+        questions = load_test_set()["questions"]
+    todo = [q for q in questions if q["id"] not in done]
     if os.environ.get("PAIR_IDS"):  # 只跑指定题号（逗号分隔），如 DILAbot 同题对比的 18 题
         want = set(os.environ["PAIR_IDS"].split(","))
         todo = [q for q in todo if q["id"] in want]
