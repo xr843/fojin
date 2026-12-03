@@ -31,3 +31,13 @@ def test_expanded_text_feeds_the_model_but_not_the_chunk():
     block = _format_context_block(r)
     assert "舍利子色不異空空不異色" in block
     assert r["chunk_text"] == "色不異空"
+
+
+def test_detail_multistep_retrieval_is_full_canon_only():
+    from app.services.chat import _uses_detail_retrieval
+
+    assert _uses_detail_retrieval(True, None, None) is True
+    assert _uses_detail_retrieval(False, None, None) is False
+    # 资料库为空的祖师：scope=[] 表示「一部经都不许」，不能当成没限定走全库
+    assert _uses_detail_retrieval(True, object(), []) is False
+    assert _uses_detail_retrieval(True, object(), [1, 2]) is False

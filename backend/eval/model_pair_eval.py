@@ -58,9 +58,35 @@ async def _run_one(q, tag, model, sem, lock, api_url, api_key):
     async with sem:
         row = {"id": q["id"], "category": q["category"], "question": q["question"], "model": model}
         try:
+            # PAIR_MODE（12-03 详细回答实验）：base=普通回答；detail=详细回答（10 段+补读，结构化作答）；
+            # detail_plan=详细回答+子查询多步检索。PAIR_DETAIL_CTX_CAP 覆盖详细回答的资料上限（字），
+            # 用来模拟 12-03 前「被截到约 2,300 字」的旧行为。都走生产代码，不在评测里另抄一份。
+            mode = os.environ.get("PAIR_MODE", "base")
+            if os.environ.get("PAIR_DETAIL_CTX_CAP"):
+                import app.services.prompt_builder as pb
+
+                pb.DETAIL_CONTEXT_MAX_CHARS = int(os.environ["PAIR_DETAIL_CTX_CAP"])
+            detail = mode != "base"
             async with async_session() as db:
-                sources, ctx = await retrieve_rag_context(db, q["question"])
-            body = build_eval_llm_body(model, _build_llm_messages([], ctx, q["question"]), 0)
+                if mode == "detail_plan":
+                    from app.services.chat import _short_llm_call
+                    from app.services.deep_retrieval import retrieve_detail_context
+
+                    sources, ctx = await retrieve_detail_context(
+                        db, q["question"], llm_call=_short_llm_call(api_url, api_key, model, None)
+                    )
+                elif detail:
+                    sources, ctx = await retrieve_rag_context(db, q["question"], max_chunks=10, expand_chars=300)
+                else:
+                    sources, ctx = await retrieve_rag_context(db, q["question"])
+            msgs = _build_llm_messages([], ctx, q["question"], detail=detail)
+            body = build_eval_llm_body(model, msgs, 0)
+            from app.services.chat import _answer_token_cap, _with_reasoning_headroom
+
+            body["max_tokens"] = _with_reasoning_headroom(model, _answer_token_cap(None, detail))
+            row["context_chars"] = len(ctx)
+            row["sent_chars"] = sum(len(m["content"]) for m in msgs)
+            row["n_sources"] = len(sources)
             body["stream"] = True
             t1 = time.monotonic()
             first_content = None
@@ -105,7 +131,20 @@ async def _run_one(q, tag, model, sem, lock, api_url, api_key):
                 row["faithfulness"] = compute_faithfulness(ans, sources)
                 async with async_session() as db2:
                     juan_text = await _prefetch_cited_fascicles(db2, ans, sources)
-                row["faithfulness"].update(compute_fascicle_accuracy(ans, juan_text))
+                    row["faithfulness"].update(compute_fascicle_accuracy(ans, juan_text))
+                    # 线上口径的逐字核验（回查整卷）——eval.faithfulness 只比检索片段，补读原文的臂会被误判
+                    from app.services.citation_guard import enforce_citation_whitelist
+                    from app.services.quote_fulljuan import load_full_juan_check
+                    from app.services.quote_verifier import (
+                        count_checked_quotes,
+                        juans_to_recheck,
+                        verify_quoted_content,
+                    )
+
+                    corrected, _ = enforce_citation_whitelist(ans, sources)
+                    fj = await load_full_juan_check(db2, juans_to_recheck(corrected, sources))
+                    _, muts = verify_quoted_content(corrected, sources, full_juan_check=fj)
+                    row["prod_verify"] = {"checked": count_checked_quotes(corrected, sources), "bad": len(muts)}
         except Exception as exc:
             row["error"] = f"{type(exc).__name__}: {exc}"[:300]
         async with lock:
@@ -156,6 +195,11 @@ def report(tag_a: str, tag_b: str) -> None:
         qn, qd = sum(x["quotes_all_verbatim"] for x in f), sum(x["has_checked_quotes"] for x in f)
         fn, fd = sum(x["fascicle_correct"] for x in f), sum(x["fascicle_checked"] for x in f)
         fc = [r["first_content_s"] for r in ok]
+        pv = [r["prod_verify"] for r in rows.values() if r.get("prod_verify")]
+        if pv:
+            ck, bd = sum(x["checked"] for x in pv), sum(x["bad"] for x in pv)
+            sc = [r["sent_chars"] for r in rows.values() if r.get("sent_chars")]
+            print(f"  [{tag}] 线上口径逐字 {ck - bd}/{ck}={(ck - bd) / max(ck, 1):.1%}；送入模型中位 {median(sc):.0f} 字")
         print(
             f"| {tag} | {len(rows)} | {median(fc):.1f}s | {_p90(fc):.1f}s "
             f"| {median(r['llm_s'] for r in ok):.1f}s "
