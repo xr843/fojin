@@ -1,5 +1,6 @@
 """详细回答的多步检索：子查询解析、合并去重、规划失败照常作答；详细回答的资料不再被截到约 2,300 字。"""
 
+import contextlib
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -7,6 +8,11 @@ import pytest
 
 import app.services.deep_retrieval as dr
 from app.services import prompt_builder as pb
+
+
+@contextlib.asynccontextmanager
+async def _fake_session():
+    yield object()
 
 
 def _src(text_id: int, juan: int = 1):
@@ -31,16 +37,20 @@ async def test_subquery_hits_are_merged_skipping_fascicles_already_in_main_retri
         return [_src(3)], f"[出处: 子]\n{query}"
 
     llm = AsyncMock(return_value='["慈恩传 出家", "中论 二谛"]')
-    with patch.object(dr, "retrieve_rag_context", side_effect=fake_retrieve):
+    with (
+        patch.object(dr, "retrieve_rag_context", side_effect=fake_retrieve),
+        patch.object(dr, "async_session", _fake_session),
+    ):
         sources, ctx = await dr.retrieve_detail_context(None, "Q", llm_call=llm)
-    assert [s.text_id for s in sources] == [1, 2, 3, 3]
+    # 两条子查询并行、撞到同一卷 (3,1)：出处只留一次
+    assert [s.text_id for s in sources] == [1, 2, 3]
     assert "[检索子问题：慈恩传 出家]" in ctx and ctx.startswith("[出处: 主]")
     main_kw = calls[0][1]
     assert main_kw["max_chunks"] == dr.MAIN_CHUNKS and main_kw["expand_chars"] == dr.EXPAND_CHARS
     sub_kw = calls[1][1]
     assert sub_kw["chunks_only"] is True and sub_kw["exclude_juans"] == frozenset({(1, 1), (2, 1)})
-    # 第二条子查询还要跳过第一条子查询新加进来的卷
-    assert (3, 1) in calls[2][1]["exclude_juans"]
+    # 子查询不用主会话（各自独立会话，出错 rollback 不会连带回滚额度扣减）
+    assert all(c[0] != "Q" for c in calls[1:])
 
 
 @pytest.mark.anyio
@@ -63,3 +73,18 @@ def test_detail_answer_context_is_not_cut_to_the_base_budget():
     sent = lambda msgs: sum(m["content"].count(unit) for m in msgs) * len(unit)  # noqa: E731
     assert sent(plain) < 4000  # 普通回答仍受基础预算限制
     assert 10000 < sent(deep) <= pb.DETAIL_CONTEXT_MAX_CHARS  # 含每段出处标签，正文约 1.3 万字
+
+
+@pytest.mark.anyio
+async def test_planner_sees_the_previous_question_for_follow_ups():
+    llm = AsyncMock(return_value="[]")
+    await dr.plan_subqueries("他为什么要西行？", llm, prev_query="玄奘法师是谁")
+    user = llm.call_args.args[0][1]["content"]
+    assert "玄奘法师是谁" in user and "他为什么要西行" in user
+
+
+def test_detail_answer_keeps_conversation_history():
+    hist = [SimpleNamespace(role="user", content="玄奘法师是谁"), SimpleNamespace(role="assistant", content="玄奘是唐代高僧。" * 100)]
+    ctx = ("[出处: 《某经》第1卷]\n" + "如是我闻一时佛在舍卫国" * 3) * 700  # 约 2.4 万字
+    msgs = pb._build_llm_messages(hist, ctx, "他为什么要西行？", detail=True)
+    assert any(m["content"] == "玄奘法师是谁" for m in msgs)

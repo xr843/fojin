@@ -1299,6 +1299,10 @@ async def retrieve_rag_context(
                 }
                 search_results = inject_located(chunk, search_results, cap)
 
+        if exclude_juans:
+            # 本经保底 / 点名保底可能把已排除的卷又塞回来（子查询常点名根本经论）
+            search_results = [r for r in search_results if (r["text_id"], r["juan_num"]) not in exclude_juans]
+
         # Attach alignment parallels to sources (only if parallel mode on).
         # Query alignment_pairs for each primary hit; if found, inject the
         # aligned chunks' text into parallel_chunks for downstream use.

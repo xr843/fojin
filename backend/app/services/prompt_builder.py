@@ -416,7 +416,9 @@ def _build_llm_messages(
     # RAG context gets priority over history
     if context_text and detail:
         context_text = context_text[:DETAIL_CONTEXT_MAX_CHARS]
-        budget -= _estimate_tokens(context_text)
+        # 多出来的资料不挤占历史：只按普通回答的份额（剩余预算的 60%）扣，追问时前文照样在
+        # （12-03 审查：全扣时资料 ≥2.1 万字历史被整段丢掉，「他为什么要西行」不知道「他」是谁）
+        budget -= min(_estimate_tokens(context_text), max(0, int(budget * 0.6)))
     elif context_text:
         ctx_tokens = _estimate_tokens(context_text)
         if ctx_tokens > budget * 0.6:

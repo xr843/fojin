@@ -335,6 +335,12 @@ def _thinking_params_for_request(
     return configured_thinking_params(model)
 
 
+def _uses_detail_retrieval(detail: bool, master, scope_text_ids: list[int] | None) -> bool:
+    """Full-canon detail answers only. A master persona's scope may be [] (no corpus
+    yet = "no text allowed"), which must never fall through to the unscoped path."""
+    return bool(detail) and master is None and scope_text_ids is None
+
+
 def _short_llm_call(api_url: str, api_key: str, model: str, provider: str | None):
     """A ``(messages, max_tokens) -> text`` closure for short auxiliary calls
     (the detail-answer planner): same endpoint and transport as the answer,
@@ -606,7 +612,9 @@ async def _prepare_chat(
         sources, context_text = [], ""
     else:
         scope_text_ids = _master_scope_text_ids(master)
-        if detail and not scope_text_ids:
+        # 只在全库模式：祖师模式的 scope 可能是 []（资料库为空的祖师，约定为「一部经都不许」），
+        # 不能当成「没限定」走全库多步检索（2026-05-07 越界事故 msg 4437 的同类）
+        if _uses_detail_retrieval(detail, master, scope_text_ids):
             # 详细回答：主检索 10 段 + 模型规划的子查询各 3 段，均补读前后文（见 deep_retrieval）
             sources, context_text = await retrieve_detail_context(
                 db, message, prev_query=prev_user_msg, named_works=card_named_works,
