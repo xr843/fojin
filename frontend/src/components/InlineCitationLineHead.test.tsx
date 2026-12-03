@@ -19,6 +19,7 @@ vi.mock("../api/client", () => ({
 import { InlineCitation } from "./CitationPreview";
 import { CitationPreviewContext, type CitationPreviewData } from "./citationPreviewContext";
 import { verifyQuote } from "../api/client";
+import { resetLineHeadLookupsForTests } from "./citationLineHeadLookup";
 
 const MARK = "【《金刚般若波罗蜜经》第1卷】";
 const SOURCE: ChatSource = {
@@ -42,6 +43,7 @@ const checked = (quote: string) => [{ title: "金剛般若波羅蜜經", juan: 1
 const tick = () => new Promise((r) => setTimeout(r, 20));
 
 beforeEach(() => {
+  resetLineHeadLookupsForTests();
   vi.mocked(verifyQuote).mockClear();
 });
 
