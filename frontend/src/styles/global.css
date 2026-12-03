@@ -2040,3 +2040,17 @@ body:has(.chat-shell) .ant-layout-footer { display: none; }
   cursor: pointer;
   padding: 0 4px;
 }
+
+/* 「详细回答」是操作栏里唯一的文字按钮：图标按钮的定宽 28px（手机 36px）会让文字溢出、压住两边的图标
+   （12-03 线上截图）。宽度放开、左右留白，小号描边让它像一个可点的入口而不是一行字。 */
+.chat-msg-actions .ant-btn.ant-btn.chat-msg-detail {
+  width: auto;
+  padding: 0 8px;
+  margin: 0 2px;
+  font-size: 12px;
+  border: 1px solid var(--fj-border, #e8e0d4);
+  border-radius: 12px;
+}
+@media (max-width: 640px) {
+  .chat-msg-actions .ant-btn.ant-btn.chat-msg-detail { width: auto; height: 32px; }
+}
