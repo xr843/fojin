@@ -373,3 +373,35 @@ async def test_short_quote_carried_by_many_root_texts_is_not_injected():
         got = await pl.locate_pasted_passage(es, MagicMock(), "「如露亦如电，应作如是观」出自哪里？")
     assert got is None
     counts.assert_not_called()  # 套语：载体太多，连挑经都不挑
+
+
+@pytest.mark.anyio
+async def test_short_quote_reports_whole_canon_count_for_the_locate_card():
+    # 卡片写「另有至多 N 部典籍含这些语句」：口径是全藏，不是经律论
+    es = MagicMock()
+
+    def search(index, body, timeout):
+        if body.get("size") == 0:
+            return {"aggregations": {"texts": {"value": 37}}}
+        return {"hits": {"hits": _hits((7, 1))}, "aggregations": {"texts": {"value": 2}}}
+
+    es.search = AsyncMock(side_effect=search)
+    with (
+        patch.object(pl, "_fetch_chunks", AsyncMock(return_value=[_chunk("T0235", JINGANG_GATHA, text_id=7)])),
+        patch.object(pl, "_fascicle_counts", AsyncMock(return_value={7: 1})),
+    ):
+        got = await pl.locate_pasted_passage(es, MagicMock(), "「一切有为法，如梦幻泡影」出自哪里？")
+    assert got is not None and got.texts_with_window == 37
+
+
+@pytest.mark.anyio
+async def test_stock_formula_passage_is_not_rescued_by_a_short_quote_inside_it():
+    msg = "凡所有相，皆是虚妄。若见诸相非相，则见如来。佛说「是法平等，无有高下」何义？"
+    short = AsyncMock()
+    with (
+        patch.object(pl, "_fetch_chunks", AsyncMock(return_value=[_chunk("T0235", SUTRA, text_id=7)])),
+        patch.object(pl, "locate_short_quote", short),
+    ):
+        got = await pl.locate_pasted_passage(_fake_es(pl.AMBIGUOUS_TEXTS + 1), MagicMock(), msg)
+    assert got is None
+    short.assert_not_called()

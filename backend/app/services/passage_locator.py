@@ -82,6 +82,8 @@ AMBIGUOUS_TEXTS = 20
 # few of them carry it (short spans are easily stock phrases).
 SHORT_QUOTE_MIN_HAN = 6
 SHORT_QUOTE_MAX_ROOT_TEXTS = 8
+# 逐部取整卷检索块比对的上限（串行；短句跨块边界时每部都会落空）
+SHORT_QUOTE_FETCH_TRIES = 3
 _QUOTED_RE = re.compile(r"「([^「」]{2,40})」|『([^『』]{2,40})』|“([^“”]{2,40})”")
 
 _SPLIT_RE = re.compile(r"[\s\W_]+")
@@ -452,19 +454,25 @@ async def locate_short_quote(es: AsyncElasticsearch, db: AsyncSession, message: 
         fascicles = await _fascicle_counts(db, [t for t, _ in carriers])
         carriers.sort(key=lambda j: fascicles.get(j[0]) or 10**6)
         picked = None
-        for juan in carriers:
+        for juan in carriers[:SHORT_QUOTE_FETCH_TRIES]:
             picked = pick_located(clauses, await _fetch_chunks(db, [juan]), min_han=han_count(bare))
             if picked is not None:
                 break
         if picked is None:
             continue
         chunk, window = picked
+        span = _source_span(chunk, clauses, window)
+        # 定位卡片显示「另有至多 N 部典籍含这些语句」——口径是全藏部数，不是经律论部数
+        try:
+            n_texts = await _count_texts_with(es, span or bare)
+        except Exception:
+            n_texts = n_root
         return Located(
             chunk=chunk,
             window_text=window.text(clauses),
             window_han=window.han,
-            texts_with_window=n_root,
-            source_span=_source_span(chunk, clauses, window),
+            texts_with_window=max(n_texts, n_root),
+            source_span=span,
         )
     return None
 
@@ -472,9 +480,14 @@ async def locate_short_quote(es: AsyncElasticsearch, db: AsyncSession, message: 
 async def locate_pasted_passage(es: AsyncElasticsearch, db: AsyncSession, message: str) -> Located | None:
     """The retrieval chunk holding the canon passage the user pasted, or None."""
     located = await _locate_window(es, db, message)
+    if located is _STOCK_FORMULA:
+        return None  # 长段已判为套语：不让里面的一句短对白绕过这个判断
     if located is None and short_quotes(message):
         located = await locate_short_quote(es, db, message)
     return located
+
+
+_STOCK_FORMULA = Located(chunk={}, window_text="", window_han=0, texts_with_window=0)
 
 
 async def _locate_window(es: AsyncElasticsearch, db: AsyncSession, message: str) -> Located | None:
@@ -526,7 +539,7 @@ async def _locate_window(es: AsyncElasticsearch, db: AsyncSession, message: str)
                 "paste_locate ambiguous: window in %d texts / %d root texts (>%d), not injecting (%r)",
                 n_texts, n_root, AMBIGUOUS_TEXTS, window.text(clauses)[:30],
             )
-            return None
+            return _STOCK_FORMULA
     return Located(
         chunk=chunk,
         window_text=window.text(clauses),
