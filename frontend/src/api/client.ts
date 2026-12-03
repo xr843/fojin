@@ -2291,6 +2291,9 @@ export interface QuoteMatch {
   juan_num: number;
   reader_url: string | null;
   canon_class: CanonClass | null;
+  /** 前 3 条命中才定位到行；定位不到为空（见 backend machine_citation_api.enrich_verdict） */
+  cbeta_line_head?: string | null;
+  citation?: string | null;
 }
 
 /** Subset of the backend QuoteVerdict the search page uses. */
@@ -2301,8 +2304,8 @@ export interface QuoteVerdict {
   matches_capped: boolean;
 }
 
-export async function verifyQuote(q: string): Promise<QuoteVerdict> {
-  const { data } = await api.get<QuoteVerdict>("/verify/quote", { params: { q } });
+export async function verifyQuote(q: string, hint?: { cite?: string; juan?: number }): Promise<QuoteVerdict> {
+  const { data } = await api.get<QuoteVerdict>("/verify/quote", { params: { q, ...(hint ?? {}) } });
   return data;
 }
 
