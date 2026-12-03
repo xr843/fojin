@@ -2270,7 +2270,7 @@
   "home.recent_clear_tip": "首页不再显示这些记录（之后再读的经会重新出现；阅读页记住的位置不受影响）",
   "chat.cpanel.line_head": "行首 {{ref}}",
   "chat.detail": "详细回答",
-  "chat.detail_tip": "多读原文、分条列出原典依据与各家说法，约需 1–2 分钟",
+  "chat.detail_tip": "分头查经论、史传与辞典，分条列出原典依据与各家说法，约需 2–3 分钟",
   "transparency.page_title": "AI 问答核对率报告 — 每月公开 | 佛津 FoJin",
   "transparency.page_desc": "佛津 AI 问答里带出处的引文，送到读者面前之前都先与所引经卷原文逐字比对。这里按月公开：模型自己写对了多少，护栏改正了多少。",
   "transparency.title": "AI 问答核对率报告",

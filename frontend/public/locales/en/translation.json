@@ -2270,7 +2270,7 @@
   "home.recent_clear_tip": "Hide these from the home page (texts you read later will show again; saved reading positions are kept)",
   "chat.cpanel.line_head": "Line {{ref}}",
   "chat.detail": "Detailed answer",
-  "chat.detail_tip": "Reads more of the source texts and lays out the canonical evidence and differing views point by point; takes about 1–2 minutes",
+  "chat.detail_tip": "Searches scriptures, histories and dictionaries separately, then lays out the canonical evidence and differing views point by point; takes about 2–3 minutes",
   "transparency.page_title": "AI Q&A verification report — published monthly | FoJin",
   "transparency.page_desc": "Every cited quote in a FoJin AI answer is compared word for word with the cited fascicle before the reader sees it. Each month we publish how often the model got it right on its own, and how much the safeguards corrected.",
   "transparency.title": "AI Q&A verification report",
