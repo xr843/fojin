@@ -128,5 +128,15 @@
       "desc": "Paste a saying attributed to the Buddha and check it word for word against the Chinese Buddhist canon: which text it comes from, and whether it is in a sūtra at all.",
       "noscript": "<h1>Did the Buddha really say this?</h1><p>Paste a saying and FoJin checks it word for word against the CBETA Chinese Buddhist canon: which text it comes from, whether it is in a sūtra, and which part of a half-real saying was added later.</p><a href=\"/?lang=en\">Back to home</a>"
     }
+  },
+  "transparency": {
+    "title": "AI 问答核对率报告 — 每月公开 | 佛津 FoJin",
+    "desc": "佛津 AI 问答里带出处的引文，送到读者面前之前都先与所引经卷原文逐字比对。这里按月公开：模型自己写对了多少，护栏改正了多少。",
+    "noscript": "<h1>AI 问答核对率报告</h1><p>佛津 AI 问答里每段带出处、12 字以上的引文，都先与所引经卷原文逐字比对；对不上的去掉引号、改作转述，不会被当作原文端给读者。本页按月公开统计数字，只有汇总数，不含任何提问内容或用户信息。</p><ul><li>逐字一致率：模型写下的带出处引文里，与原文逐字一致的比例</li><li>出处改正率：模型标的出处里，被护栏去掉或改正卷号的比例</li></ul><a href=\"/\">返回首页</a>",
+    "en": {
+      "title": "AI Q&A verification report — published monthly | FoJin",
+      "desc": "Every cited quote in a FoJin AI answer is compared word for word with the cited fascicle before the reader sees it. Each month we publish how often the model got it right on its own, and how much the safeguards corrected.",
+      "noscript": "<h1>AI Q&amp;A verification report</h1><p>Every cited quote of 12+ characters in a FoJin AI answer is compared word for word with the cited fascicle; a quote that does not match loses its quotation marks and is shown as a paraphrase, never as the original. This page publishes the monthly figures — aggregate numbers only, no questions and no user data.</p><a href=\"/?lang=en\">Back to home</a>"
+    }
   }
 }

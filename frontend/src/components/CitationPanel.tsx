@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Button, Tooltip } from "antd";
 import { BookOutlined, CheckCircleFilled, CloseOutlined } from "@ant-design/icons";
@@ -153,6 +154,9 @@ export default function CitationPanel({
             {citations.some((c) => c.verbatimChecked) && (
               <p className="chat-cpanel-note">{t("chat.cpanel.badge_note")}</p>
             )}
+            <p className="chat-cpanel-note">
+              <Link to="/transparency">{t("chat.cpanel.transparency_link")}</Link>
+            </p>
           </>
         )}
       </div>

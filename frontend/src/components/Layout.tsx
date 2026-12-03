@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { Layout as AntLayout, Typography, Button, Dropdown, Space, Drawer, Modal, Badge } from "antd";
-import { Outlet, useNavigate, useLocation } from "react-router";
+import { Link, Outlet, useNavigate, useLocation } from "react-router";
 import SwUpdateNotice from "./SwUpdateNotice";
 import BottomTabBar from "./BottomTabBar";
 import InstallBanner from "./InstallBanner";
@@ -497,6 +497,10 @@ export default function Layout() {
             </button>
           </>
         )}
+        <span style={{ margin: "0 8px", opacity: 0.4 }}>|</span>
+        <Link to="/transparency" style={{ color: "inherit" }}>
+          {t("footer.transparency")}
+        </Link>
         <span style={{ margin: "0 8px", opacity: 0.4 }}>|</span>
         <a
           href="https://github.com/xr843/fojin"

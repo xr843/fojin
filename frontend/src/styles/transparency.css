@@ -1,0 +1,203 @@
+/* ========================================
+   TransparencyPage —「AI 问答核对率报告」
+   ======================================== */
+
+.sources-page.transparency-page {
+  max-width: 900px;
+}
+
+.transparency-section {
+  margin: 0 0 28px;
+}
+
+.transparency-section h2 {
+  font-family: "Noto Serif SC", serif;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--fj-ink);
+  margin: 0 0 12px;
+}
+
+.transparency-how {
+  margin: 0;
+  padding-left: 1.4em;
+  color: var(--fj-ink);
+  font-size: 15px;
+  line-height: 1.8;
+}
+
+.transparency-how li + li {
+  margin-top: 6px;
+}
+
+.transparency-loading {
+  display: flex;
+  justify-content: center;
+  padding: 32px 0;
+}
+
+.transparency-headline {
+  font-family: "Noto Serif SC", serif;
+  font-size: 17px;
+  line-height: 1.7;
+  color: var(--fj-ink);
+  border-left: 3px solid var(--fj-cinnabar, #8b2500);
+  padding: 8px 14px;
+  margin: 0 0 24px;
+  background: var(--fj-bg-alt);
+}
+
+/* 窄屏时表格在自己的容器里横向滚动，页面本身不出横向滚动条。 */
+.transparency-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.transparency-table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  font-size: 14px;
+  color: var(--fj-ink);
+}
+
+.transparency-table th,
+.transparency-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--fj-border, #e3dccf);
+}
+
+.transparency-table thead th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fj-ink-muted);
+}
+
+.transparency-table tbody th {
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.transparency-table tr.is-empty {
+  color: var(--fj-ink-muted);
+}
+
+.transparency-month {
+  font-variant-numeric: tabular-nums;
+}
+
+.transparency-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 18px;
+  border-radius: 4px;
+  border: 1px solid var(--fj-border, #e3dccf);
+  color: var(--fj-ink-muted);
+}
+
+.transparency-tag.is-warn {
+  border-color: #c9a35a;
+  color: #8a6418;
+}
+
+.transparency-rate {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.transparency-sub {
+  display: block;
+  font-size: 12px;
+  color: var(--fj-ink-muted);
+}
+
+.transparency-bar {
+  display: block;
+  width: 100%;
+  max-width: 140px;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 3px;
+  background: var(--fj-border, #e3dccf);
+  overflow: hidden;
+}
+
+.transparency-bar > span {
+  display: block;
+  height: 100%;
+  background: #4f7a4a;
+}
+
+.transparency-norecord {
+  font-size: 13px;
+}
+
+.transparency-note,
+.transparency-updated {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--fj-ink-muted);
+  margin: 10px 0 0;
+}
+
+.transparency-defs {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--fj-ink);
+}
+
+.transparency-defs dt {
+  font-weight: 600;
+  margin-top: 10px;
+}
+
+.transparency-defs dd {
+  margin: 2px 0 0;
+}
+
+:root[data-theme="dark"] .transparency-tag.is-warn {
+  color: #e0bd73;
+}
+
+/* 手机：每个月变成一张卡片，比例列直接可见，不用横向滑。 */
+@media (max-width: 640px) {
+  .transparency-table {
+    min-width: 0;
+  }
+  .transparency-table thead {
+    display: none;
+  }
+  .transparency-table tr {
+    display: block;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--fj-border, #e3dccf);
+  }
+  .transparency-table th,
+  .transparency-table td {
+    display: block;
+    border: 0;
+    padding: 3px 0;
+  }
+  .transparency-table tbody th {
+    white-space: normal;
+    padding-bottom: 6px;
+  }
+  .transparency-table td[data-label] {
+    display: grid;
+    grid-template-columns: 9em 1fr;
+    gap: 8px;
+  }
+  .transparency-table td[data-label]::before {
+    content: attr(data-label);
+    font-size: 12px;
+    color: var(--fj-ink-muted);
+  }
+  .transparency-table td[data-label] > * {
+    grid-column: 2;
+  }
+}
