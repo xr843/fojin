@@ -19,7 +19,7 @@
 
 看不见什么：chat_messages 不记录提问时的模式——祖师模式、阅读页提问（选中的文本与页面正文不落库）、
 带附件、热门卡片模板的提问都会被当成普通问答重放（阅读页的「这段什么意思」脱离选中文本后无解）；
-评测链路也不带研读记忆与字数统计。每人上限会让重度用户集中的类别填不满名额，实际占比见汇总行。
+评测链路也不带研读记忆与字数统计。「自带 Key」只能按读者当前是否配了 Key 判断（消息不记录当时用的谁的 Key）。每人上限会让重度用户集中的类别填不满名额，实际占比见汇总行。
 
 用法（一次性容器内）：
     python -u -m eval.real_set sample 120      # → OUT_DIR/cases.jsonl
@@ -86,6 +86,10 @@ async def sample(n: int) -> None:
     from app.services.passage_locator import locate_pasted_passage
     from app.services.prompt_builder import _is_meta_question
 
+    out_path = f"{OUT_DIR}/cases.jsonl"
+    if os.path.exists(out_path) and os.environ.get("OVERWRITE") != "1":
+        # 窗口随日期滑动，重跑得不到同一套题；已有结果是按旧题集跑的，覆盖了就对不上
+        sys.exit(f"{out_path} 已存在：换 REAL_SET_DIR / SAMPLE_SALT，或设 OVERWRITE=1")
     await init_es()
     async with async_session() as db:
         rows = (
@@ -175,10 +179,6 @@ async def sample(n: int) -> None:
             }
         )
     os.makedirs(OUT_DIR, exist_ok=True)
-    out_path = f"{OUT_DIR}/cases.jsonl"
-    if os.path.exists(out_path) and not os.environ.get("OVERWRITE"):
-        # 窗口随日期滑动，重跑得不到同一套题；已有结果是按旧题集跑的，覆盖了就对不上
-        sys.exit(f"{out_path} 已存在：换 REAL_SET_DIR / SAMPLE_SALT，或设 OVERWRITE=1")
     with open(out_path, "w", encoding="utf-8") as f:
         for c in cases:
             f.write(json.dumps(c, ensure_ascii=False) + "\n")
