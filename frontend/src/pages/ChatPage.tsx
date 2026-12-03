@@ -403,8 +403,8 @@ function MessageBubbleInner({
   // 内联引文悬停预览读的是**这条**回答的 sources / checked_quotes。走 context 而不是
   // 按消息 id 回查：id 在流中途会被 message_id 换掉，而这里拿的就是 m 本身。
   const citationPreviewData = useMemo(
-    () => ({ sources: m.sources, checkedQuotes: m.trust_status?.checked_quotes }),
-    [m.sources, m.trust_status],
+    () => ({ sources: m.sources, checkedQuotes: m.trust_status?.checked_quotes, streaming: isStreaming }),
+    [m.sources, m.trust_status, isStreaming],
   );
 
   // 「已思考 N 秒」要自己走秒 —— 后端只在推理增量到达时发活性信号（约 1 次/秒

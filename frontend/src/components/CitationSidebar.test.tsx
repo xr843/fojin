@@ -17,6 +17,15 @@ vi.mock("./CitationDrawer", () => ({
   ),
 }));
 
+// 引文面板对已核验引文会查 CBETA 行首；替换掉核验接口，测试不发真实请求。
+vi.mock("../api/client", async () => {
+  const actual = await vi.importActual<typeof import("../api/client")>("../api/client");
+  return {
+    ...actual,
+    verifyQuote: vi.fn(async (quote: string) => ({ quote, verbatim: false, matches_capped: false, matches: [] })),
+  };
+});
+
 const QUOTE = "色不異空空不異色色即是空空即是色";
 const SOURCES: ChatSource[] = [
   {

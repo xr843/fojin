@@ -8,6 +8,15 @@ import { useChatShortcuts } from "../hooks/useChatShortcuts";
 import { InlineCitation, PREVIEW_CLOSE_DELAY_MS, PREVIEW_OPEN_DELAY_MS } from "./CitationPreview";
 import { CitationPreviewContext, type CitationPreviewData } from "./citationPreviewContext";
 
+// 已核验引文会去查 CBETA 行首（CitationLineHead）；这里替换掉核验接口，测试不发真实请求。
+vi.mock("../api/client", async () => {
+  const actual = await vi.importActual<typeof import("../api/client")>("../api/client");
+  return {
+    ...actual,
+    verifyQuote: vi.fn(async (quote: string) => ({ quote, verbatim: false, matches_capped: false, matches: [] })),
+  };
+});
+
 const MARK = "【《金刚般若波罗蜜经》第1卷】";
 const QUOTE = "應無所住而生其心";
 const PARSED: ParsedCitation = { textId: 235, juanNum: 1, chunkIndex: 3, titleZh: "金刚般若波罗蜜经", quote: QUOTE };
