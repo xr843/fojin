@@ -506,6 +506,7 @@ async def _prepare_chat(
     model_id: str | None = None,
     attachment_ids: list[int] | None = None,
     regenerate: bool = False,
+    detail: bool = False,
 ) -> tuple[ChatSession | None, str, str, str, bool, str, list[ChatSource], list[dict[str, str]], list[ChatAttachment]]:
     """Shared setup for send_message and send_message_stream.
 
@@ -579,6 +580,8 @@ async def _prepare_chat(
         sources, context_text = await retrieve_rag_context(
             db, message, prev_query=prev_user_msg, scope_text_ids=scope_text_ids,
             named_works=card_named_works,
+            # 详细回答：与 12-03 实验 d1-deepp 同参（10 段 + 每段前后补读 300 字）
+            **({"max_chunks": 10, "expand_chars": 300} if detail else {}),
         )
         # 问「多少字 / 每卷字数」：补上收录文本的统计（不进 sources，不是经文出处）。
         # 放在检索片段前面：上下文超预算时 prompt_builder 从尾部截断，放后面会被截掉。
@@ -633,6 +636,7 @@ async def _prepare_chat(
         reading_context=reading_context,
         llm_message_override=llm_message_override,
         memory_block=memory_block,
+        detail=detail,
     )
 
     return (
@@ -918,6 +922,13 @@ async def _with_rescued_sources(answer: str, sources: list[ChatSource], sessionm
     return sources
 
 
+def _answer_token_cap(page_content: str | None, detail: bool) -> int:
+    """答案正文上限（推理余量另加）：读整页 8000；详细回答 4000（12-03 实验同参）；平时 2000。"""
+    if page_content:
+        return 8000
+    return 4000 if detail else 2000
+
+
 async def send_message_stream(
     user_id: int | None,
     message: str,
@@ -936,6 +947,8 @@ async def send_message_stream(
     regenerate: bool = False,
     # 游客断线找回编号（见 services/guest_result.py）；登录用户忽略
     guest_result_id: str | None = None,
+    # 「详细回答」：读者点了才走，见 _answer_token_cap 与 _prepare_chat
+    detail: bool = False,
     # token: production SSE path passes the raw bearer token; the user is then
     # resolved INSIDE the prep-phase session (see Phase-1 below) instead of via
     # Depends(get_optional_user), which would pin a PG connection for the whole
@@ -1005,7 +1018,7 @@ async def send_message_stream(
                 text_id=text_id, juan_num=juan_num,
                 selected_text=selected_text, page_content=page_content,
                 hot_question_id=hot_question_id, model_id=model_id,
-                attachment_ids=attachment_ids, regenerate=regenerate,
+                attachment_ids=attachment_ids, regenerate=regenerate, detail=detail,
             )
             # Capture the ORM rows' plain scalar values WHILE the instances
             # are still bound to db_prep. On block exit, close() rolls back the
@@ -1162,7 +1175,7 @@ async def send_message_stream(
         timeout = 120 if page_content else 60
         client_cm = await _build_llm_http_client(u, p, timeout)
         if _is_anthropic(u, p):
-            body = _build_anthropic_body(m, llm_messages, stream=True, max_tokens=_with_reasoning_headroom(m, 8000 if page_content else 2000))
+            body = _build_anthropic_body(m, llm_messages, stream=True, max_tokens=_with_reasoning_headroom(m, _answer_token_cap(page_content, detail)))
             async with client_cm as client, client.stream(
                 "POST", f"{u}/messages", headers=_build_anthropic_headers(k), json=body,
             ) as resp:
@@ -1193,7 +1206,7 @@ async def send_message_stream(
                 headers={"Authorization": f"Bearer {k}"},
                 json={"model": m, "messages": llm_messages,
                       **openai_temperature_kwargs(p, u, 0.7),
-                      "max_tokens": _with_reasoning_headroom(m, 8000 if page_content else 2000), "stream": True,
+                      "max_tokens": _with_reasoning_headroom(m, _answer_token_cap(page_content, detail)), "stream": True,
                       **_thinking_params_for_request(m, message=message, master_id=master_id, text_id=text_id)},
             ) as resp:
                 resp.raise_for_status()

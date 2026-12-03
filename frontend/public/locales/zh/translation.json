@@ -2268,5 +2268,7 @@
   "home.recent_removed": "已移除",
   "home.recent_clear": "清空",
   "home.recent_clear_tip": "首页不再显示这些记录（之后再读的经会重新出现；阅读页记住的位置不受影响）",
-  "chat.cpanel.line_head": "行首 {{ref}}"
+  "chat.cpanel.line_head": "行首 {{ref}}",
+  "chat.detail": "详细回答",
+  "chat.detail_tip": "多读原文、分条列出原典依据与各家说法，约需 1–2 分钟"
 }

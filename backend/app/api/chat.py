@@ -172,6 +172,7 @@ async def chat_stream(
             hot_question_id=data.hot_question_id, model_id=data.model_id,
             attachment_ids=data.attachment_ids, regenerate=data.regenerate,
             guest_result_id=data.client_request_id,
+            detail=data.detail,
         )),
         media_type="text/event-stream",
         headers={

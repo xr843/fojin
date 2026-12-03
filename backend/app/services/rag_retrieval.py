@@ -640,6 +640,37 @@ async def _attach_mitra_parallels(db: AsyncSession, results: list[dict], query: 
         logger.exception("Failed to attach mitra parallels")
 
 
+
+async def _expand_chunk_texts(db: AsyncSession, results: list[dict], expand_chars: int) -> None:
+    """把每段检索块在本卷正文里前后各扩 ``expand_chars`` 字，写入 ``context_text``（只给模型看）。
+
+    找不到块在正文里的位置（旧向量与新正文标点不同等）就保持原块。同一卷只取一次正文。
+    """
+    keys = {(r["text_id"], r["juan_num"]) for r in results if r.get("text_id") and r.get("juan_num")}
+    contents: dict[tuple[int, int], str] = {}
+    for tid, jn in keys:
+        row = (
+            await db.execute(
+                sql_text("SELECT content FROM text_contents WHERE text_id=:t AND juan_num=:j AND lang='lzh'"),
+                {"t": tid, "j": jn},
+            )
+        ).first()
+        if row and row[0]:
+            contents[(tid, jn)] = row[0]
+    for r in results:
+        body = contents.get((r.get("text_id"), r.get("juan_num")))
+        chunk = r.get("chunk_text") or ""
+        if not body or len(chunk) < 20:
+            continue
+        flat_body = body.replace("\n", "")
+        probe = chunk.replace("\n", "")[:24]
+        pos = flat_body.find(probe)
+        if pos < 0:
+            continue
+        start = max(0, pos - expand_chars)
+        end = min(len(flat_body), pos + len(chunk.replace("\n", "")) + expand_chars)
+        r["context_text"] = flat_body[start:end]
+
 def _format_context_block(result: dict) -> str:
     """Format a single RAG result into the LLM context string.
 
@@ -654,7 +685,7 @@ def _format_context_block(result: dict) -> str:
             f"\n[用户原文定位] 本段逐字包含用户消息中的「{result['located_quote']}」。"
             "若该句另有更早的原始出处（如儒、道典籍或诗文），本书只是引用，不要把本书说成它的出处。"
         )
-    body = result["chunk_text"]
+    body = result.get("context_text") or result["chunk_text"]
     parallels = result.get("parallel_chunks") or []
     mitra = result.get("mitra_parallels") or []
     if parallels or mitra:
@@ -1055,8 +1086,15 @@ async def retrieve_rag_context(
     pgvector_limit: int = 15,
     scope_text_ids: list[int] | None = None,
     named_works: list[str] | None = None,
+    max_chunks: int | None = None,
+    expand_chars: int = 0,
 ) -> tuple[list[ChatSource], str]:
     """Run pgvector similarity search and return (sources, context_text).
+
+    ``max_chunks`` / ``expand_chars``（2026-12-03「深答」实验旋钮，默认等于现行为）：
+    送给模型的段数上限（默认 MAX_CONTEXT_CHUNKS=5），以及每段前后各补多少字原文
+    （默认 0 = 只给检索块本身）。补字只进模型上下文，不改 sources（前端与入库照旧）。
+    对标 DILAbot 的「先定位、再读整段」——它的回答立在整段上下文上，而不是 500 字的碎片。
 
     Pipeline:
       1. Embed query → pgvector HNSW top-K retrieval
@@ -1213,7 +1251,8 @@ async def retrieve_rag_context(
         reranked = drop_uncitable_foreign_sources(search_query, reranked)
 
         # Cap at MAX_CONTEXT_CHUNKS (fewer but more relevant after reranking)
-        search_results = reranked[:MAX_CONTEXT_CHUNKS]
+        cap = max_chunks or MAX_CONTEXT_CHUNKS
+        search_results = reranked[:cap]
 
         # 本经召回保底: if the user named a root sutra, guarantee it a context
         # slot — vector recall + rerank otherwise bury the terse root under its
@@ -1251,7 +1290,7 @@ async def retrieve_rag_context(
                     "located_window": card_window,
                     "located_texts": located.texts_with_window,
                 }
-                search_results = inject_located(chunk, search_results, MAX_CONTEXT_CHUNKS)
+                search_results = inject_located(chunk, search_results, cap)
 
         # Attach alignment parallels to sources (only if parallel mode on).
         # Query alignment_pairs for each primary hit; if found, inject the
@@ -1279,6 +1318,11 @@ async def retrieve_rag_context(
             )
             for r in search_results
         ]
+        if expand_chars > 0:
+            try:
+                await _expand_chunk_texts(db, search_results, expand_chars)
+            except Exception:
+                logger.warning("context expansion failed; using bare chunks", exc_info=True)
         context_parts = [_format_context_block(r) for r in search_results]
         context_text = "\n\n".join(context_parts)
 

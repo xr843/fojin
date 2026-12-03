@@ -43,6 +43,9 @@ class ChatRequest(BaseModel):
     # 那一轮（否则模型多半照抄上一个答案），新答案成功落库时删旧的那对。
     # 只对最后一轮生效；不做从中间分叉。
     regenerate: bool = False
+    # 「详细回答」（12-03）：读者点了才走——检索 10 段并补读每段前后原文、结构化作答、答案上限 4000。
+    # 实测（90 题同窗，盲评大比分胜出）质量明显更好，但首字中位 105s vs 41s，所以不做默认。
+    detail: bool = False
     # Per-message model override — id from llm_catalog.CATALOG (e.g. "deepseek:v4-pro").
     # Unknown ids fall back gracefully so stale localStorage doesn't break chat.
     model_id: str | None = None

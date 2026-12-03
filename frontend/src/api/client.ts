@@ -2197,6 +2197,8 @@ export interface ChatMessageItem {
   created_at: string;
   /** 仅存在于流式生成过程中；不持久化，历史消息读回来时为空。 */
   retrieval?: ChatRetrieval | null;
+  /** 这条回答是「详细回答」生成的（不持久化；用于不再显示「详细回答」按钮） */
+  detail?: boolean;
   /** 首个推理信号到达的时刻（epoch ms），用于渲染「已思考 N 秒」。同样不持久化。 */
   reasoningSince?: number | null;
   /** 等待期「思考过程片段」活窗的内容（保尾截断）。只在 content 仍是哨兵时
@@ -2516,6 +2518,8 @@ export interface ChatStreamOptions {
   regenerate?: boolean;
   /** 游客断线找回编号（32 位十六进制，浏览器随机生成）；见 getGuestResult */
   clientRequestId?: string | null;
+  /** 「详细回答」：多读原文、结构化作答，慢但更充分（后端 ChatRequest.detail） */
+  detail?: boolean;
 }
 
 /**
@@ -2560,6 +2564,7 @@ export function sendChatMessageStream(
     attachmentIds,
     regenerate,
     clientRequestId,
+    detail,
   } = options;
   return new Promise<void>((resolve) => {
     // Get auth token from localStorage (same pattern as axios interceptor)
@@ -2769,6 +2774,7 @@ export function sendChatMessageStream(
       ...(modelId ? { model_id: modelId } : {}),
       ...(hotQuestionId != null ? { hot_question_id: hotQuestionId } : {}),
       ...(regenerate ? { regenerate: true } : {}),
+      ...(detail ? { detail: true } : {}),
       ...(clientRequestId ? { client_request_id: clientRequestId } : {}),
       ...(attachmentIds && attachmentIds.length > 0
         ? { attachment_ids: attachmentIds }
