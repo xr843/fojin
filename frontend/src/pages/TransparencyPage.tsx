@@ -13,6 +13,17 @@ function formatRate(rate: number | null): string {
   return rate == null ? "—" : `${(rate * 100).toFixed(1)}%`;
 }
 
+/**
+ * The verifier's rules changed in 2026-10 (#1277 elided quotes, #1281 variant characters +
+ * whole-fascicle fallback): before that, some correct quotes were counted as mismatches, so
+ * earlier months understate the verbatim rate. "YYYY-MM" strings compare lexicographically.
+ */
+const RULES_FIXED_FROM = "2026-10";
+
+function isBeforeRuleFix(m: VerificationMonth): boolean {
+  return m.answers > 0 && m.month < RULES_FIXED_FROM;
+}
+
 function MonthRow({ m, lang }: { m: VerificationMonth; lang: string }) {
   const { t } = useTranslation();
   const n = (v: number) => v.toLocaleString(lang);
@@ -26,6 +37,7 @@ function MonthRow({ m, lang }: { m: VerificationMonth; lang: string }) {
         {!empty && m.small_sample && (
           <span className="transparency-tag is-warn">{t("transparency.tag_small_sample")}</span>
         )}
+        {isBeforeRuleFix(m) && <span className="transparency-tag">{t("transparency.tag_old_rules")}</span>}
       </th>
       {empty ? (
         <td colSpan={5} className="transparency-norecord">
@@ -141,6 +153,9 @@ export default function TransparencyPage() {
                 </tbody>
               </table>
             </div>
+            {months.some(isBeforeRuleFix) && (
+              <p className="transparency-note">{t("transparency.old_rules_note")}</p>
+            )}
             <p className="transparency-note">
               {t("transparency.small_sample_note", { n: data.small_sample_threshold })}
             </p>
@@ -152,6 +167,8 @@ export default function TransparencyPage() {
       <section className="transparency-section">
         <h2>{t("transparency.defs_title")}</h2>
         <dl className="transparency-defs">
+          <dt>{t("transparency.col_answers")}</dt>
+          <dd>{t("transparency.def_answers")}</dd>
           <dt>{t("transparency.col_quotes")}</dt>
           <dd>{t("transparency.def_quotes")}</dd>
           <dt>{t("transparency.col_verbatim")}</dt>

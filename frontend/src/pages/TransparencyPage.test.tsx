@@ -37,6 +37,19 @@ const REPORT: VerificationReport = {
   timezone: "Asia/Shanghai",
   small_sample_threshold: 30,
   months: [
+    month("2026-09", {
+      answers: 1441,
+      answers_with_citations: 1049,
+      citations_written: 3091,
+      citations_corrected: 73,
+      citation_correction_rate: 0.0236,
+      answers_quote_measured: 1441,
+      quotes_examined: 2181,
+      quotes_verbatim: 1966,
+      quotes_downgraded: 215,
+      verbatim_rate: 0.9014,
+      small_sample: false,
+    }),
     month("2026-10"), // no rows at all
     month("2026-11", {
       answers: 2742,
@@ -96,8 +109,12 @@ describe("AI 问答核对率报告页", () => {
     expect(rows.map((r) => within(r).getByRole("rowheader").textContent)).toEqual([
       "2026-12本月至今样本少",
       "2026-11",
-      "2026-10",
+      "2026-10", // empty month: no rule-fix tag either
+      "2026-09规则修正前", // verifier rules changed in 2026-10 — not comparable
     ]);
+    expect(screen.getByText(/标「规则修正前」的月份.*不宜直接比较/)).toBeInTheDocument();
+    // 回答数只含登录用户，定义里写明
+    expect(screen.getByText(/游客的回答不保存，不在统计内/)).toBeInTheDocument();
 
     const nov = rows[1];
     expect(within(nov).getByText("95.4%")).toBeInTheDocument();
@@ -112,7 +129,7 @@ describe("AI 问答核对率报告页", () => {
     expect(within(rows[2]).queryByText(/%/)).toBeNull();
 
     // 合计一句话
-    expect(screen.getByText(/5,123 段带出处引文里，95\.3% 与所引经卷原文逐字一致；另外 240 段/)).toBeInTheDocument();
+    expect(screen.getByText(/护栏核对过的 5,123 段引文里，95\.3% 与所引经卷原文逐字一致；另外 240 段/)).toBeInTheDocument();
     expect(screen.getByText(/回答不足 30 条/)).toBeInTheDocument();
     expect(screen.getByText(/数据更新于 2026\/12\/3 12:00:00/)).toBeInTheDocument();
   });

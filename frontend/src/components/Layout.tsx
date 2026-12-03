@@ -497,10 +497,16 @@ export default function Layout() {
             </button>
           </>
         )}
-        <span style={{ margin: "0 8px", opacity: 0.4 }}>|</span>
-        <Link to="/transparency" style={{ color: "inherit" }}>
-          {t("footer.transparency")}
-        </Link>
+        {/* 页脚高度写死一行（--fj-footer-h）。「唤回小津」露出时三项在 390px 英文下放不下，
+            会折成两行溢出，所以那时让出位置——它只在首页、本次浏览退出小津后才出现。 */}
+        {!(isHome && xiaojinHidden) && (
+          <>
+            <span style={{ margin: "0 8px", opacity: 0.4 }}>|</span>
+            <Link to="/transparency" style={{ color: "inherit" }}>
+              {t("footer.transparency")}
+            </Link>
+          </>
+        )}
         <span style={{ margin: "0 8px", opacity: 0.4 }}>|</span>
         <a
           href="https://github.com/xr843/fojin"

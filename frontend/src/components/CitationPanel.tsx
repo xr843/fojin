@@ -155,7 +155,10 @@ export default function CitationPanel({
               <p className="chat-cpanel-note">{t("chat.cpanel.badge_note")}</p>
             )}
             <p className="chat-cpanel-note">
-              <Link to="/transparency">{t("chat.cpanel.transparency_link")}</Link>
+              {/* 新标签打开：问答页可能正在生成回答，不能把它导航走。 */}
+              <Link to="/transparency" target="_blank" rel="noopener">
+                {t("chat.cpanel.transparency_link")}
+              </Link>
             </p>
           </>
         )}
