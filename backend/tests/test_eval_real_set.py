@@ -12,11 +12,11 @@ def test_allocate_follows_pool_shares_and_sums_to_n():
 
 
 def test_pick_caps_each_user_and_each_category():
-    cands = [{"msg_id": i, "user_id": 650, "category": "followup"} for i in range(10)]
+    cands = [{"msg_id": i, "user_id": 7, "category": "followup"} for i in range(10)]
     cands += [{"msg_id": 100 + i, "user_id": i, "category": "followup"} for i in range(5)]
     cands += [{"msg_id": 200, "user_id": 9, "category": "paste"}]
     got = pick(cands, {"followup": 6, "paste": 5}, per_user=3)
-    assert Counter(c["user_id"] for c in got)[650] == 3  # 重度用户最多 3 题
+    assert Counter(c["user_id"] for c in got)[7] == 3  # 重度用户最多 3 题
     assert sum(c["category"] == "followup" for c in got) == 6
     assert sum(c["category"] == "paste" for c in got) == 1
 

@@ -10,11 +10,16 @@
 抽样规则（先写死）：
 - 近 WINDOW_DAYS 天、登录用户（游客不落库）、普通用户（不含管理员账号的自测）；
 - 去掉空/过短（<4 字）/过长（>1500 字）/关于助手本身的元问题/完全重复的问题；
-- 三类：paste=贴了原文（passage_locator 能在藏经里定位到 ≥12 字）、followup=会话里的后续提问
-  （带此前最多 10 条历史）、first=会话首问；各类名额按合格池里的真实占比分配；
+- 不含自带 API Key 的读者（他们的提问原本只发给自己选的服务商）；
+- 三类：paste=贴了原文（passage_locator 能在藏经里定位到，含 6–11 字的引号短句）、followup=会话里的
+  后续提问（带此前最多 20 条历史）、first=会话首问；各类名额按合格池里的真实占比分配；
 - 每位用户最多 PER_USER 题（重度用户占比极高，不限就成了为几位用户定制）；
 - 另加「难题」：下一句用户在纠错/质疑的提问（关键词粗筛），最多 HARD_MAX 题，同样受每人上限；
 - 顺序按 sha256(盐+消息 id)，与时间、id 奇偶无关；换 SAMPLE_SALT 得到一套新的留出集。
+
+看不见什么：chat_messages 不记录提问时的模式——祖师模式、阅读页提问（选中的文本与页面正文不落库）、
+带附件、热门卡片模板的提问都会被当成普通问答重放（阅读页的「这段什么意思」脱离选中文本后无解）；
+评测链路也不带研读记忆与字数统计。每人上限会让重度用户集中的类别填不满名额，实际占比见汇总行。
 
 用法（一次性容器内）：
     python -u -m eval.real_set sample 120      # → OUT_DIR/cases.jsonl
@@ -36,7 +41,7 @@ SALT = os.environ.get("SAMPLE_SALT", "real-2026-12")
 WINDOW_DAYS = int(os.environ.get("WINDOW_DAYS", "90"))
 PER_USER = 3
 HARD_MAX = 20
-HISTORY_MAX = 10
+HISTORY_MAX = 20  # 同生产 chat_history_max_messages；超预算由 _build_llm_messages 自己裁
 POOL_SCAN = 1500  # 定位器要查 ES：只对哈希序靠前的这么多条判型，足够填满名额
 
 CORRECTION_RE = re.compile(
@@ -86,56 +91,71 @@ async def sample(n: int) -> None:
         rows = (
             await db.execute(
                 text(
-                    "SELECT m.id, m.session_id, s.user_id, m.content, "
-                    "  row_number() OVER (PARTITION BY m.session_id ORDER BY m.created_at, m.id) AS pos, "
-                    "  lead(m.content) OVER (PARTITION BY m.session_id ORDER BY m.created_at, m.id) AS next_user "
-                    "FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id "
-                    "JOIN users u ON u.id = s.user_id "
-                    "WHERE m.role = 'user' AND u.role = 'user' "
-                    "  AND m.created_at > now() - make_interval(days => :d)"
+                    # pos / next_user 在不带时间条件的子查询里算：否则「窗口内第一条」会被当成会话首问
+                    # （95 天前开始的会话，80 天前的追问就成了没有上文的 first）。
+                    "SELECT * FROM ("
+                    "  SELECT m.id, m.session_id, s.user_id, m.content, m.created_at, "
+                    "    row_number() OVER (PARTITION BY m.session_id ORDER BY m.created_at, m.id) AS pos, "
+                    "    lead(m.content) OVER (PARTITION BY m.session_id ORDER BY m.created_at, m.id) AS next_user "
+                    "  FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id "
+                    "  JOIN users u ON u.id = s.user_id "
+                    # 自带 API Key 的读者：提问原本只发给他自己选的服务商，不能拿来发给平台上游重答
+                    "  WHERE m.role = 'user' AND u.role = 'user' AND u.encrypted_api_key IS NULL"
+                    ") t WHERE created_at > now() - make_interval(days => :d)"
                 ),
                 {"d": WINDOW_DAYS},
             )
         ).all()
-        seen_text: set[str] = set()
-        pool = []
-        for r in sorted(rows, key=lambda r: _h("msg", r.id)):
-            q = (r.content or "").strip()
-            key = re.sub(r"\s+", "", q)
-            if not (4 <= len(q) <= 1500) or key in seen_text or _is_meta_question(q):
-                continue
-            seen_text.add(key)
-            pool.append(r)
-        scan = pool[:POOL_SCAN]
-        cands = []
-        for r in scan:
-            try:
-                located = await locate_pasted_passage(get_es(), db, r.content)
-            except Exception:
-                located = None
-            cat = "paste" if located is not None else ("first" if r.pos == 1 else "followup")
-            cands.append(
-                {
-                    "msg_id": r.id, "session_id": r.session_id, "user_id": r.user_id, "category": cat,
-                    "question": r.content.strip(),
-                    "hard": bool(r.next_user and CORRECTION_RE.search(r.next_user[:200])),
-                }
-            )
-        shares = Counter(c["category"] for c in cands)
-        quota = allocate(dict(shares), n)
-        taken: Counter = Counter()
-        chosen = pick(cands, quota, PER_USER, taken)
-        chosen_ids = {c["msg_id"] for c in chosen}
-        hard_pool = [c for c in cands if c["hard"] and c["msg_id"] not in chosen_ids]
-        hard = pick(hard_pool, dict.fromkeys(shares, HARD_MAX), PER_USER, taken)[:HARD_MAX]
-        for c in hard:
-            c["hard_pick"] = True
-        cases = []
-        for c in chosen + hard:
-            hist = []
-            if c["category"] != "first":
+    # 主查询到此结束会话：判型要几分钟，占着事务不放会被 idle_in_transaction 超时断开
+    seen_text: set[str] = set()
+    pool = []
+    for r in sorted(rows, key=lambda r: _h("msg", r.id)):
+        q = (r.content or "").strip()
+        key = re.sub(r"\s+", "", q)
+        if not (4 <= len(q) <= 1500) or key in seen_text or _is_meta_question(q):
+            continue
+        seen_text.add(key)
+        pool.append(r)
+    scan = pool[:POOL_SCAN]
+    cands = []
+    locate_errors = 0
+    for r in scan:
+        # 每次定位单开会话（同生产的 _locate_pasted_passage_safe）：共用会话时一次语句超时
+        # 会让事务 aborted，之后每次都失败、被吞掉，paste 占比就被悄悄低估
+        try:
+            async with async_session() as ldb:
+                located = await locate_pasted_passage(get_es(), ldb, r.content)
+        except Exception as exc:
+            located = None
+            locate_errors += 1
+            if locate_errors > max(5, len(scan) // 50):
+                sys.exit(f"定位器出错超过 2%（{locate_errors} 次，最近一次 {type(exc).__name__}）：题型占比不可信，中止")
+        cat = "paste" if located is not None else ("first" if r.pos == 1 else "followup")
+        cands.append(
+            {
+                "msg_id": r.id, "session_id": r.session_id, "user_id": r.user_id, "category": cat,
+                "question": r.content.strip(),
+                "hard": bool(r.next_user and CORRECTION_RE.search(r.next_user[:200])),
+            }
+        )
+    shares = Counter(c["category"] for c in cands)
+    quota = allocate(dict(shares), n)
+    taken: Counter = Counter()
+    chosen = pick(cands, quota, PER_USER, taken)
+    chosen_ids = {c["msg_id"] for c in chosen}
+    hard_pool = [c for c in cands if c["hard"] and c["msg_id"] not in chosen_ids]
+    hard = pick([{**c, "category": "hard"} for c in hard_pool], {"hard": HARD_MAX}, PER_USER, taken)
+    by_id = {c["msg_id"]: c for c in hard_pool}
+    hard = [by_id[c["msg_id"]] for c in hard]
+    for c in hard:
+        c["hard_pick"] = True
+    cases = []
+    for c in chosen + hard:
+        hist = []
+        if c["category"] != "first":
+            async with async_session() as hdb:
                 prior = (
-                    await db.execute(
+                    await hdb.execute(
                         text(
                             "SELECT role, content FROM chat_messages WHERE session_id = :s AND id < :m "
                             "ORDER BY created_at DESC, id DESC LIMIT :k"
@@ -143,24 +163,29 @@ async def sample(n: int) -> None:
                         {"s": c["session_id"], "m": c["msg_id"], "k": HISTORY_MAX},
                     )
                 ).all()
-                hist = [{"role": p.role, "content": p.content} for p in reversed(prior)]
-            cases.append(
-                {
-                    "id": "real-" + _h("id", c["msg_id"])[:10],
-                    "category": c["category"],
-                    "question": c["question"],
-                    "history": hist,
-                    "hard": c["hard"],
-                    "hard_pick": bool(c.get("hard_pick")),
-                }
-            )
+            hist = [{"role": p.role, "content": p.content} for p in reversed(prior)]
+        cases.append(
+            {
+                "id": "real-" + _h("id", c["msg_id"])[:10],
+                "category": c["category"],
+                "question": c["question"],
+                "history": hist,
+                "hard": c["hard"],
+                "hard_pick": bool(c.get("hard_pick")),
+            }
+        )
     os.makedirs(OUT_DIR, exist_ok=True)
-    with open(f"{OUT_DIR}/cases.jsonl", "w", encoding="utf-8") as f:
+    out_path = f"{OUT_DIR}/cases.jsonl"
+    if os.path.exists(out_path) and not os.environ.get("OVERWRITE"):
+        # 窗口随日期滑动，重跑得不到同一套题；已有结果是按旧题集跑的，覆盖了就对不上
+        sys.exit(f"{out_path} 已存在：换 REAL_SET_DIR / SAMPLE_SALT，或设 OVERWRITE=1")
+    with open(out_path, "w", encoding="utf-8") as f:
         for c in cases:
             f.write(json.dumps(c, ensure_ascii=False) + "\n")
     users = len({c["user_id"] for c in chosen + hard})
     print(
-        f"近 {WINDOW_DAYS} 天用户提问 {len(rows)} 条，合格 {len(pool)} 条，判型 {len(scan)} 条：{dict(shares)}\n"
+        f"近 {WINDOW_DAYS} 天用户提问 {len(rows)} 条（不含自带 Key 的读者与管理员），合格 {len(pool)} 条，"
+        f"判型 {len(scan)} 条（定位器出错 {locate_errors} 次）：{dict(shares)}\n"
         f"入选 {len(chosen)} 题 {dict(Counter(c['category'] for c in chosen))}，来自 {users} 位用户；"
         f"其中下一句在纠错 {sum(c['hard'] for c in chosen)} 题；另加难题 {len(hard)} 题"
         f"（判型池里共 {sum(c['hard'] for c in cands)} 条带纠错信号）→ {OUT_DIR}/cases.jsonl",

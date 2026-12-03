@@ -155,7 +155,8 @@ async def _run_one(q, tag, model, sem, lock, api_url, api_key):
                     _, muts = verify_quoted_content(corrected, sources, full_juan_check=fj)
                     row["prod_verify"] = {"checked": count_checked_quotes(corrected, sources), "bad": len(muts)}
         except Exception as exc:
-            row["error"] = f"{type(exc).__name__}: {exc}"[:300]
+            # 真实提问集：异常文本可能带 SQL 参数里的提问原文，只留类型（终端输出会离开生产机）
+            row["error"] = type(exc).__name__ if os.environ.get("PAIR_SET") else f"{type(exc).__name__}: {exc}"[:300]
         async with lock:
             with open(_path(tag), "a", encoding="utf-8") as f:
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
