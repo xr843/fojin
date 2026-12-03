@@ -22,8 +22,10 @@ import {
   getGuestResult,
   updateChatSession,
   deleteChatSession,
+  verifyQuote,
   type ChatSessionItem,
 } from "../api/client";
+import { resetLineHeadLookupsForTests } from "../components/citationLineHeadLookup";
 import type { ChatSessionId, TextId } from "../types/branded";
 
 // 只替换 message，其余 antd 组件保持真实。
@@ -55,6 +57,8 @@ vi.mock("../api/client", async () => {
     updateChatSession: vi.fn(),
     updateChatMessageFeedback: vi.fn(),
     getChunkContext: vi.fn(),
+    // 已核验引文的 CBETA 行首查询：替换成「查到但没有行」，测试不发真实请求，正文也不多出行首字样。
+    verifyQuote: vi.fn(async (quote: string) => ({ quote, verbatim: false, matches_capped: false, matches: [] })),
   };
 });
 
@@ -149,6 +153,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks();
+  resetLineHeadLookupsForTests();
   useAuthStore.setState({ token: null, user: null });
   // 侧栏收起状态持久化在 localStorage —— 不清的话它会泄漏到后面的用例里
   localStorage.removeItem("fojin.chat.sidebarCollapsed");
@@ -815,6 +820,9 @@ describe("ChatPage 首屏结构", () => {
       // 复制完整性：拆 span 不增删任何字符
       expect(cite.textContent).toBe("【《金刚般若波罗蜜经》第1卷】");
       expect(cite.querySelector(".chat-cite-title")!.textContent).toBe("《金刚般若波罗蜜经》");
+      // verifyQuote 被 mock 成「没有行」，所以行首不出现、正文 textContent 与原答案一字不差；
+      // 并确认这次确实按已核验引文查过行首（不是因为请求失败才碰巧相等）。
+      await waitFor(() => expect(verifyQuote).toHaveBeenCalledWith("應無所住而生其心", { cite: undefined, juan: 1 }));
       expect(container.querySelector(".chat-markdown")!.textContent!.trim())
         .toBe("「應無所住而生其心」出自【《金刚般若波罗蜜经》第1卷】。");
 

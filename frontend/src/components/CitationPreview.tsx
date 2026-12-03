@@ -6,6 +6,7 @@ import type { ParsedCitation } from "../utils/citationLinks";
 import { isCheckedQuote } from "../utils/answerCitations";
 import { localizeTitle } from "../utils/hanScript";
 import { CitationPreviewContext } from "./citationPreviewContext";
+import CitationLineHead from "./CitationLineHead";
 import "../styles/chat-citation-preview.css";
 
 /** 悬停多久才弹卡片：短了扫过正文就满屏闪卡，长了像没反应。 */
@@ -311,6 +312,18 @@ export function InlineCitation({ parsed, children, onOpen }: InlineCitationProps
       >
         {splitCitationLabel(children)}
       </button>
+      {/* 已逐字核验的引文：紧跟一个淡色等宽的 CBETA 行首。判定与引文面板同一条规则
+          （isCheckedQuote）；生成中不查（流末才有 checked_quotes）；查不到行就什么也不显示。
+          放在按钮外面：不进按钮的可访问名，也不改答案正文与「复制」的内容。 */}
+      {verified && parsed.quote && !data?.streaming && (
+        <CitationLineHead
+          className="chat-inline-line"
+          quote={parsed.quote}
+          textId={parsed.textId}
+          juanNum={parsed.juanNum}
+          urn={data?.sources?.find((s) => s.text_id === parsed.textId)?.urn}
+        />
+      )}
       {card}
     </>
   );

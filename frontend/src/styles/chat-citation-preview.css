@@ -41,6 +41,17 @@
   border-radius: 2px;
 }
 
+/* 已逐字核验内联引文后的 CBETA 行首（CitationLineHead className="chat-inline-line"）：
+   小号、淡色、等宽，像角标一样不抢正文；窄屏允许在任意处折行，不撑出横向滚动。 */
+.chat-inline-line {
+  margin-left: 0.3em;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.72em;
+  color: var(--fj-ink-light);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 /* ---------- 预览卡片 ---------- */
 .chat-cite-preview {
   position: fixed;

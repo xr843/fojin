@@ -12,6 +12,8 @@ export interface CitationPreviewData {
   sources: ChatSource[] | null | undefined;
   /** trust_status.checked_quotes — absent while streaming / for old answers. */
   checkedQuotes: ChatCheckedQuote[] | null | undefined;
+  /** 这条回答还在流式生成。生成中不发任何行首查询（trust_status 流末才到）。 */
+  streaming?: boolean;
 }
 
 export const CitationPreviewContext = createContext<CitationPreviewData | null>(null);
