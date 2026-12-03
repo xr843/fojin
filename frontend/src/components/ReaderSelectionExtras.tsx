@@ -183,7 +183,7 @@ export function VernacularPanel({ text, context }: { text: string; context: Sele
     queryFn: async () => {
       const { before, after } = contextAround(context.juanText, sentence);
       const res = await getVernacular({ text_id: context.textId, sentence, before, after });
-      track("reader_vernacular", { id: context.textId, cached: res.cached ? 1 : 0, surface: context.surface ?? "reader" });
+      track("reader_vernacular", { id: context.textId, cached: res.cached ? 1 : 0, surface: context.surface ?? "reader", mode: "selection" });
       return res;
     },
     enabled: !tooLong && sentence.length > 0,

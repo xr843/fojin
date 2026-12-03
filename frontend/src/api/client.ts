@@ -1427,15 +1427,38 @@ export interface VernacularResponse {
   model: string;
   prompt_version: string;
   cached: boolean;
+  /**
+   * 仅 paragraph 模式（para-v2）：逐句白话，与服务端按句末标点切出的原文句子一一对应、按序排列。
+   * 服务端已核过句数与每句长度，缺句时整块报错而不是返回残缺译文。selection 模式没有这个字段。
+   */
+  sentences?: string[];
 }
+
+/** selection = 划选一句（默认）；paragraph = 阅读页逐段对照（单独额度与限流档） */
+export type VernacularMode = "selection" | "paragraph";
+
+/** 逐段额度用尽时后端 429 体里的 code（限流中间件的 429 没有它） */
+export const PARAGRAPH_QUOTA_CODE = "vernacular_paragraph_quota";
 
 export async function getVernacular(payload: {
   text_id: number;
   sentence: string;
   before: string;
   after: string;
+  mode?: VernacularMode;
 }): Promise<VernacularResponse> {
-  const { data } = await api.post<VernacularResponse>("/reader/vernacular", payload, { timeout: 45000 });
+  const { mode, ...rest } = payload;
+  if (mode === "paragraph") {
+    // 限流中间件读不到 JSON 体，靠 ?mode= 分档；后端校验两处一致
+    const { data } = await api.post<VernacularResponse>(
+      "/reader/vernacular",
+      { ...rest, mode },
+      { timeout: 45000, params: { mode } },
+    );
+    return data;
+  }
+  // 划选：请求体与改动前逐字相同（不带 mode），新旧后端都认
+  const { data } = await api.post<VernacularResponse>("/reader/vernacular", rest, { timeout: 45000 });
   return data;
 }
 
