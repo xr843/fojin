@@ -319,12 +319,21 @@ def _clamp_user_turn(text: str, budget: int) -> str:
     return text[:max_chars].rstrip() + _TRUNCATION_NOTE
 
 
+# 「详细回答」作答要求——与 12-03 盲评实验（eval PAIR_PROMPT_SUFFIX，d1-deepp）逐字相同，改动须重跑配对评测。
+DETAIL_ANSWER_SUFFIX = (
+    "【本次作答要求】在保证每条引文都逐字出自上面所给资料的前提下，回答要比平时更充分：先用一两句给出结论；"
+    "再分条列出原典依据（每条引原文并注明出处）；有不同说法时分别说明各家所据；最后用一小段「依据与限制」"
+    "说明本回答依据了哪些资料、哪些地方资料不足或尚有异说。不要为凑篇幅重复或离题。"
+)
+
+
 def _build_llm_messages(
     history: list[ChatMessage], context_text: str, message: str,
     master_id: str | None = None,
     reading_context: dict | None = None,
     llm_message_override: str | None = None,
     memory_block: str = "",
+    detail: bool = False,
 ) -> list[dict[str, str]]:
     """Build the message list for the LLM call, trimming if too long.
 
@@ -377,6 +386,9 @@ def _build_llm_messages(
     if master:
         # Restated at the end too: nearest-to-generation wins over persona voice.
         enhanced_prompt += MASTER_CRISIS_REMINDER
+    if detail:
+        # 放在系统提示最末，与实验时的拼法一致
+        enhanced_prompt += "\n\n" + DETAIL_ANSWER_SUFFIX
     llm_messages: list[dict[str, str]] = [{"role": "system", "content": enhanced_prompt}]
     budget = (
         _MAX_INPUT_TOKENS

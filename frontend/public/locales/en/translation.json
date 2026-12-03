@@ -2268,5 +2268,7 @@
   "home.recent_removed": "removed",
   "home.recent_clear": "Clear",
   "home.recent_clear_tip": "Hide these from the home page (texts you read later will show again; saved reading positions are kept)",
-  "chat.cpanel.line_head": "Line {{ref}}"
+  "chat.cpanel.line_head": "Line {{ref}}",
+  "chat.detail": "Detailed answer",
+  "chat.detail_tip": "Reads more of the source texts and lays out the canonical evidence and differing views point by point; takes about 1–2 minutes"
 }

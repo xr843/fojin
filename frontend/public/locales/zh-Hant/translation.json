@@ -2268,5 +2268,7 @@
   "home.recent_removed": "已移除",
   "home.recent_clear": "清空",
   "home.recent_clear_tip": "首頁不再顯示這些記錄（之後再讀的經會重新出現；閱讀頁記住的位置不受影響）",
-  "chat.cpanel.line_head": "行首 {{ref}}"
+  "chat.cpanel.line_head": "行首 {{ref}}",
+  "chat.detail": "詳細回答",
+  "chat.detail_tip": "多讀原文、分條列出原典依據與各家說法，約需 1–2 分鐘"
 }

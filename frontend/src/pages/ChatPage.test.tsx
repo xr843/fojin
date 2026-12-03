@@ -2293,6 +2293,30 @@ describe("重新生成与等待预期", () => {
     expect(names.filter((n) => n === "chat_regenerate")).toHaveLength(1);
   });
 
+  it("「详细回答」：同一问题以 detail+regenerate 重发、替换旧问答、记 chat_detail；详细回答本身不再显示这个按钮", async () => {
+    const track = withUmami();
+    const { cb, firstMsg } = await startSend();
+    cb.onToken!("答案甲：贪、嗔、痴。");
+    cb.onDone!();
+    const btn = await screen.findByRole("button", { name: "详细回答" });
+    const sendsBefore = vi.mocked(sendChatMessageStream).mock.calls.length;
+    fireEvent.click(btn);
+    await waitFor(() =>
+      expect(vi.mocked(sendChatMessageStream).mock.calls.length).toBe(sendsBefore + 1),
+    );
+    const call = vi.mocked(sendChatMessageStream).mock.calls[sendsBefore];
+    expect(call[0]).toBe(firstMsg);
+    expect(call[4]).toMatchObject({ regenerate: true, detail: true });
+    expect(screen.queryByText("答案甲：贪、嗔、痴。")).toBeNull();
+    expect(track.mock.calls.map((c) => c[0])).toContain("chat_detail");
+    // 详细回答完成后：「重新生成」还在，「详细回答」不再出现
+    const cb2 = call[3];
+    cb2.onToken!("详细答案：一、结论……");
+    cb2.onDone!();
+    await waitFor(() => expect(document.querySelector(".anticon-redo")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "详细回答" })).toBeNull();
+  });
+
   it("只有最后一条回答带「重新生成」", async () => {
     // 不做「从中间某条分叉」：那要把后面的历史一起作废，语义复杂而用户没有这个需求。
     vi.mocked(getChatSessions).mockResolvedValue([

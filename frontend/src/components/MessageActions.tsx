@@ -34,6 +34,8 @@ export interface MessageActionsProps {
   onRetry: (m: ChatMessageItem) => void;
   /** modelId 有值 = 只这一次用该模型重答；不改输入框里选的默认模型。 */
   onRegenerate: (m: ChatMessageItem, modelId?: string) => void;
+  /** 「详细回答」：多读原文、分条讲解，较慢；已是详细回答的不再显示 */
+  onDetail?: (m: ChatMessageItem) => void;
   onFeedback: (m: ChatMessageItem, dir: "up" | "down") => void;
 }
 
@@ -47,7 +49,7 @@ export interface MessageActionsProps {
  * 一直够得到这些按钮。
  */
 export default function MessageActions({
-  m, copyText, isLast, failed, sending, loggedIn, models, onShare, onRetry, onRegenerate, onFeedback,
+  m, copyText, isLast, failed, sending, loggedIn, models, onShare, onRetry, onRegenerate, onDetail, onFeedback,
 }: MessageActionsProps) {
   const { t } = useTranslation();
   const isAssistant = m.role === "assistant";
@@ -152,6 +154,14 @@ export default function MessageActions({
             disabled={sending}
             onClick={() => onRegenerate(m)}
           />
+        </Tooltip>
+      )}
+      {/* 详细回答（12-03）：文字按钮比图标好找；读者点了才走慢而充分的那条路。 */}
+      {canRegenerate && onDetail && !m.detail && (
+        <Tooltip title={t("chat.detail_tip")}>
+          <Button type="text" size="small" className="chat-msg-detail" disabled={sending} onClick={() => onDetail(m)}>
+            {t("chat.detail")}
+          </Button>
         </Tooltip>
       )}
       {/* 换模型重答：只有一个可用模型时没有「别的」可换，不显示。 */}

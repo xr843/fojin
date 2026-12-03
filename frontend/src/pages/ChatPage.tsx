@@ -336,6 +336,8 @@ interface MessageBubbleProps {
   onContinue: (m: ChatMessageItem) => void;
   /** modelId 有值 = 只这一次换用该模型重答（不改输入框里的默认模型）。 */
   onRegenerate: (m: ChatMessageItem, modelId?: string) => void;
+  /** 「详细回答」：用详细模式重答这一条 */
+  onDetail?: (m: ChatMessageItem) => void;
   onFeedback: (m: ChatMessageItem, dir: "up" | "down") => void;
   onSourceClick: (source: ChatSource, phase?: SourceClickPhase, quote?: string) => void;
   /** 回答下方入口胶囊：展开右栏并列出这条回答的引文。 */
@@ -352,7 +354,7 @@ interface MessageBubbleProps {
     which was the dominant "越聊越卡" jank in long conversations. */
 function MessageBubbleInner({
   m, isStreaming, sending, user, markdownComponents, isLast = false, expectedFirstTokenS = null, regenerateModels,
-  onSuggestionClick, onShare, onRetry, onContinue, onRegenerate, onFeedback, onSourceClick, onOpenCitationPanel,
+  onSuggestionClick, onShare, onRetry, onContinue, onRegenerate, onDetail, onFeedback, onSourceClick, onOpenCitationPanel,
   question = "",
 }: MessageBubbleProps) {
   // Read t here (not as a prop): on a mid-conversation language switch, i18next's
@@ -578,6 +580,7 @@ function MessageBubbleInner({
             onShare={onShare}
             onRetry={onRetry}
             onRegenerate={onRegenerate}
+            onDetail={onDetail}
             onFeedback={onFeedback}
           />
         )}
@@ -1293,7 +1296,7 @@ export default function ChatPage() {
     text: string,
     // modelOverride：只作用于这一次请求（「换模型重答」），不写回 modelId state、
     // 不落 localStorage —— 输入框里那个默认模型是用户的长期选择，一次试探不该改它。
-    options?: { hotQuestionId?: number | null; origin?: SendOrigin; modelOverride?: string },
+    options?: { hotQuestionId?: number | null; origin?: SendOrigin; modelOverride?: string; detail?: boolean },
   ) => {
     const msg = text.trim();
     if (!msg || sending) return;
@@ -1329,6 +1332,7 @@ export default function ChatPage() {
       content: THINKING_SENTINEL,
       sources: null,
       created_at: new Date().toISOString(),
+      ...(options?.detail ? { detail: true } : {}),
     };
 
     setMessages((prev) => [...prev, userMsg, assistantMsg]);
@@ -1658,6 +1662,7 @@ export default function ChatPage() {
       signal: abortController.signal,
       hotQuestionId,
       regenerate: options?.origin === "regenerate",
+      detail: options?.detail,
       // Only send model_id when the user has explicitly picked a non-default
       // model. Treating the default as "no override" lets _resolve_llm_config
       // pick the platform default for whatever LLM_API_URL is configured —
@@ -1719,6 +1724,19 @@ export default function ChatPage() {
     }
     setMessages((prev) => prev.filter((x) => x.id !== m.id && x.id !== userMsg.id));
     handleSendMessage(userMsg.content, { origin: "regenerate", modelOverride });
+  }, [messages, handleSendMessage]);
+
+  // 「详细回答」：同一问题用详细模式重答（替换语义同「重新生成」）。12-03 盲评质量明显更好但更慢，
+  // 所以做成读者主动点，而不是默认。
+  const handleDetailMessage = useCallback((m: ChatMessageItem) => {
+    const idx = messages.findIndex((x) => x.id === m.id);
+    const userMsg = idx > 0 ? messages[idx - 1] : null;
+    if (!userMsg || userMsg.role !== "user") return;
+    if (typeof umami !== "undefined") {
+      umami.track("chat_detail");
+    }
+    setMessages((prev) => prev.filter((x) => x.id !== m.id && x.id !== userMsg.id));
+    handleSendMessage(userMsg.content, { origin: "regenerate", detail: true });
   }, [messages, handleSendMessage]);
 
   const handleContinueMessage = useCallback((m: ChatMessageItem) => {
@@ -2148,6 +2166,7 @@ export default function ChatPage() {
                 onRetry={handleRetryMessage}
                 onContinue={handleContinueMessage}
                 onRegenerate={handleRegenerateMessage}
+                onDetail={handleDetailMessage}
                 onFeedback={handleFeedbackMessage}
                 onSourceClick={handleSourceClick}
                 onOpenCitationPanel={handleOpenCitationPanel}
