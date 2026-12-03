@@ -337,7 +337,8 @@ def _thinking_params_for_request(
 
 def _uses_detail_retrieval(detail: bool, master, scope_text_ids: list[int] | None) -> bool:
     """Full-canon detail answers only. A master persona's scope may be [] (no corpus
-    yet = "no text allowed"), which must never fall through to the unscoped path."""
+    yet), which still disables precise fascicle retrieval; the detail path passes no
+    scope, so it must never handle master personas."""
     return bool(detail) and master is None and scope_text_ids is None
 
 
@@ -612,8 +613,8 @@ async def _prepare_chat(
         sources, context_text = [], ""
     else:
         scope_text_ids = _master_scope_text_ids(master)
-        # 只在全库模式：祖师模式的 scope 可能是 []（资料库为空的祖师，约定为「一部经都不许」），
-        # 不能当成「没限定」走全库多步检索（2026-05-07 越界事故 msg 4437 的同类）
+        # 只在全库模式。祖师模式下 scope=[]（资料库为空的祖师）会关掉「按经名卷号直取原文」的精确检索；
+        # retrieve_detail_context 不传 scope，等于把它重新打开（2026-05-07 越界事故 msg 4437 的同类）
         if _uses_detail_retrieval(detail, master, scope_text_ids):
             # 详细回答：主检索 10 段 + 模型规划的子查询各 3 段，均补读前后文（见 deep_retrieval）
             sources, context_text = await retrieve_detail_context(

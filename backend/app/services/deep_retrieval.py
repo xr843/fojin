@@ -104,11 +104,14 @@ async def retrieve_detail_context(
         return sources, context
     seen = frozenset((s.text_id, s.juan_num) for s in sources)
 
+    # 每条子查询的全库检索自己还会开约 4 个会话；限 2 条同时跑，免得两个详细回答叠在一起挤满连接池
+    gate = asyncio.Semaphore(2)
+
     async def one(sq: str):
         # 各用独立会话并行：串行 4 轮检索会让准备阶段超过前端 30 秒断流线；而且检索内部出错会
         # rollback 它所在的会话——用主会话会连带回滚这次提问已 flush 未提交的额度扣减。
         try:
-            async with async_session() as sub_db:
+            async with gate, async_session() as sub_db:
                 return sq, await asyncio.wait_for(
                     retrieve_rag_context(
                         sub_db, sq, max_chunks=SUBQUERY_CHUNKS, expand_chars=EXPAND_CHARS,

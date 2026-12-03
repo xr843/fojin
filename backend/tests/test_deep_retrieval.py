@@ -31,7 +31,7 @@ async def test_subquery_hits_are_merged_skipping_fascicles_already_in_main_retri
     calls = []
 
     async def fake_retrieve(db, query, **kw):
-        calls.append((query, kw))
+        calls.append((query, kw, db))
         if query == "Q":
             return [_src(1), _src(2)], "[出处: 主]\n主检索"
         return [_src(3)], f"[出处: 子]\n{query}"
@@ -50,7 +50,7 @@ async def test_subquery_hits_are_merged_skipping_fascicles_already_in_main_retri
     sub_kw = calls[1][1]
     assert sub_kw["chunks_only"] is True and sub_kw["exclude_juans"] == frozenset({(1, 1), (2, 1)})
     # 子查询不用主会话（各自独立会话，出错 rollback 不会连带回滚额度扣减）
-    assert all(c[0] != "Q" for c in calls[1:])
+    assert calls[0][2] is None and all(c[2] is not None for c in calls[1:])
 
 
 @pytest.mark.anyio
