@@ -313,3 +313,63 @@ async def test_commentary_pick_uses_the_whole_canon_count():
     with patch.object(pl, "_fetch_chunks", AsyncMock(return_value=chunks)):
         got = await pl.locate_pasted_passage(_fake_es_counts(51, 0), MagicMock(), XINJING + "。请解释")
     assert got is None
+
+
+# ── 短引文出处题（2026-12-03 DILAbot 同题对比：「一切有为法，如梦幻泡影」10 字低于门槛）──
+
+JINGANG_GATHA = "一切有為法，如夢幻泡影，如露亦如電，應作如是觀。"
+DAPIN = "舍利弗！色不異空，空不異色，色即是空，空即是色。一切有為法，如夢幻泡影云云。"
+
+
+def test_short_quotes_takes_6_to_11_han_inside_quote_marks_only():
+    assert pl.short_quotes("「一切有为法，如梦幻泡影」的完整偈颂是什么？出自哪里？") == ["一切有为法，如梦幻泡影"]
+    assert pl.short_quotes("“应无所住而生其心”出自哪部经？") == ["应无所住而生其心"]
+    assert pl.short_quotes("「众生」是什么意思") == []  # 太短：套语
+    assert pl.short_quotes("一切有为法如梦幻泡影出自哪里") == []  # 没有引号：不当作引文
+    assert pl.short_quotes("《金刚般若波罗蜜经》讲什么") == []  # 书名不是引文
+
+
+def _carrier_es(n_root: int, carriers: list[tuple[int, int]]) -> MagicMock:
+    es = MagicMock()
+    es.search = AsyncMock(
+        return_value={"hits": {"hits": _hits(*carriers)}, "aggregations": {"texts": {"value": n_root}}}
+    )
+    return es
+
+
+@pytest.mark.anyio
+async def test_short_quote_is_located_in_the_shortest_root_text_that_carries_it():
+    big = _chunk("T0220a", DAPIN, text_id=1)
+    small = _chunk("T0235", JINGANG_GATHA, text_id=7)
+    by_text = {1: [big], 7: [small]}
+    with (
+        patch.object(pl, "_fetch_chunks", AsyncMock(side_effect=lambda db, js: [c for t, _ in js for c in by_text[t]])),
+        patch.object(pl, "_fascicle_counts", AsyncMock(return_value={1: 600, 7: 1})),
+    ):
+        got = await pl.locate_pasted_passage(
+            _carrier_es(2, [(1, 1), (7, 1)]), MagicMock(), "「一切有为法，如梦幻泡影」出自哪里？"
+        )
+    assert got is not None
+    assert got.chunk["cbeta_id"] == "T0235"  # 不是经号最小、什么都收的六百卷大部头
+    assert got.window_han == 10
+
+
+@pytest.mark.anyio
+async def test_short_quote_lookup_is_restricted_to_root_canon():
+    es = _carrier_es(0, [])
+    await pl.locate_pasted_passage(es, MagicMock(), "「己所不欲，勿施于人」出自哪里？")
+    body = es.search.call_args.kwargs["body"]
+    assert pl.ROOT_CANON_FILTER in body["query"]["bool"]["filter"]
+
+
+@pytest.mark.anyio
+async def test_short_quote_carried_by_many_root_texts_is_not_injected():
+    es = _carrier_es(pl.SHORT_QUOTE_MAX_ROOT_TEXTS + 1, [(7, 1)])
+    counts = AsyncMock(return_value={7: 1})
+    with (
+        patch.object(pl, "_fetch_chunks", AsyncMock(return_value=[_chunk("T0235", JINGANG_GATHA, text_id=7)])),
+        patch.object(pl, "_fascicle_counts", counts),
+    ):
+        got = await pl.locate_pasted_passage(es, MagicMock(), "「如露亦如电，应作如是观」出自哪里？")
+    assert got is None
+    counts.assert_not_called()  # 套语：载体太多，连挑经都不挑
