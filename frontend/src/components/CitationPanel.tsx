@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Button, Tooltip } from "antd";
 import { BookOutlined, CheckCircleFilled, CloseOutlined } from "@ant-design/icons";
@@ -153,6 +154,12 @@ export default function CitationPanel({
             {citations.some((c) => c.verbatimChecked) && (
               <p className="chat-cpanel-note">{t("chat.cpanel.badge_note")}</p>
             )}
+            <p className="chat-cpanel-note">
+              {/* 新标签打开：问答页可能正在生成回答，不能把它导航走。 */}
+              <Link to="/transparency" target="_blank" rel="noopener">
+                {t("chat.cpanel.transparency_link")}
+              </Link>
+            </p>
           </>
         )}
       </div>

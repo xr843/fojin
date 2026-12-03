@@ -160,6 +160,16 @@ describe("CitationSidebar", () => {
     expect(panel()).toBeNull();
   });
 
+  it("核对率报告入口在新标签打开，不把正在生成回答的问答页导航走", () => {
+    const first = answer({ id: 10, created_at: "2026-10-16T01:00:00.000Z" });
+    const { rerender } = render(<Harness messages={[first]} />);
+    rerender(<Harness messages={[first]} request={req(first)} />);
+    const link = document.querySelector<HTMLAnchorElement>('.chat-citation-panel a[href="/transparency"]');
+    expect(link).not.toBeNull();
+    expect(link!.target).toBe("_blank");
+    expect(link!.rel).toContain("noopener");
+  });
+
   it("entry chip request opens the list of THAT answer, tracks via chip and remembers open", () => {
     const first = answer({ id: 10, created_at: "2026-10-16T01:00:00.000Z" });
     const second = answer({ id: 20, content: "第二条回答没有出处。", sources: [SOURCES[1]], trust_status: null });

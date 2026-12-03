@@ -101,6 +101,7 @@ from app.api import (
     stats,
     study_memory,
     texts,
+    transparency,
     urn,
     verification,
     works,
@@ -585,6 +586,9 @@ app.include_router(urn.router, prefix="/api")
 
 # Quote verification — open-world verbatim check (AI-facing)
 app.include_router(verification.router, prefix="/api")
+
+# AI 问答核对率报告 — public monthly aggregates of chat_answer_diagnostics
+app.include_router(transparency.router, prefix="/api")
 
 # Commentary lookup — 一段经文，历代各家怎么注
 app.include_router(commentary.router, prefix="/api")

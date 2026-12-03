@@ -69,8 +69,10 @@ check "/map?lang=en"                     '<html lang="en">'
 check "/verify?lang=zh-Hant"             '<link rel="canonical" href="https://fojin.app/verify?lang=zh-Hant"'
 check "/verify?q=x"                      '<html lang="zh-Hans">'
 check "/map"                             '<html lang="zh-Hans">'
+check "/transparency?lang=en"            '<link rel="canonical" href="https://fojin.app/transparency?lang=en"'
 code  "/chat"                            200
 code  "/cross-canon"                     200
+code  "/transparency"                    200
 code  "/collections/huayan"              200
 code  "/CROSS-CANON"                     301
 code  "/_home/index.html"                404
@@ -87,6 +89,7 @@ nocache "/collections/huayan"
 nocache "/collections/no-such-series"
 nocache "/cross-canon?lang=zh-Hant"
 nocache "/verify?lang=en"
+nocache "/transparency"
 redirect() { # path expected-Location
   local got
   got=$(curl -sI "http://127.0.0.1:$PORT$1" | tr -d '\r' | awk 'tolower($1)=="location:"{print $2}')
@@ -95,6 +98,7 @@ redirect() { # path expected-Location
 redirect "/CROSS-canon?lang=en"          "/cross-canon?lang=en"
 redirect "/CHAT"                         "/chat"
 redirect "/Verify?q=x"                   "/verify?q=x"
+redirect "/Transparency"                 "/transparency"
 # /topics 已并入 /collections：所有旧形态一跳到位、查询串跟过去、目标不再跳。
 redirect "/topics"                       "/collections"
 redirect "/Topics"                       "/collections"

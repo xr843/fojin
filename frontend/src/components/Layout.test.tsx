@@ -92,6 +92,18 @@ describe("页脚的「唤回小津」", () => {
     expect(useXiaojinStore.getState().hidden).toBe(false);
     expect(screen.queryByText("唤回小津")).not.toBeInTheDocument();
   });
+
+  it("「唤回小津」露出时核对率报告入口让位（一行放不下会溢出 50px 页脚），收起后回来", () => {
+    renderLayout("/sources");
+    expect(screen.getByRole("link", { name: "核对率报告" })).toHaveAttribute("href", "/transparency");
+
+    useXiaojinStore.setState({ hidden: true });
+    renderLayout();
+    expect(screen.getByText("唤回小津")).toBeInTheDocument();
+    expect(screen.queryAllByRole("link", { name: "核对率报告" })).toHaveLength(1); // only the /sources render
+    fireEvent.click(screen.getByText("唤回小津"));
+    expect(screen.queryAllByRole("link", { name: "核对率报告" })).toHaveLength(2);
+  });
 });
 
 describe("布局铬高度走 token", () => {
