@@ -75,6 +75,16 @@ ROOT_CANON_FILTER = {"range": {"cbeta_id": {"gte": "T0001", "lt": "T1693"}}}
 ROOT_CARRIER_TEXTS = 4
 # A window carried by more texts than this is a stock formula, not a location.
 AMBIGUOUS_TEXTS = 20
+# Short quotes (2026-12-03 DILAbot head-to-head): 「一切有為法，如夢幻泡影」出自哪裡 has only
+# 10 汉字 — under MIN_WINDOW_HAN, so nothing was located and the answer cited 《大般若經》.
+# A quoted span of SHORT_QUOTE_MIN_HAN..MIN_WINDOW_HAN-1 汉字 is looked up only among
+# 大正藏 經律論 proper (secular lines quoted in 史傳/疏 cannot land), and only when
+# few of them carry it (short spans are easily stock phrases).
+SHORT_QUOTE_MIN_HAN = 6
+SHORT_QUOTE_MAX_ROOT_TEXTS = 8
+# 逐部取整卷检索块比对的上限（串行；短句跨块边界时每部都会落空）
+SHORT_QUOTE_FETCH_TRIES = 3
+_QUOTED_RE = re.compile(r"「([^「」]{2,40})」|『([^『』]{2,40})』|“([^“”]{2,40})”")
 
 _SPLIT_RE = re.compile(r"[\s\W_]+")
 _HAN_RE = re.compile(r"[㐀-鿿豈-﫿\U00020000-\U0002ffff]")
@@ -312,7 +322,9 @@ async def _count_texts_with(es: AsyncElasticsearch, source_span: str) -> int:
     return int(resp["aggregations"]["texts"]["value"])
 
 
-async def _root_carriers(es: AsyncElasticsearch, source_span: str) -> tuple[int, list[tuple[int, int]]]:
+async def _root_carriers(
+    es: AsyncElasticsearch, source_span: str, size: int = ROOT_CARRIER_TEXTS
+) -> tuple[int, list[tuple[int, int]]]:
     """(how many 經律論 carry the window verbatim, the first ``ROOT_CARRIER_TEXTS``
     of them by 經號 — one fascicle each).
 
@@ -337,7 +349,7 @@ async def _root_carriers(es: AsyncElasticsearch, source_span: str) -> tuple[int,
         },
         "sort": [{"cbeta_id": "asc"}, {"juan_num": "asc"}],
         "collapse": {"field": "text_id"},
-        "size": ROOT_CARRIER_TEXTS,
+        "size": size,
         "_source": ["text_id", "juan_num"],
         "aggs": {"texts": {"cardinality": {"field": "text_id"}}},
     }
@@ -404,8 +416,81 @@ async def _fetch_chunks(db: AsyncSession, juans: list[tuple[int, int]]) -> list[
     ]
 
 
+def short_quotes(message: str) -> list[str]:
+    """Quoted spans with SHORT_QUOTE_MIN_HAN..MIN_WINDOW_HAN-1 汉字, longest first."""
+    spans = ["".join(g) for g in _QUOTED_RE.findall(_TITLE_RE.sub("，", message))]
+    spans = [q for q in spans if SHORT_QUOTE_MIN_HAN <= han_count(q) < MIN_WINDOW_HAN]
+    return sorted(dict.fromkeys(spans), key=han_count, reverse=True)
+
+
+async def _fascicle_counts(db: AsyncSession, text_ids: list[int]) -> dict[int, int]:
+    if not text_ids:
+        return {}
+    rows = await db.execute(
+        sql_text("SELECT id, fascicle_count FROM buddhist_texts WHERE id = ANY(:ids)"), {"ids": text_ids}
+    )
+    return {r[0]: r[1] for r in rows if r[1]}
+
+
+async def locate_short_quote(es: AsyncElasticsearch, db: AsyncSession, message: str) -> Located | None:
+    """Fallback for a short quoted line (出处题): the lowest-numbered 經律論 that
+    carries it verbatim, when only a few do. Never 疏/史傳/卍續藏 — those quote
+    secular literature, and a short span there locates nothing in particular."""
+    for quote in short_quotes(message)[:2]:
+        clauses = [c for c in _SPLIT_RE.split(quote) if han_count(c) >= 1]
+        bare = "".join(clauses)
+        try:
+            # 索引分析器自带繁→简，简体引文可直接查
+            n_root, carriers = await _root_carriers(es, bare, size=SHORT_QUOTE_MAX_ROOT_TEXTS)
+        except Exception:
+            logger.warning("paste_locate short-quote lookup failed", exc_info=True)
+            return None
+        if not carriers or n_root > SHORT_QUOTE_MAX_ROOT_TEXTS:
+            if n_root:
+                logger.info("paste_locate short quote in %d root texts, not injecting (%r)", n_root, quote)
+            continue
+        # 多部都含这句时取卷数最少的：短句名句说的多是单行本（《心經》《金剛經》），
+        # 不是把什么都收进去的大部头（「色不異空」经号最小的是六百卷《大般若》）。
+        fascicles = await _fascicle_counts(db, [t for t, _ in carriers])
+        carriers.sort(key=lambda j: fascicles.get(j[0]) or 10**6)
+        picked = None
+        for juan in carriers[:SHORT_QUOTE_FETCH_TRIES]:
+            picked = pick_located(clauses, await _fetch_chunks(db, [juan]), min_han=han_count(bare))
+            if picked is not None:
+                break
+        if picked is None:
+            continue
+        chunk, window = picked
+        span = _source_span(chunk, clauses, window)
+        # 定位卡片显示「另有至多 N 部典籍含这些语句」——口径是全藏部数，不是经律论部数
+        try:
+            n_texts = await _count_texts_with(es, span or bare)
+        except Exception:
+            n_texts = n_root
+        return Located(
+            chunk=chunk,
+            window_text=window.text(clauses),
+            window_han=window.han,
+            texts_with_window=max(n_texts, n_root),
+            source_span=span,
+        )
+    return None
+
+
 async def locate_pasted_passage(es: AsyncElasticsearch, db: AsyncSession, message: str) -> Located | None:
     """The retrieval chunk holding the canon passage the user pasted, or None."""
+    located = await _locate_window(es, db, message)
+    if located is _STOCK_FORMULA:
+        return None  # 长段已判为套语：不让里面的一句短对白绕过这个判断
+    if located is None and short_quotes(message):
+        located = await locate_short_quote(es, db, message)
+    return located
+
+
+_STOCK_FORMULA = Located(chunk={}, window_text="", window_han=0, texts_with_window=0)
+
+
+async def _locate_window(es: AsyncElasticsearch, db: AsyncSession, message: str) -> Located | None:
     clauses = split_clauses(message)
     if han_count("".join(clauses)) < MIN_WINDOW_HAN:
         return None
@@ -454,7 +539,7 @@ async def locate_pasted_passage(es: AsyncElasticsearch, db: AsyncSession, messag
                 "paste_locate ambiguous: window in %d texts / %d root texts (>%d), not injecting (%r)",
                 n_texts, n_root, AMBIGUOUS_TEXTS, window.text(clauses)[:30],
             )
-            return None
+            return _STOCK_FORMULA
     return Located(
         chunk=chunk,
         window_text=window.text(clauses),
