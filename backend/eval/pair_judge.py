@@ -35,6 +35,15 @@ PROMPT = """你是佛学文献与佛教义理方面的严格评审。下面是�
 """
 
 
+def _question_with_prior(q: dict) -> str:
+    """追问要连着此前一问一答的开头给判官，否则「他为什么西行」无从评判。"""
+    prior = q.get("prior") or []
+    if not prior:
+        return q["question"]
+    head = "\n".join(("读者：" if m["role"] == "user" else "此前回答：") + m["content"] for m in prior)
+    return f"（此前对话节选）\n{head}\n（本次提问）\n{q['question']}"
+
+
 async def _judge_one(q, ans_x, ans_y, model, url, key, sem):
     import httpx
 
@@ -44,7 +53,7 @@ async def _judge_one(q, ans_x, ans_y, model, url, key, sem):
         "model": model,
         "temperature": 0,
         "max_tokens": 16000,  # 判官是推理模型：推理与输出共用上限，6000 时一部分题只出推理不出结论
-        "messages": [{"role": "user", "content": PROMPT.replace("{q}", q["question"]).replace("{a}", a).replace("{b}", b)}],
+        "messages": [{"role": "user", "content": PROMPT.replace("{q}", _question_with_prior(q)).replace("{a}", a).replace("{b}", b)}],
     }
     v = None
     for _attempt in range(3):
