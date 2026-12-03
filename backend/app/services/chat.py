@@ -50,6 +50,7 @@ from app.services.chat_trust import AnswerTiming, build_trust_status, persist_an
 from app.services.citation_guard import enforce_citation_whitelist, log_mutations
 from app.services.citation_rescue import rescue_candidates, rescue_unretrieved_citations
 from app.services.daily_metrics import ANONYMOUS_MESSAGES, increment_daily_metric
+from app.services.deep_retrieval import retrieve_detail_context
 from app.services.guest_result import note_early_end, stash_guest_result
 
 # Moved to app.services.hot_questions in the P1-3 split; re-imported here so
@@ -334,6 +335,34 @@ def _thinking_params_for_request(
     return configured_thinking_params(model)
 
 
+def _short_llm_call(api_url: str, api_key: str, model: str, provider: str | None):
+    """A ``(messages, max_tokens) -> text`` closure for short auxiliary calls
+    (the detail-answer planner): same endpoint and transport as the answer,
+    thinking off, temperature 0."""
+
+    async def call(messages: list[dict], max_tokens: int) -> str:
+        async with await _build_llm_http_client(api_url, provider, 30) as client:
+            if _is_anthropic(api_url, provider):
+                body = _build_anthropic_body(
+                    model, messages, temperature=0, max_tokens=_with_reasoning_headroom(model, max_tokens)
+                )
+                resp = await client.post(f"{api_url}/messages", headers=_build_anthropic_headers(api_key), json=body)
+                resp.raise_for_status()
+                return resp.json()["content"][0]["text"]
+            resp = await client.post(
+                f"{api_url}/chat/completions",
+                headers={"Authorization": f"Bearer {api_key}"},
+                json={"model": model, "messages": messages,
+                      **openai_temperature_kwargs(provider, api_url, 0),
+                      "max_tokens": _with_reasoning_headroom(model, max_tokens),
+                      **thinking_params(model, "off")},
+            )
+            resp.raise_for_status()
+            return resp.json()["choices"][0]["message"]["content"] or ""
+
+    return call
+
+
 async def _generate_session_title(
     api_url: str, api_key: str, model: str, message: str, answer: str,
     *, provider: str | None = None,
@@ -577,12 +606,18 @@ async def _prepare_chat(
         sources, context_text = [], ""
     else:
         scope_text_ids = _master_scope_text_ids(master)
-        sources, context_text = await retrieve_rag_context(
-            db, message, prev_query=prev_user_msg, scope_text_ids=scope_text_ids,
-            named_works=card_named_works,
-            # 详细回答：与 12-03 实验 d1-deepp 同参（10 段 + 每段前后补读 300 字）
-            **({"max_chunks": 10, "expand_chars": 300} if detail else {}),
-        )
+        if detail and not scope_text_ids:
+            # 详细回答：主检索 10 段 + 模型规划的子查询各 3 段，均补读前后文（见 deep_retrieval）
+            sources, context_text = await retrieve_detail_context(
+                db, message, prev_query=prev_user_msg, named_works=card_named_works,
+                llm_call=_short_llm_call(api_url, api_key, model, provider),
+            )
+        else:
+            sources, context_text = await retrieve_rag_context(
+                db, message, prev_query=prev_user_msg, scope_text_ids=scope_text_ids,
+                named_works=card_named_works,
+                **({"max_chunks": 10, "expand_chars": 300} if detail else {}),
+            )
         # 问「多少字 / 每卷字数」：补上收录文本的统计（不进 sources，不是经文出处）。
         # 放在检索片段前面：上下文超预算时 prompt_builder 从尾部截断，放后面会被截掉。
         stats_block = await lookup_work_stats(db, message, prev_user_msg)

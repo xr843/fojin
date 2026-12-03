@@ -1088,6 +1088,8 @@ async def retrieve_rag_context(
     named_works: list[str] | None = None,
     max_chunks: int | None = None,
     expand_chars: int = 0,
+    exclude_juans: frozenset[tuple[int, int]] = frozenset(),
+    chunks_only: bool = False,
 ) -> tuple[list[ChatSource], str]:
     """Run pgvector similarity search and return (sources, context_text).
 
@@ -1107,6 +1109,9 @@ async def retrieve_rag_context(
     retrieval in multi-turn conversations.
 
     named_works: 卡片模板点名的经论（extract_named_works 的结果），各保底一个槽。
+
+    exclude_juans / chunks_only（详细回答的子查询检索用，见 deep_retrieval）：跳过已在
+    主检索里的卷；只要经文块——不做精确卷检索、贴原文定位、数据源推荐与辞典附录。
     """
     sources: list[ChatSource] = []
     context_text = ""
@@ -1121,7 +1126,7 @@ async def retrieve_rag_context(
     # fascicle has non-empty content; on any miss we fall through to
     # vector RAG below.
     try:
-        precise = await try_precise_text_retrieval(
+        precise = None if chunks_only else await try_precise_text_retrieval(
             db, query, scope_text_ids=scope_text_ids,
         )
     except Exception:
@@ -1150,7 +1155,7 @@ async def retrieve_rag_context(
     # 语料是刻意圈定的，不越界）。与 embedding 并行，见 _locate_pasted_passage_safe。
     locate_task = (
         asyncio.create_task(_locate_pasted_passage_safe(query))
-        if ENABLE_PASTE_LOCATE and not scope_text_ids
+        if ENABLE_PASTE_LOCATE and not scope_text_ids and not chunks_only
         else None
     )
 
@@ -1249,6 +1254,8 @@ async def retrieve_rag_context(
         # 汉字都没有（「ok?」），但整场对话是中文的，答案也是中文的。检索 embedding
         # 本来就是用 search_query 生成的，护栏与它同源才不会出现「埋点报了没拦住」。
         reranked = drop_uncitable_foreign_sources(search_query, reranked)
+        if exclude_juans:
+            reranked = [r for r in reranked if (r["text_id"], r["juan_num"]) not in exclude_juans]
 
         # Cap at MAX_CONTEXT_CHUNKS (fewer but more relevant after reranking)
         cap = max_chunks or MAX_CONTEXT_CHUNKS
@@ -1327,7 +1334,7 @@ async def retrieve_rag_context(
         context_text = "\n\n".join(context_parts)
 
         # Append source recommendations if any matched
-        if source_results:
+        if source_results and not chunks_only:
             logger.debug(
                 "Found %d relevant data sources (scores: %s)",
                 len(source_results),
@@ -1342,7 +1349,7 @@ async def retrieve_rag_context(
 
         # Dictionary term lookup for authoritative definitions
         t_dict = time.monotonic()
-        dict_text = await _lookup_dictionary_terms(db, query)
+        dict_text = "" if chunks_only else await _lookup_dictionary_terms(db, query)
         if dict_text:
             context_text += "\n\n" + dict_text
             logger.info("TIMING: Dictionary lookup took %.2fs", time.monotonic() - t_dict)

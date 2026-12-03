@@ -306,6 +306,13 @@ _USER_TURN_BUDGET_SHARE = 0.6
 # fits inside, and let the clamp bite only on the 80k-char attachment payloads
 # it exists for.
 _MIN_USER_TURN_TOKENS = 2000
+
+# 详细回答的资料上限（字）。普通回答的资料走上面的 6000 token 基础预算的 60%——
+# 2026-12-03 生产容器实测只剩约 2,100 字（检索给的 5 段约 3,200 字，后两段被截）；
+# 「详细回答」检索了 10 段并补读上下文（约 11,000 字），却同样被截到约 2,300 字，
+# 「多读原文」一直没有真正送到模型。详细回答是读者点了才走、明说要等 1–2 分钟的路径，
+# 给它单独的上限。
+DETAIL_CONTEXT_MAX_CHARS = 24000
 _TRUNCATION_NOTE = "\n…（附件内容过长，已截断）"
 
 
@@ -407,7 +414,10 @@ def _build_llm_messages(
     budget -= _estimate_tokens(final_user_message)
 
     # RAG context gets priority over history
-    if context_text:
+    if context_text and detail:
+        context_text = context_text[:DETAIL_CONTEXT_MAX_CHARS]
+        budget -= _estimate_tokens(context_text)
+    elif context_text:
         ctx_tokens = _estimate_tokens(context_text)
         if ctx_tokens > budget * 0.6:
             # Truncate context to 60% of remaining budget
