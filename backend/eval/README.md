@@ -170,6 +170,26 @@ python -m eval.from_feedback --window-days 90 --limit 200
 
 > 建议做法：这一步跑在能连 prod DB 的地方（cron 或手动），产出的候选文件人工过一遍、补全 `curate`，再挑值得的并进 `test_set.json`。这样 90→200+ 的扩集是"由真实失败驱动"而非凭空想题。
 
+## 真实提问评测集（`real_set.py`，2026-12-03 起）
+
+手工题（`test_set.json`）全是单轮百科式问答；生产真实提问约 63% 是带上文的追问、19% 贴原文、18% 会话首问。
+12-03 详细回答在手工题上逐字/卷号都过门，换真实提问才发现追问类原始逐字 98→91%。**改问答链路必须两套都跑。**
+
+```bash
+# 生产机一次性容器内（读者内容只落 /data/eval-real，700 权限；脚本只打印汇总）
+python -u -m eval.real_set sample 120                 # 已存在则拒绝覆盖：换 REAL_SET_DIR / SAMPLE_SALT
+PAIR_SET=/data/eval-real/cases.jsonl PAIR_EVAL_DIR=/data/eval-real PAIR_MODE=base \
+  python -m eval.model_pair_eval run r-old deepseek-v4-pro &     # 两臂同时跑
+PAIR_SET=... PAIR_EVAL_DIR=/data/eval-real python -m eval.model_pair_eval report r-old r-new
+PAIR_EVAL_DIR=/data/eval-real python -m eval.pair_judge r-old r-new   # 判官只用平台上游（DeepSeek）
+```
+
+- 抽样：近 90 天登录普通用户；**排除自带 API Key 的读者**（他们的提问原本只发给自己选的服务商）与管理员；每人最多 3 题；另加「下一句在纠错」的难题。
+- 门槛：线上口径逐字（`prod_verify`，回查整卷）与卷号准确率各降 ≤ 3pp，盲评净胜 ≥ 0；分题型看（追问单独看）。
+- ⚠️ `eval.faithfulness` 只比检索片段，补读原文的臂会被误判逐字暴跌；以 `report` 里「线上口径逐字」为准。
+- DeepSeek 判官与 Sonnet / Gemini 一致率约 66–70%（90 手工题实测）——只看大方向。
+- 每月 3 日到期表提醒刷新（`fojin-reminders` 的 real-set-*）：近 30 天新增 ≥500 条可用提问就换盐重抽一套留出集。
+
 ## 文件
 
 - `retrieval_metrics.py` — 确定性检索指标纯函数（CI 单测覆盖）
