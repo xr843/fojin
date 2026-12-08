@@ -511,6 +511,43 @@ describe("佛教史长卷", () => {
  * 非全屏渲染结果不变：这组快照是在加入全屏模式**之前**的代码上生成的（2026-12-01），
  * 之后只允许多出地图面板右上角的「全屏」按钮（比对前去掉）。快照变了先看是不是全屏改动漏进了普通版面。
  */
+describe("长卷找人：搜不到时要有回应（12-08 读者：输入求那毘地、彦琮、静琬页面没变化）", () => {
+  const q = () => new URLSearchParams(screen.getByTestId("loc").textContent!.split("?")[1] ?? "");
+
+  it("名单里没有的人：下拉显示「未收录」和「问小津」，而不是什么都不显示", async () => {
+    renderPage();
+    await screen.findByText("慧能");
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "某某某" } });
+    expect(await screen.findByText(/长卷现收 \d+ 位，没有「某某某」/)).toBeInTheDocument();
+    expect(screen.getByText(/问小津：某某某是谁/)).toBeInTheDocument();
+  });
+
+  it("名单里没有、开元录有译经记录的译师：列出译经条目，点了打开译经长河那十年", async () => {
+    renderPage();
+    await screen.findByText("慧能");
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "鸠摩罗什" } });
+    fireEvent.click(await screen.findByText(/译经 · 鸠摩罗什（开元录记 2 部，403 年起）/));
+    expect(q().get("r")).toBe("400");
+  });
+
+  it("大事里提到的人或事：列出大事条目，点了打开那件大事", async () => {
+    renderPage();
+    await screen.findByText("慧能");
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "静琬" } });
+    fireEvent.click(await screen.findByText(/大事 · .*静琬刻石经/));
+    expect(q().get("e")).toBeTruthy();
+  });
+
+  it("全屏地图里选译经或大事条目：退出全屏回到长卷（面板在长卷上）", async () => {
+    renderPage("/history?view=map");
+    const fsEl = await screen.findByRole("region", { name: "佛教史全屏地图" });
+    fireEvent.change(within(fsEl).getByRole("combobox"), { target: { value: "静琬" } });
+    fireEvent.click(await screen.findByText(/大事 · .*静琬刻石经/));
+    expect(q().get("e")).toBeTruthy();
+    expect(q().get("view")).toBeNull();
+  });
+});
+
 describe("佛教史长卷：普通版面（非全屏）不受全屏模式影响", () => {
   // 页面本体 + 人物卡抽屉（挂在 body 上）；别的用例留下的全局提示条不算
   const snap = () => {

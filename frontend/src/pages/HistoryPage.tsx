@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { Helmet } from "react-helmet-async";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
@@ -14,6 +14,7 @@ import { innerQuotes,
   layoutLanes,
   personRole,
   personSpan,
+  searchHistory,
   SCHOOL_KEY,
   translationBins,
   type TranslationData,
@@ -163,6 +164,7 @@ export default function HistoryPage() {
   const lang = i18n.language;
   const L = useCallback((s: string) => fixZhuAfterSimplify(localizeHan(s, lang)), [lang]);
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const { data, isLoading, isError } = useQuery({ queryKey: ["history-people"], queryFn: fetchHistory, staleTime: Infinity });
 
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
@@ -724,17 +726,66 @@ export default function HistoryPage() {
     };
   }, [data, tour, stepIdx, selected, journey, trackKind, activeStop, cursor, alive, shown, byId, L, t, playing, selEvent]);
 
+  // 找人：名单之外还搜译经长河的译师与大事；都没有时也要给一行回应（12-08 读者：输入后页面没变化）
   const options = useMemo(() => {
     const q = search.trim();
     if (!q || !data) return [];
-    const hits = data.people.filter((p) =>
-      [p.n, p.dn, ...p.alt].some((n) => n.includes(q) || L(n).includes(q) || localizeHan(n, "zh-Hant").includes(q)),
-    );
-    return hits.slice(0, 20).map((p) => ({
-      value: p.id,
-      label: `${L(p.n)} · ${L(p.dy)} ${formatYears(p, t("history.approx"))}`,
-    }));
-  }, [search, data, L, t]);
+    const r = searchHistory(q, data.people, trData?.items ?? [], EVENTS, (x) => localizeHan(x, "zh-Hans"));
+    const out: Array<{ value: string; label: string; disabled?: boolean }> = [
+      ...r.people.slice(0, 20).map((p) => ({
+        value: `p:${p.id}`,
+        label: `${L(p.n)} · ${L(p.dy)} ${formatYears(p, t("history.approx"))}`,
+      })),
+      ...r.translators.slice(0, 6).map((x) => ({
+        value: `r:${x.y}`,
+        label: t("history.search_translator", { name: L(x.w), n: x.n, y: x.y }),
+      })),
+      ...r.events.slice(0, 6).map((e) => ({
+        value: `e:${e.id}`,
+        label: t("history.search_event", { y: e.y, s: L(e.s) }),
+      })),
+    ];
+    if (r.people.length === 0) {
+      out.push({ value: "none", disabled: true, label: t("history.search_none", { n: data.people.length, q }) });
+      out.push({ value: `ask:${q}`, label: t("history.search_ask", { q }) });
+    }
+    return out;
+  }, [search, data, trData, L, t]);
+
+  /** 选中搜索下拉里的一条：人物开卡片；译师开译经长河那十年；大事开大事面板（后两种面板在长卷上，全屏时先退出全屏）；问小津去问答页 */
+  const pickSearch = useCallback(
+    (value: string, via: string) => {
+      const i = value.indexOf(":");
+      const kind = value.slice(0, i);
+      const arg = value.slice(i + 1);
+      if (i < 0) return;
+      setSearch("");
+      if (kind === "p") return openPerson(arg, via);
+      if (kind === "ask") {
+        track("history_search_ask", { via });
+        navigate(`/chat?q=${encodeURIComponent(t("history.search_ask_q", { q: arg }))}`);
+        return;
+      }
+      const ev = kind === "e" ? EVENTS.find((x) => x.id === arg) : undefined;
+      if (kind !== "r" && !ev) return;
+      // 一次改完全部参数：连调两次 setParams，后一次会按旧网址覆盖前一次（全屏参数删不掉）
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          for (const k of ["e", "r", "tour", "s", "p", "view"]) next.delete(k);
+          if (ev) {
+            next.set("e", ev.id);
+            next.set("y", String(ev.y));
+          } else next.set("r", String(Math.floor(Number(arg) / RIVER_BIN) * RIVER_BIN));
+          return next;
+        },
+        { replace: true },
+      );
+      if (ev) track("history_event", { id: ev.id, via });
+      else track("history_river", { y: Number(arg), via });
+    },
+    [openPerson, navigate, t, setParams],
+  );
 
   const ticks = useMemo(() => {
     const step = px >= 4 ? 25 : px >= 2 ? 50 : 100;
@@ -814,10 +865,7 @@ export default function HistoryPage() {
           options={options}
           value={search}
           onChange={setSearch}
-          onSelect={(id: string) => {
-            setSearch("");
-            openPerson(id, "search");
-          }}
+          onSelect={(v: string) => pickSearch(v, "search")}
           placeholder={t("history.search_placeholder")}
           aria-label={t("history.search_placeholder")}
           allowClear
@@ -1242,10 +1290,7 @@ export default function HistoryPage() {
           search={search}
           searchOptions={options}
           onSearch={setSearch}
-          onSearchSelect={(id) => {
-            setSearch("");
-            openPerson(id, "fs-search");
-          }}
+          onSearchSelect={(v) => pickSearch(v, "fs-search")}
           notice={
             tour && step ? (
               <>

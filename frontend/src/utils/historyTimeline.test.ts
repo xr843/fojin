@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aliveAt, personRole, fixZhuAfterSimplify, formatYears, layoutLanes, packRows, personSpan, translationBins, type HistoryPerson, type TranslationItem } from "./historyTimeline";
+import { aliveAt, personRole, fixZhuAfterSimplify, formatYears, layoutLanes, packRows, personSpan, searchHistory, translationBins, type HistoryPerson, type TranslationItem } from "./historyTimeline";
 import { dynastyAt, dynastySpan } from "../data/historyDynasties";
 
 function person(over: Partial<HistoryPerson>): HistoryPerson {
@@ -103,5 +103,43 @@ describe("佛教史长卷排布", () => {
     expect(personRole(person({ sc: "律", monk: true, f: true, nun: true }))).toBe("nun");
     expect(personRole(person({ sc: "其他", monk: false }))).toBe("lay");
     expect(personRole(person({ tr: true }))).toBe("translator");
+  });
+});
+
+describe("长卷找人：人物之外还搜译经记录与大事（12-08 读者：输入求那毘地、彦琮、静琬页面没反应）", () => {
+  const simp = (x: string) => x.replace(/彥/g, "彦").replace(/靜/g, "静").replace(/經/g, "经").replace(/義淨/g, "义净");
+  const people = [person({ id: "A2", n: "義淨", dn: "義淨", tr: true }), person({ id: "A3", n: "安世高", dn: "安清", alt: ["安侯"] })];
+  const tr = (over: Partial<TranslationItem>): TranslationItem => ({ y: 492, t: "百喻經", j: "四卷", w: "求那毘地", h: "永明十年", ju: 6, lh: "0536a01", ...over });
+  const items = [tr({}), tr({ y: 495, t: "須達長者經" }), tr({ y: 602, t: "眾經目錄", w: "彥琮" }), tr({ y: 700, t: "某經", w: "義淨" })];
+  const events = [{ id: "jingwan", y: 607, s: "靜琬刻石經", t: "幽州智泉寺沙門靜琬創刻石藏經板。" }];
+
+  it("名单里有的人：按正名、通称、别名都能找到；简体输入能对上繁体数据", () => {
+    expect(searchHistory("义净", people, items, events, simp).people.map((p) => p.id)).toEqual(["A2"]);
+    expect(searchHistory("安清", people, items, events, simp).people.map((p) => p.id)).toEqual(["A3"]);
+    expect(searchHistory("安侯", people, items, events, simp).people.map((p) => p.id)).toEqual(["A3"]);
+  });
+
+  it("名单里没有、但开元录记了译经的译师：给出译经部数与最早年份", () => {
+    expect(searchHistory("求那毘地", people, items, events, simp).translators).toEqual([{ w: "求那毘地", n: 2, y: 492 }]);
+    expect(searchHistory("彦琮", people, items, events, simp).translators).toEqual([{ w: "彥琮", n: 1, y: 602 }]);
+  });
+
+  it("名单里已有的人不再重复列成译师（義淨只出人物一条）", () => {
+    const r = searchHistory("义净", people, items, events, simp);
+    expect(r.translators).toEqual([]);
+  });
+
+  it("大事标题或说明里提到的人：给出那件大事", () => {
+    expect(searchHistory("静琬", people, items, events, simp).events.map((e) => e.id)).toEqual(["jingwan"]);
+  });
+
+  it("都没有：三类皆空（页面据此显示「未收录」，不能什么都不显示）", () => {
+    const r = searchHistory("静婉", people, items, events, simp);
+    expect([r.people.length, r.translators.length, r.events.length]).toEqual([0, 0, 0]);
+  });
+
+  it("空白输入不搜", () => {
+    const r = searchHistory("  ", people, items, events, simp);
+    expect([r.people.length, r.translators.length, r.events.length]).toEqual([0, 0, 0]);
   });
 });
