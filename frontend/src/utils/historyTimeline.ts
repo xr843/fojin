@@ -224,16 +224,13 @@ export function translationBins(items: TranslationItem[], from: number, to: numb
   return bins;
 }
 
-/** 「638–713」「约602–664」「?–535」；生卒都不详返回空串。DILA 的年份区间显示为「约 + 较早年」（approx 由界面语言给）。 */
-/** 长卷找人的结果：人物名单之外，还搜译经长河里的译师和大事（名单只收三百多位，开元录里许多译师不在其中） */
-export interface HistorySearchResult {
-  people: HistoryPerson[];
-  /** 名单里没有、开元录记了译经年份的译师：部数与最早一年 */
-  translators: Array<{ w: string; n: number; y: number }>;
-  events: Array<{ id: string; y: number; s: string; t: string }>;
+/** 人名里 OpenCC 不归并的异体：毘/毗（求那毘地、毘目智仙……两种写法都通行） */
+export function foldNameVariants(s: string): string {
+  return s.replace(/毘/g, "毗"); // i18n-exempt — 异体字归并表，不是界面文案
 }
 
 /**
+ * 长卷找人：人物名单之外，还搜译经长河里的译师和大事（名单只收几百位，开元录里个别译师不在其中）。
  * norm 把两边都转成同一种字形再比（页面传「转简体」），这样简体、繁体输入都能对上繁体数据。
  * 2026-12-08 读者输入求那毘地、彦琮、静琬：三位都不在名单里，旧搜索只搜名单且搜不到时什么都不显示。
  */
@@ -265,6 +262,7 @@ export function searchHistory<E extends { id: string; y: number; s: string; t: s
   };
 }
 
+/** 「638–713」「约602–664」「?–535」；生卒都不详返回空串。DILA 的年份区间显示为「约 + 较早年」（approx 由界面语言给）。 */
 export function formatYears(p: HistoryPerson, approx = "~"): string {
   const y = (v: [number, number] | null) => (v ? (v[0] === v[1] ? `${v[0]}` : `${approx}${v[0]}`) : "?");
   if (!p.b && !p.d) return "";

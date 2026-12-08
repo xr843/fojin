@@ -522,6 +522,15 @@ describe("长卷找人：搜不到时要有回应（12-08 读者：输入求那�
     expect(screen.getByText(/问小津：某某某是谁/)).toBeInTheDocument();
   });
 
+  it("拼音输入法组字途中（还没有汉字）不提示未收录", async () => {
+    renderPage();
+    await screen.findByText("慧能");
+    const box = screen.getAllByRole("combobox")[0];
+    fireEvent.change(box, { target: { value: "xuan'zang" } });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(/没有「/)).toBeNull();
+  });
+
   it("名单里没有、开元录有译经记录的译师：列出译经条目，点了打开译经长河那十年", async () => {
     renderPage();
     await screen.findByText("慧能");

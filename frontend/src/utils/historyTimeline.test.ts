@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aliveAt, personRole, fixZhuAfterSimplify, formatYears, layoutLanes, packRows, personSpan, searchHistory, translationBins, type HistoryPerson, type TranslationItem } from "./historyTimeline";
+import { aliveAt, personRole, fixZhuAfterSimplify, formatYears, layoutLanes, packRows, personSpan, foldNameVariants, searchHistory, translationBins, type HistoryPerson, type TranslationItem } from "./historyTimeline";
 import { dynastyAt, dynastySpan } from "../data/historyDynasties";
 
 function person(over: Partial<HistoryPerson>): HistoryPerson {
@@ -136,6 +136,12 @@ describe("长卷找人：人物之外还搜译经记录与大事（12-08 读者�
   it("都没有：三类皆空（页面据此显示「未收录」，不能什么都不显示）", () => {
     const r = searchHistory("静婉", people, items, events, simp);
     expect([r.people.length, r.translators.length, r.events.length]).toEqual([0, 0, 0]);
+  });
+
+  it("毘/毗 两种写法都能搜到（OpenCC 不归并这对异体）", () => {
+    const norm = (x: string) => foldNameVariants(simp(x));
+    expect(searchHistory("求那毗地", people, items, events, norm).translators.map((x) => x.w)).toEqual(["求那毘地"]);
+    expect(searchHistory("求那毘地", people, items, events, norm).translators.map((x) => x.w)).toEqual(["求那毘地"]);
   });
 
   it("空白输入不搜", () => {

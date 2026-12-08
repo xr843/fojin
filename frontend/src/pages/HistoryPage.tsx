@@ -10,6 +10,7 @@ import { BANDS, TIMELINE_END, TIMELINE_START, dynastyAt } from "../data/historyD
 import { innerQuotes,
   aliveAt,
   fixZhuAfterSimplify,
+  foldNameVariants,
   formatYears,
   layoutLanes,
   personRole,
@@ -730,7 +731,8 @@ export default function HistoryPage() {
   const options = useMemo(() => {
     const q = search.trim();
     if (!q || !data) return [];
-    const r = searchHistory(q, data.people, trData?.items ?? [], EVENTS, (x) => localizeHan(x, "zh-Hans"));
+    // 毘/毗 是 OpenCC 不归并的异体（求那毘地、毘目智仙……），两种写法都要能搜到
+    const r = searchHistory(q, data.people, trData?.items ?? [], EVENTS, (x) => foldNameVariants(localizeHan(x, "zh-Hans")));
     const out: Array<{ value: string; label: string; disabled?: boolean }> = [
       ...r.people.slice(0, 20).map((p) => ({
         value: `p:${p.id}`,
@@ -745,7 +747,8 @@ export default function HistoryPage() {
         label: t("history.search_event", { y: e.y, s: L(e.s) }),
       })),
     ];
-    if (r.people.length === 0) {
+    // 三类都没有才说「未收录」；拼音输入法组字途中（还没有汉字）不提示，否则会闪「没有 xuan'zang」
+    if (out.length === 0 && /\p{Script=Han}/u.test(q)) {
       out.push({ value: "none", disabled: true, label: t("history.search_none", { n: data.people.length, q }) });
       out.push({ value: `ask:${q}`, label: t("history.search_ask", { q }) });
     }
@@ -768,6 +771,8 @@ export default function HistoryPage() {
       }
       const ev = kind === "e" ? EVENTS.find((x) => x.id === arg) : undefined;
       if (kind !== "r" && !ev) return;
+      const bin = Math.floor(Number(arg) / RIVER_BIN) * RIVER_BIN;
+      setPlaying(false);
       // 一次改完全部参数：连调两次 setParams，后一次会按旧网址覆盖前一次（全屏参数删不掉）
       setParams(
         (prev) => {
@@ -776,15 +781,17 @@ export default function HistoryPage() {
           if (ev) {
             next.set("e", ev.id);
             next.set("y", String(ev.y));
-          } else next.set("r", String(Math.floor(Number(arg) / RIVER_BIN) * RIVER_BIN));
+          } else next.set("r", String(bin));
           return next;
         },
         { replace: true },
       );
       if (ev) track("history_event", { id: ev.id, via });
-      else track("history_river", { y: Number(arg), via });
+      else track("history_river", { y: bin, via });
+      // 搜索来的条目多半不在当前视野里，滚到那一年（点长卷上的标记则本来就在眼前）
+      scrollToYear(ev ? ev.y : bin + RIVER_BIN / 2);
     },
-    [openPerson, navigate, t, setParams],
+    [openPerson, navigate, t, setParams, scrollToYear],
   );
 
   const ticks = useMemo(() => {
