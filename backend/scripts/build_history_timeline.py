@@ -261,7 +261,9 @@ def build(xml_path: str, out_path: str, place_path: str | None = None) -> None:
             "monk": p.get("monk", False) or nun,
             **({"f": True} if p.get("female") else {}),
             **({"nun": True} if nun else {}),
-            "tr": p["translator"],
+            # DILA 的职业栏对不少译师没写「譯」（支謙、施護、月婆首那……），名单归在译经泳道的一律算译经师，
+            # 否则「只看译经师」会把他们筛掉、卡片把译经居士标成「居士」（2026-12-08）
+            "tr": p["translator"] or school == "译经",
             "bio": p.get("bio", ""),
             "te": teachers,
             "st": students,
