@@ -224,6 +224,44 @@ export function translationBins(items: TranslationItem[], from: number, to: numb
   return bins;
 }
 
+/** 人名里 OpenCC 不归并的异体：毘/毗（求那毘地、毘目智仙……两种写法都通行） */
+export function foldNameVariants(s: string): string {
+  return s.replace(/毘/g, "毗"); // i18n-exempt — 异体字归并表，不是界面文案
+}
+
+/**
+ * 长卷找人：人物名单之外，还搜译经长河里的译师和大事（名单只收几百位，开元录里个别译师不在其中）。
+ * norm 把两边都转成同一种字形再比（页面传「转简体」），这样简体、繁体输入都能对上繁体数据。
+ * 2026-12-08 读者输入求那毘地、彦琮、静琬：三位都不在名单里，旧搜索只搜名单且搜不到时什么都不显示。
+ */
+export function searchHistory<E extends { id: string; y: number; s: string; t: string }>(
+  query: string,
+  people: HistoryPerson[],
+  items: TranslationItem[],
+  events: E[],
+  norm: (s: string) => string,
+): { people: HistoryPerson[]; translators: Array<{ w: string; n: number; y: number }>; events: E[] } {
+  const q = norm(query.trim());
+  if (!q) return { people: [], translators: [], events: [] };
+  const hit = (s: string) => norm(s).includes(q);
+  const known = new Set<string>();
+  for (const p of people) for (const n of [p.n, p.dn, ...p.alt]) known.add(norm(n));
+  const byW = new Map<string, { w: string; n: number; y: number }>();
+  for (const it of items) {
+    if (!hit(it.w) || known.has(norm(it.w))) continue;
+    const cur = byW.get(it.w);
+    if (cur) {
+      cur.n += 1;
+      cur.y = Math.min(cur.y, it.y);
+    } else byW.set(it.w, { w: it.w, n: 1, y: it.y });
+  }
+  return {
+    people: people.filter((p) => [p.n, p.dn, ...p.alt].some(hit)),
+    translators: [...byW.values()].sort((a, b) => a.y - b.y),
+    events: events.filter((e) => hit(e.s) || hit(e.t)),
+  };
+}
+
 /** 「638–713」「约602–664」「?–535」；生卒都不详返回空串。DILA 的年份区间显示为「约 + 较早年」（approx 由界面语言给）。 */
 export function formatYears(p: HistoryPerson, approx = "~"): string {
   const y = (v: [number, number] | null) => (v ? (v[0] === v[1] ? `${v[0]}` : `${approx}${v[0]}`) : "?");

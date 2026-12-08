@@ -32,7 +32,7 @@ export interface HistoryFullscreenProps {
   onSpeed: (s: FsSpeed) => void;
   /** 找人：与长卷共用同一份搜索状态与候选 */
   search: string;
-  searchOptions: Array<{ value: string; label: string }>;
+  searchOptions: Array<{ value: string; label: string; disabled?: boolean }>;
   onSearch: (s: string) => void;
   onSearchSelect: (id: string) => void;
   /** 导览 / 大事进行中时，左下卡片顶部显示的说明（页面拼好传进来） */
