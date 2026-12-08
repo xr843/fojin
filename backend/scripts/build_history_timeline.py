@@ -231,6 +231,30 @@ def load_places(path: str) -> dict[str, tuple[float, float, str]]:
     return out
 
 
+# 逐人修正：DILA 原始条目与长卷用法不合之处（每条写明原因；2026-12-08 补译师时审查发现）
+FIXES: dict[str, dict] = {
+    # 北魏曇摩流支（501 年洛阳译经）。DILA 把梁高僧傳·曇摩流支傳（後秦誦十誦律的同名僧 A023241，别名法樂）挂在他名下
+    "A001795": {"bios": [], "drop_alt": ("法樂",)},
+    # 生卒只有跨半个世纪的推算区间，画成实线会显示「约199–约253」并在整段「在世」——改按朝代画
+    "A000899": {"birth": None, "death": None},
+    "A001364": {"birth": None, "death": None},
+    # 毘尼多流支：生年区间 494–593 无意义；DILA 朝代记「印度」，他 574 年来华、隋代译经
+    "A000851": {"birth": None, "dynasty": "隋"},
+    # 寶唱撰《经律异相》，DILA 职业栏带「譯」，长卷归义学、不标译经师
+    "A001926": {"translator": False},
+}
+
+
+def apply_fixes(people: dict[str, dict]) -> None:
+    for pid, fix in FIXES.items():
+        p = people.get(pid)
+        if p is None:
+            continue
+        drop = fix.get("drop_alt", ())
+        p["alt"] = [a for a in p["alt"] if a not in drop]
+        p.update({k: v for k, v in fix.items() if k != "drop_alt"})
+
+
 def build(xml_path: str, out_path: str, place_path: str | None = None) -> None:
     core = load_core()
     people = parse_dila(xml_path, {row[0] for row in core})
@@ -241,6 +265,7 @@ def build(xml_path: str, out_path: str, place_path: str | None = None) -> None:
     if missing:
         sys.exit(f"DILA 里找不到这些编号：{missing}")
     asyncio.run(resolve(people))
+    apply_fixes(people)
     places = load_places(place_path) if place_path else {}
     inset = set(people)
     result = []
@@ -261,7 +286,9 @@ def build(xml_path: str, out_path: str, place_path: str | None = None) -> None:
             "monk": p.get("monk", False) or nun,
             **({"f": True} if p.get("female") else {}),
             **({"nun": True} if nun else {}),
-            "tr": p["translator"],
+            # DILA 的职业栏对不少译师没写「譯」（支謙、施護、月婆首那……），名单归在译经泳道的一律算译经师，
+            # 否则「只看译经师」会把他们筛掉、卡片把译经居士标成「居士」（2026-12-08）
+            "tr": p["translator"] or school == "译经",
             "bio": p.get("bio", ""),
             "te": teachers,
             "st": students,

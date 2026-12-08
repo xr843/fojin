@@ -81,7 +81,7 @@ def test_sitemap_lists_every_timeline_person():
     with patch("app.api.seo_history._data", fake_data):
         resp = asyncio.run(sitemap.sitemap_history_people())
     body = resp.body.decode()
-    assert body.count("<loc>https://fojin.app/history/people/A") == len(PEOPLE["people"]) == 372
+    assert body.count("<loc>https://fojin.app/history/people/A") == len(PEOPLE["people"]) == 397
 
 
 def test_journey_drops_stops_where_someone_else_moves():
