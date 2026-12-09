@@ -67,6 +67,9 @@ STRICT_PATHS: dict[str, int] = {
 # so /download/1.epub and /download/2.epub draw on the same budget.
 STRICT_PREFIXES: dict[str, int] = {
     "/api/opds/download/": settings.rate_limit_opds_download,
+    # 问答断线续传：一次断线最多续 3 次，正常人一分钟用不到几次；每条连接会挂到回答生成完，
+    # 别让它落进 200/min 的默认桶被拿来堆连接。
+    "/api/chat/stream/resume/": settings.rate_limit_chat,
 }
 
 class RateLimitMiddleware(BaseHTTPMiddleware):

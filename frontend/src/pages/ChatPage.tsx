@@ -1381,6 +1381,7 @@ export default function ChatPage() {
     const guestRequestId = user ? null : requestId;
     // 这次回答中途自动接上过几次（续传 / 重发），只用于埋点
     let resumed: "resume" | "resend" | null = null;
+    let partialBeforeResume: string | null = null;
 
     // 这条回答在 messages 里的 id 会**在流中途变**：后端在 done 之前先发
     // message_id（services/chat.py:1356 → :1361），onMessageId 用真实的
@@ -1433,7 +1434,11 @@ export default function ChatPage() {
         }
         if (kind !== "resume") return;
         tokenCount = 0;
-        patchLive((m) => ({ ...m, content: THINKING_SENTINEL, reasoningText: null, reasoningFinal: null }));
+        patchLive((m) => {
+          // 记下清空前已显示的半截：万一续传和找回最后都失败，还回去（failLive），不能比不续传时更糟
+          if (m.content !== THINKING_SENTINEL && m.content) partialBeforeResume = m.content;
+          return { ...m, content: THINKING_SENTINEL, reasoningText: null, reasoningFinal: null };
+        });
       },
       onCitationCorrection: (correctedAnswer: string) => {
         // Backend contract (see send_message_stream): no `token` events
@@ -1579,7 +1584,7 @@ export default function ChatPage() {
               await new Promise((r) => setTimeout(r, 4000));
             }
             patchLive((m) =>
-              m.content === THINKING_SENTINEL ? { ...m, content: REQUEST_FAILED_SENTINEL } : m,
+              m.content === THINKING_SENTINEL ? { ...m, content: partialBeforeResume ?? REQUEST_FAILED_SENTINEL } : m,
             );
             message.error(errMsg);
           })();
@@ -1616,7 +1621,7 @@ export default function ChatPage() {
               return;
             }
             patchLive((m) =>
-              m.content === THINKING_SENTINEL ? { ...m, content: REQUEST_FAILED_SENTINEL } : m,
+              m.content === THINKING_SENTINEL ? { ...m, content: partialBeforeResume ?? REQUEST_FAILED_SENTINEL } : m,
             );
             message.error(errMsg);
           })();
@@ -1624,7 +1629,7 @@ export default function ChatPage() {
         }
         message.error(errMsg);
         patchLive((m) =>
-          m.content === THINKING_SENTINEL ? { ...m, content: REQUEST_FAILED_SENTINEL } : m,
+          m.content === THINKING_SENTINEL ? { ...m, content: partialBeforeResume ?? REQUEST_FAILED_SENTINEL } : m,
         );
       },
       onStreamStats: (st) => {
@@ -1666,7 +1671,7 @@ export default function ChatPage() {
         const totalMs = Date.now() - startedAt;
         patchLive((m) => {
           const settled = m.content === THINKING_SENTINEL && !recovering
-            ? { ...m, content: REQUEST_FAILED_SENTINEL }
+            ? { ...m, content: partialBeforeResume ?? REQUEST_FAILED_SENTINEL }
             : m;
           return { ...settled, firstTokenMs, totalMs };
         });

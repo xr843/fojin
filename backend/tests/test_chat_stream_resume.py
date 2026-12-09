@@ -5,9 +5,11 @@ import asyncio
 import pytest
 
 from app.api.chat import _survive_disconnect
+from app.services import stream_buffer
 from app.services.stream_buffer import (
     STREAM_BUFFER_TTL_S,
     StreamRecorder,
+    claim_stream,
     replay_stream,
     stream_exists,
     stream_key,
@@ -20,6 +22,7 @@ class FakeRedis:
     def __init__(self):
         self.lists: dict[str, list[str]] = {}
         self.ttl: dict[str, int] = {}
+        self.strings: dict[str, str] = {}
         self.fail = False
 
     async def rpush(self, key, *items):
@@ -30,8 +33,16 @@ class FakeRedis:
     async def expire(self, key, ttl):
         self.ttl[key] = ttl
 
-    async def exists(self, key):
-        return int(key in self.lists)
+    async def set(self, key, value, nx=False, ex=None):
+        if self.fail:
+            raise ConnectionError("redis down")
+        if nx and key in self.strings:
+            return None
+        self.strings[key] = value
+        return True
+
+    async def exists(self, *keys):
+        return sum(k in self.lists or k in self.strings for k in keys)
 
     async def lrange(self, key, start, stop):
         assert stop == -1
@@ -170,3 +181,63 @@ async def test_resume_endpoint_tells_unknown_from_unavailable_and_replays():
 
         app.state.redis = None
         assert (await client.get(f"/api/chat/stream/resume/{RID}")).status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_claim_lets_only_the_first_arrival_of_a_request_id_generate():
+    redis = FakeRedis()
+    assert await claim_stream(redis, RID) is True
+    assert await stream_exists(redis, RID)  # 入口一占位就算「见过」，不用等第一帧
+    assert await claim_stream(redis, RID) is False
+    # 查不了时照常生成（此时续传接口回 503，浏览器不会重发，不会重复）
+    assert await claim_stream(None, RID) is True
+    assert await claim_stream(redis, None) is True
+    broken = FakeRedis()
+    broken.fail = True
+    assert await claim_stream(broken, RID) is True
+
+
+@pytest.mark.asyncio
+async def test_hung_redis_does_not_stall_the_answer(monkeypatch):
+    monkeypatch.setattr(stream_buffer, "WRITE_TIMEOUT_S", 0.05)
+
+    class HungRedis(FakeRedis):
+        async def rpush(self, key, *items):
+            await asyncio.sleep(30)
+
+    async def fake_stream():
+        for i in range(3):
+            yield f"data: {i}\n\n"
+
+    out = await asyncio.wait_for(_collect(_survive_disconnect(fake_stream(), StreamRecorder(HungRedis(), RID))), 2)
+    assert out == [f"data: {i}\n\n" for i in range(3)]
+
+
+@pytest.mark.asyncio
+async def test_duplicate_post_with_same_request_id_replays_instead_of_generating_twice(monkeypatch):
+    """浏览器自动重发撞上仍在生成的第一次：第二个 POST 拿到第一次的流，生成只跑一遍。"""
+    import httpx
+    from fastapi import FastAPI
+
+    from app.api import chat as chat_api
+
+    calls = []
+
+    async def fake_send_message_stream(*_a, **kw):
+        calls.append(kw.get("guest_result_id"))
+        yield 'data: {"type": "token", "content": "一"}\n\n'
+        await asyncio.sleep(0.05)
+        yield 'data: {"type": "done"}\n\n'
+
+    monkeypatch.setattr(chat_api, "send_message_stream", fake_send_message_stream)
+    app = FastAPI()
+    app.include_router(chat_api.router, prefix="/api")
+    app.state.redis = FakeRedis()
+    body = {"message": "五蕴是什么", "client_request_id": RID}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
+        first, second = await asyncio.gather(
+            client.post("/api/chat/stream", json=body), client.post("/api/chat/stream", json=body)
+        )
+    assert calls == [RID]
+    expected = 'data: {"type": "token", "content": "一"}\n\ndata: {"type": "done"}\n\n'
+    assert first.text == expected and second.text == expected

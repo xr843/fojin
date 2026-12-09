@@ -2603,6 +2603,7 @@ export function sendChatMessageStream(
     let resumesLeft = clientRequestId ? STREAM_MAX_RESUMES : 0;
     let resent = false;
     let pendingReplay = false;
+    let gotErrorFrame = false;
     const frames: string[] = [];
     const noteFrame = (type: string) => {
       if (frames.length < 12 && frames[frames.length - 1] !== type) frames.push(type);
@@ -2623,6 +2624,12 @@ export function sendChatMessageStream(
     /** 连接没了（断网 / 超时 / 30 秒无数据）：还能续就续，不能续才报错。 */
     const dropped = (message: string, code: string) => {
       if (done) return;
+      // 服务端的 error 帧已经送到（额度用完、上游失败…），只差一个 done：错误已报过，直接收尾。
+      // 去续的话重放会把同一个错误再报一遍。
+      if (gotErrorFrame) {
+        finish();
+        return;
+      }
       if (aborted || resumesLeft <= 0 || !clientRequestId) {
         finish(message, code);
         return;
@@ -2721,6 +2728,7 @@ export function sendChatMessageStream(
               // code 是后端新加的字段。滚动部署期间（前端已换、后端还是旧副本）
               // 会收到没有 code 的帧，落到 "server" 而不是 undefined —— 分析时
               // 「旧后端」和「未知成因」是两件事，别混成一个空桶。
+              gotErrorFrame = true;
               callbacks.onError(event.message, event.code ?? "server");
               break;
             case "done":
@@ -2750,7 +2758,11 @@ export function sendChatMessageStream(
       buffer = "";
       pendingReplay = true;
       x.open("GET", `/api/chat/stream/resume/${clientRequestId}`);
-      x.onprogress = () => consume(x);
+      // 只有 200 才是重放的数据。404/503 的响应体浏览器也会先触发 progress，当成数据读就会把
+      // everReceived 置真，「请求没送到 → 自动重发」永远不触发（12-09 审查实测 Chromium 事件顺序）。
+      x.onprogress = () => {
+        if (x.status === 200) consume(x);
+      };
       x.onload = () => {
         if (x !== xhr || done) return;
         if (x.status === 404) {
@@ -2769,11 +2781,14 @@ export function sendChatMessageStream(
           finish(message, code);
           return;
         }
+        if (x.status !== 200) {
+          dropped(message, code);
+          return;
+        }
         consume(x);
         if (done) return;
         // 200 却没等到 done 帧：生成任务没了（比如部署重启）。再续也是同样的结果，交给调用方。
-        if (x.status === 200) finish(message, code);
-        else dropped(message, code);
+        finish(message, code);
       };
       x.onerror = () => {
         if (x === xhr) dropped(message, code);

@@ -26,9 +26,11 @@ STREAM_BUFFER_TTL_S = 600
 FLUSH_INTERVAL_S = 0.25
 # 列表里的结束标记（真实帧都是 "data: …" / ": keepalive"，不会撞上）
 _DONE = "\x00done"
-# 续传时列表多久没有新内容就放弃（生成任务被部署重启掐掉时不会写结束标记）。
-# 推理模型思考期间每 25 秒至少有一帧心跳，150 秒没动静就是任务没了。
-REPLAY_IDLE_LIMIT_S = 150
+# 续传时列表多久没有新内容就放弃（生成任务被部署重启杀掉时不会写结束标记）。
+# 生成期间每 25 秒至少有一帧心跳会写进来，60 秒没动静就是任务没了——放弃后浏览器转去回库找回。
+REPLAY_IDLE_LIMIT_S = 60
+# 单次 Redis 写最多等这么久。写在生成循环里，Redis 挂起不能让回答跟着停住。
+WRITE_TIMEOUT_S = 1.0
 REPLAY_POLL_S = 0.3
 REPLAY_KEEPALIVE_S = 10
 
@@ -55,9 +57,10 @@ class StreamRecorder:
         if self._redis is None:
             return
         try:
-            await self._redis.rpush(self._key, *items)
-            await self._redis.expire(self._key, STREAM_BUFFER_TTL_S)
-        except Exception as exc:  # 续传只是退路：出一次错就停用，别拖慢或打断回答
+            async with asyncio.timeout(WRITE_TIMEOUT_S):
+                await self._redis.rpush(self._key, *items)
+                await self._redis.expire(self._key, STREAM_BUFFER_TTL_S)
+        except Exception as exc:  # 续传只是退路：出一次错（含超时）就停用，别拖慢或打断回答
             logger.warning("stream buffer write failed, resume disabled for this answer: %s", exc)
             self._redis = None
 
@@ -85,10 +88,33 @@ class StreamRecorder:
         await self._push(*([batch] if batch else []), _DONE)
 
 
+def claim_key(request_id: str) -> str:
+    return f"chat:stream:claim:{request_id}"
+
+
+async def claim_stream(redis, request_id: str | None) -> bool:
+    """这个编号的提问是不是第一次到。False = 已经有一次在生成了（浏览器自动重发撞上的），调用方应改为重放。
+
+    为什么要有：浏览器在「续传说没见过 + 一个字节都没收到过」时会自动重发同一个编号。若第一次其实
+    已经到了（只是占位还没写进去），重发就会让同一个问题生成两遍——扣两次额度、会话里出现两轮、
+    附件第二遍拿不到。入口处先占住编号（SET NX），第二次到的改为重放第一次的流。
+    没有 Redis / Redis 出错时返回 True（照常生成；此时续传接口回 503，浏览器不会重发）。
+    """
+    if redis is None or not request_id:
+        return True
+    try:
+        async with asyncio.timeout(WRITE_TIMEOUT_S):
+            return bool(await redis.set(claim_key(request_id), "1", nx=True, ex=STREAM_BUFFER_TTL_S))
+    except Exception as exc:
+        logger.warning("stream claim failed, generating anyway: %s", exc)
+        return True
+
+
 async def stream_exists(redis, request_id: str) -> bool:
+    """服务器见过这个编号吗：入口占过位（claim）或已经有帧写进来。"""
     if redis is None:
         return False
-    return bool(await redis.exists(stream_key(request_id)))
+    return bool(await redis.exists(claim_key(request_id), stream_key(request_id)))
 
 
 async def replay_stream(

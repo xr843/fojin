@@ -55,7 +55,7 @@ from app.services.chat import (
 from app.services.chat_trust import trust_status_from_diagnostic
 from app.services.guest_result import take_guest_result
 from app.services.master_profiles import list_masters
-from app.services.stream_buffer import StreamRecorder, replay_stream, stream_exists
+from app.services.stream_buffer import StreamRecorder, claim_stream, replay_stream, stream_exists
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -172,6 +172,18 @@ async def chat_stream(
     token = auth_header[7:].strip() if auth_header[:7].lower() == "bearer " else None
     client_ip = _get_client_ip(request)
     redis = getattr(request.app.state, "redis", None)
+    sse_headers = {
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
+        "Transfer-Encoding": "chunked",
+        "Connection": "keep-alive",
+    }
+    # 同一个提问编号第二次到（浏览器断线后的自动重发撞上了仍在生成的第一次）：不再生成一遍，重放第一次的流
+    if data.client_request_id and not await claim_stream(redis, data.client_request_id):
+        logger.info("chat/stream duplicate client_request_id, replaying instead of regenerating")
+        return StreamingResponse(
+            replay_stream(redis, data.client_request_id), media_type="text/event-stream", headers=sse_headers
+        )
     return StreamingResponse(
         _survive_disconnect(send_message_stream(
             None, data.message, data.session_id, token=token,
@@ -200,7 +212,8 @@ async def chat_stream_resume(
     """断线续传：凭提问时的随机编号，从头重放这次回答已发出的帧并跟到结束（10 分钟内有效）。
 
     404 = 服务器没见过这个编号（请求没送到，或已过期）——浏览器据此立刻重发，而不是空等。
-    路径特意放在 /api/chat/stream 之下：两层 nginx 对这个前缀关了缓冲，SSE 才能逐帧送达。
+    逐帧送达靠响应头 X-Accel-Buffering: no（容器里那层 nginx 另有 /api/chat/stream 前缀段也覆盖本路径；
+    宿主那层走 /api/，读超时 60 秒——重放空闲时每 10 秒一帧心跳，不会被掐）。
     编号由浏览器随机生成（128 位），猜不到；与游客取回同一个编号。"""
     redis = getattr(request.app.state, "redis", None)
     # 查不了（没有 Redis / Redis 出错）必须和「没见过」分开：浏览器把 404 当作「请求没送到」会自动重发，
