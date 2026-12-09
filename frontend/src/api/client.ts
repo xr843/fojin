@@ -2486,6 +2486,12 @@ export interface StreamCallbacks {
    *                当成断流计入分子。
    */
   onError: (message: string, code?: string) => void;
+  /**
+   * 断线后自动接上了（只在带 clientRequestId 时发生）：
+   * - "resume"：服务器开始从头重放这次回答——调用方必须清掉已显示的半截内容，随后的帧会重新填满；
+   * - "resend"：服务器没收到这次提问，已自动重发一次（此前一个字节都没收到，无需清理）。
+   */
+  onResume?: (kind: "resume" | "resend") => void;
   onDone: () => void;
   /**
    * 流结束时的诊断（在 onDone 之前调用）：收到多少字节、按顺序收到了哪些帧、HTTP 状态。
@@ -2516,7 +2522,7 @@ export interface ChatStreamOptions {
   attachmentIds?: number[] | null;
   /** 「重新生成」：后端把本会话最后一轮从上下文里去掉，新答案落库时替换旧的那对。 */
   regenerate?: boolean;
-  /** 游客断线找回编号（32 位十六进制，浏览器随机生成）；见 getGuestResult */
+  /** 提问编号（32 位十六进制，浏览器随机生成）：断线续传凭它接着收；游客另可凭它取回整条答案（getGuestResult） */
   clientRequestId?: string | null;
   /** 「详细回答」：多读原文、结构化作答，慢但更充分（后端 ChatRequest.detail） */
   detail?: boolean;
@@ -2531,6 +2537,13 @@ export interface ChatStreamOptions {
  * 只是提前去找一次答案。
  */
 export const STREAM_STALL_MS = 30_000;
+
+/** 一次提问最多续传几次（每次断了都从头重放，所以不怕多续；3 次还续不上就交给回库找回）。 */
+export const STREAM_MAX_RESUMES = 3;
+/** 断开后隔多久去续：给刚断的网络一点恢复时间，也避免紧贴着重连。 */
+export const STREAM_RESUME_DELAY_MS = 1000;
+/** 续传接口「没见过这个编号」时 404 响应里的 detail（后端 api/chat.py chat_stream_resume） */
+export const STREAM_RESUME_UNKNOWN = "unknown request";
 
 /** 判定连接已死：页面在前台、且距上次收到数据（或上次切回前台）已超过 STREAM_STALL_MS。 */
 export function isStreamStalled(now: number, lastActivityAt: number, visible: boolean): boolean {
@@ -2577,20 +2590,48 @@ export function sendChatMessageStream(
       }
     } catch { /* ignore */ }
 
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/chat/stream");
-    xhr.setRequestHeader("Content-Type", "application/json");
-    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-
+    // 断线续传（2026-12-09，后端 services/stream_buffer.py）：带了提问编号时，连接断了先凭编号接着收
+    // （服务器从头重放已生成的帧并跟到结束），续不上才把错误交给调用方走原来的回库找回。
+    // 服务器没见过这个编号（404）且一个字节都没收到过 = 请求没送到，自动重发一次。
+    // 当前这条连接：首次提问、续传、重发各开一条，旧连接迟到的回调一律按 `x !== xhr` 忽略
+    let xhr!: XMLHttpRequest;
     let lastIndex = 0;
     let buffer = "";
     let done = false;
+    let aborted = false;
+    let everReceived = false;
+    let resumesLeft = clientRequestId ? STREAM_MAX_RESUMES : 0;
+    let resent = false;
+    let pendingReplay = false;
     const frames: string[] = [];
     const noteFrame = (type: string) => {
       if (frames.length < 12 && frames[frames.length - 1] !== type) frames.push(type);
     };
     const reportStats = () => {
       callbacks.onStreamStats?.({ bytes: xhr.responseText?.length ?? 0, frames: [...frames], status: xhr.status });
+    };
+    /** 收尾：只走一次。带 message 即报错（交给调用方回库找回 / 显示失败）。 */
+    const finish = (message?: string, code?: string) => {
+      if (done) return;
+      done = true;
+      stopWatch();
+      if (message !== undefined) callbacks.onError(message, code);
+      reportStats();
+      callbacks.onDone();
+      resolve();
+    };
+    /** 连接没了（断网 / 超时 / 30 秒无数据）：还能续就续，不能续才报错。 */
+    const dropped = (message: string, code: string) => {
+      if (done) return;
+      if (aborted || resumesLeft <= 0 || !clientRequestId) {
+        finish(message, code);
+        return;
+      }
+      resumesLeft -= 1;
+      lastActivityAt = Date.now();
+      window.setTimeout(() => {
+        if (!done && !aborted) openResume(message, code);
+      }, STREAM_RESUME_DELAY_MS);
     };
 
     // 断流监测：手机切到后台时浏览器会暂停收数据，切回来先重新计时，不能把这段当成断流。
@@ -2605,12 +2646,11 @@ export function sendChatMessageStream(
         return;
       }
       if (!isStreamStalled(Date.now(), lastActivityAt, document.visibilityState === "visible")) return;
-      done = true;
-      stopWatch();
-      xhr.abort();
-      callbacks.onError(i18n.t("chat.stream.networkError"), "stalled");
-      callbacks.onDone();
-      resolve();
+      const dead = xhr;
+      // 先换掉 onload/onerror 再 abort：这次断开由这里统一处理，别让 abort 触发的回调再处理一遍
+      dead.onload = dead.onerror = dead.ontimeout = dead.onprogress = null;
+      dead.abort();
+      dropped(i18n.t("chat.stream.networkError"), "stalled");
     }, 1000);
     function stopWatch() {
       window.clearInterval(stallTimer);
@@ -2628,6 +2668,11 @@ export function sendChatMessageStream(
         try {
           const event = JSON.parse(payload);
           noteFrame(String(event.type));
+          // 续传的第一帧到了才清掉半截回答：续传连上却一帧都没有时，已显示的字要留着
+          if (pendingReplay) {
+            pendingReplay = false;
+            callbacks.onResume?.("resume");
+          }
           switch (event.type) {
             case "token":
               callbacks.onToken(event.content);
@@ -2679,31 +2724,82 @@ export function sendChatMessageStream(
               callbacks.onError(event.message, event.code ?? "server");
               break;
             case "done":
-              done = true;
-              stopWatch();
-              reportStats();
-              callbacks.onDone();
-              resolve();
+              finish();
               return;
           }
         } catch { /* skip malformed JSON */ }
       }
     }
 
-    xhr.onprogress = function () {
+    /** 读出 x 新到的数据并解析；x 已不是当前连接（被续传换掉）就忽略。 */
+    function consume(x: XMLHttpRequest) {
+      if (x !== xhr || done) return;
       lastActivityAt = Date.now();
-      const newData = xhr.responseText.substring(lastIndex);
-      lastIndex = xhr.responseText.length;
-      if (newData) processChunk(newData);
-    };
+      const newData = x.responseText.substring(lastIndex);
+      lastIndex = x.responseText.length;
+      if (newData) {
+        everReceived = true;
+        processChunk(newData);
+      }
+    }
 
-    xhr.onload = function () {
-      stopWatch();
-      // Process any remaining data
-      const remaining = xhr.responseText.substring(lastIndex);
-      if (remaining) processChunk(remaining);
-      if (!done) {
-        if (xhr.status === 401) {
+    function openResume(message: string, code: string) {
+      const x = new XMLHttpRequest();
+      xhr = x;
+      lastIndex = 0;
+      buffer = "";
+      pendingReplay = true;
+      x.open("GET", `/api/chat/stream/resume/${clientRequestId}`);
+      x.onprogress = () => consume(x);
+      x.onload = () => {
+        if (x !== xhr || done) return;
+        if (x.status === 404) {
+          // 服务器没见过这次提问。一个字节都没收到过才重发（收到过说明请求到了、只是暂存已过期）。
+          // 必须认续传接口自己的那句 detail：滚动部署时旧后端还没有这个接口，路由层的 404
+          // （"Not Found"）不代表「没见过」，据此重发会让同一个问题生成两遍。
+          let unknown = false;
+          try { unknown = JSON.parse(x.responseText).detail === STREAM_RESUME_UNKNOWN; } catch { /* ignore */ }
+          if (unknown && !everReceived && !resent) {
+            resent = true;
+            pendingReplay = false;
+            callbacks.onResume?.("resend");
+            openPost();
+            return;
+          }
+          finish(message, code);
+          return;
+        }
+        consume(x);
+        if (done) return;
+        // 200 却没等到 done 帧：生成任务没了（比如部署重启）。再续也是同样的结果，交给调用方。
+        if (x.status === 200) finish(message, code);
+        else dropped(message, code);
+      };
+      x.onerror = () => {
+        if (x === xhr) dropped(message, code);
+      };
+      x.ontimeout = x.onerror;
+      x.timeout = 300000;
+      x.send();
+    }
+
+    function openPost() {
+      xhr = new XMLHttpRequest();
+      const x = xhr;
+      lastIndex = 0;
+      buffer = "";
+      x.open("POST", "/api/chat/stream");
+      x.setRequestHeader("Content-Type", "application/json");
+      if (token) x.setRequestHeader("Authorization", `Bearer ${token}`);
+
+      x.onprogress = () => consume(x);
+
+      x.onload = function () {
+        if (x !== xhr || done) return;
+        // Process any remaining data
+        consume(x);
+        if (done) return;
+        if (x.status === 401) {
           // 登录态过期。这里曾经硬跳 /login，代价是把整段对话连同用户刚打完的
           // 那个问题一起清掉 —— 而 /chat 本来就是公开页，游客也能问。清掉身份、
           // 把原因说明白就够了：他可以直接重发（走游客配额），或者点页面上那个
@@ -2713,61 +2809,34 @@ export function sendChatMessageStream(
           // onError 只是一次性的行内提示，滚上去就看不见了；标记留下来，
           // 页面上的常驻横幅才能继续说明"你现在是游客身份"。
           markSessionExpired();
-          callbacks.onError(i18n.t("chat.stream.sessionExpired"), "unauthorized");
-          callbacks.onDone();
-          resolve();
+          finish(i18n.t("chat.stream.sessionExpired"), "unauthorized");
           return;
         }
-        if (xhr.status !== 200) {
+        if (x.status !== 200) {
           let detail = i18n.t("chat.stream.sendFailed");
-          try { detail = JSON.parse(xhr.responseText).detail || detail; } catch { /* ignore */ }
-          callbacks.onError(detail, `http_${xhr.status}`);
+          try { detail = JSON.parse(x.responseText).detail || detail; } catch { /* ignore */ }
+          finish(detail, `http_${x.status}`);
+          return;
         }
-        reportStats();
-        callbacks.onDone();
-        resolve();
-      }
-    };
+        finish();
+      };
 
-    xhr.onerror = function () {
-      stopWatch();
-      if (!done) {
-        callbacks.onError(i18n.t("chat.stream.networkError"), "network");
-        callbacks.onDone();
-        resolve();
-      }
-    };
+      x.onerror = function () {
+        if (x === xhr) dropped(i18n.t("chat.stream.networkError"), "network");
+      };
 
-    xhr.ontimeout = function () {
-      stopWatch();
-      if (!done) {
-        callbacks.onError(i18n.t("chat.stream.timeout"), "client_timeout");
-        callbacks.onDone();
-        resolve();
-      }
-    };
+      x.ontimeout = function () {
+        if (x === xhr) dropped(i18n.t("chat.stream.timeout"), "client_timeout");
+      };
 
-    // 5 min — must exceed the backend's per-LLM-call timeout (120s for
-    // reader-mode page_content + retry/fallback chain) so a slow reasoning
-    // model on a long passage doesn't get killed by the client mid-stream
-    // and surface as the generic "请求失败，请重试". 90s was the original
-    // cap and routinely tripped on DeepSeek V4 Pro + reader-mode juan.
-    xhr.timeout = 300000;
+      // 5 min — must exceed the backend's per-LLM-call timeout (120s for
+      // reader-mode page_content + retry/fallback chain) so a slow reasoning
+      // model on a long passage doesn't get killed by the client mid-stream
+      // and surface as the generic "请求失败，请重试". 90s was the original
+      // cap and routinely tripped on DeepSeek V4 Pro + reader-mode juan.
+      x.timeout = 300000;
 
-    // AbortSignal support
-    if (signal) {
-      signal.addEventListener("abort", () => {
-        stopWatch();
-        xhr.abort();
-        if (!done) {
-          callbacks.onError(i18n.t("chat.stream.cancelled"), "cancelled");
-          callbacks.onDone();
-          resolve();
-        }
-      });
-    }
-
-    xhr.send(JSON.stringify({
+      x.send(JSON.stringify({
       message,
       session_id: sessionId ?? null,
       master_id: masterId,
@@ -2785,7 +2854,21 @@ export function sendChatMessageStream(
         selected_text: readingContext.selected_text ?? null,
         page_content: readingContext.page_content ?? null,
       } : {}),
-    }));
+      }));
+    }
+
+    // AbortSignal support
+    if (signal) {
+      signal.addEventListener("abort", () => {
+        aborted = true;
+        const cur = xhr;
+        cur.onload = cur.onerror = cur.ontimeout = cur.onprogress = null;
+        cur.abort();
+        finish(i18n.t("chat.stream.cancelled"), "cancelled");
+      });
+    }
+
+    openPost();
   });
 }
 

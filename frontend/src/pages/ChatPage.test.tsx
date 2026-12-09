@@ -595,6 +595,27 @@ describe("ChatPage 首屏结构", () => {
     expect(screen.queryByText("请求失败，请重试")).not.toBeInTheDocument();
   });
 
+  it("断线续传: 登录用户也带提问编号；服务器重放时先清掉半截回答再重填，同一段字不会出现两遍", async () => {
+    let cb: Parameters<typeof sendChatMessageStream>[3] | undefined;
+    let opts: Parameters<typeof sendChatMessageStream>[4] | undefined;
+    vi.mocked(sendChatMessageStream).mockImplementation(
+      async (_m, _s, _mid, callbacks, options) => { cb = callbacks; opts = options; },
+    );
+    const { container } = await renderEmpty();
+    fireEvent.click(container.querySelector(".chat-hero-card")!);
+    await waitFor(() => expect(cb).toBeDefined());
+    expect(opts?.clientRequestId).toMatch(/^[0-9a-f]{32}$/);
+
+    cb!.onToken("色即是空，");
+    // 连接断了、自动接上：服务器从头重放
+    cb!.onResume!("resume");
+    cb!.onToken("色即是空，");
+    cb!.onToken("空即是色。");
+    cb!.onDone();
+    await waitFor(() => expect(screen.getByText("色即是空，空即是色。")).toBeInTheDocument());
+    expect(screen.queryByText("请求失败，请重试")).not.toBeInTheDocument();
+  });
+
   // 响应耗时必须在**登录用户**身上也成立。这是它上线当天就挂掉的地方：
   // 后端在 done 之前先发 message_id（chat.py:1356 → :1361），onMessageId 把消息 id
   // 从 Date.now() 占位符换成真实的 chat_messages.id；而 onDone 里仍按占位符去找那条

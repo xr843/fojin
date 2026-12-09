@@ -342,11 +342,9 @@ describe("sendChatMessageStream", () => {
         onError: vi.fn(),
         onDone: vi.fn(),
       };
-      const promise = sendChatMessageStream("hello", undefined, null, callbacks, {
-        clientRequestId: "0123456789abcdef0123456789abcdef",
-      });
+      // 不带提问编号（旧调用方）：断了直接报错，不续传
+      const promise = sendChatMessageStream("hello", undefined, null, callbacks);
       const xhr = MockStreamXHR.instances[0];
-      expect(JSON.parse(xhr.send.mock.calls[0][0]).client_request_id).toBe("0123456789abcdef0123456789abcdef");
 
       vi.advanceTimersByTime(STREAM_STALL_MS - 5_000);
       xhr.responseText = 'data: {"type": "reasoning", "chars": 3}\n\n';
@@ -366,6 +364,219 @@ describe("sendChatMessageStream", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("断线续传（带提问编号）", () => {
+    const RID = "0123456789abcdef0123456789abcdef";
+    const mk = () => ({
+      onToken: vi.fn(),
+      onSources: vi.fn(),
+      onSessionId: vi.fn(),
+      onError: vi.fn(),
+      onDone: vi.fn(),
+      onResume: vi.fn(),
+    });
+    const frame = (o: object) => `data: ${JSON.stringify(o)}\n\n`;
+    const feed = (x: MockStreamXHR, text: string) => {
+      x.responseText += text;
+      x.onprogress?.();
+    };
+    const last = () => MockStreamXHR.instances[MockStreamXHR.instances.length - 1];
+
+    it("中途断网：隔 1 秒凭编号去续，重放的第一帧到了才通知清空，随后正常收完，不报错", async () => {
+      vi.useFakeTimers();
+      try {
+        const { sendChatMessageStream, STREAM_RESUME_DELAY_MS } = await import("./client");
+        const cb = mk();
+        const promise = sendChatMessageStream("hello", undefined, null, cb, { clientRequestId: RID });
+        const post = MockStreamXHR.instances[0];
+        expect(JSON.parse(post.send.mock.calls[0][0]).client_request_id).toBe(RID);
+        feed(post, frame({ type: "token", content: "前半" }));
+        post.onerror?.();
+        expect(cb.onError).not.toHaveBeenCalled();
+        expect(MockStreamXHR.instances).toHaveLength(1); // 还没到 1 秒
+        vi.advanceTimersByTime(STREAM_RESUME_DELAY_MS);
+        const res = last();
+        expect(res.open).toHaveBeenCalledWith("GET", `/api/chat/stream/resume/${RID}`);
+        expect(cb.onResume).not.toHaveBeenCalled(); // 连上但一帧没到：已显示的半截要留着
+        res.status = 200;
+        feed(res, frame({ type: "token", content: "前半" }) + frame({ type: "token", content: "后半" }));
+        expect(cb.onResume).toHaveBeenCalledTimes(1);
+        expect(cb.onResume).toHaveBeenCalledWith("resume");
+        expect(cb.onResume.mock.invocationCallOrder[0]).toBeLessThan(cb.onToken.mock.invocationCallOrder[1]);
+        feed(res, frame({ type: "done" }));
+        await promise;
+        expect(cb.onToken.mock.calls.map((c) => c[0])).toEqual(["前半", "前半", "后半"]);
+        expect(cb.onError).not.toHaveBeenCalled();
+        expect(cb.onDone).toHaveBeenCalledTimes(1);
+        post.onload?.(); // 旧连接迟到的回调不得再处理
+        expect(cb.onDone).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("30 秒无数据（stalled）同样去续，续传期间继续监测断流", async () => {
+      vi.useFakeTimers();
+      try {
+        const { sendChatMessageStream, STREAM_STALL_MS, STREAM_RESUME_DELAY_MS } = await import("./client");
+        const cb = mk();
+        const promise = sendChatMessageStream("hello", undefined, null, cb, { clientRequestId: RID });
+        const post = MockStreamXHR.instances[0];
+        vi.advanceTimersByTime(STREAM_STALL_MS + 1_000);
+        expect(post.abort).toHaveBeenCalled();
+        expect(cb.onError).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(STREAM_RESUME_DELAY_MS);
+        const res = last();
+        expect(res).not.toBe(post);
+        res.status = 200;
+        feed(res, frame({ type: "token", content: "字" }) + frame({ type: "done" }));
+        await promise;
+        expect(cb.onError).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("服务器没见过这个编号（404）且一个字节都没收到过：自动重发一次；再不行才报错", async () => {
+      vi.useFakeTimers();
+      try {
+        const { sendChatMessageStream, STREAM_RESUME_DELAY_MS } = await import("./client");
+        const cb = mk();
+        const promise = sendChatMessageStream("hello", undefined, null, cb, { clientRequestId: RID });
+        MockStreamXHR.instances[0].onerror?.();
+        vi.advanceTimersByTime(STREAM_RESUME_DELAY_MS);
+        const res = last();
+        res.status = 404;
+        res.responseText = '{"detail":"unknown request"}';
+        res.onload?.();
+        expect(cb.onResume).toHaveBeenCalledWith("resend");
+        const repost = last();
+        expect(repost.open).toHaveBeenCalledWith("POST", "/api/chat/stream");
+        expect(JSON.parse(repost.send.mock.calls[0][0]).message).toBe("hello");
+        // 重发的也没送到：再去续还是 404 → 不再重发，报原来的错
+        repost.onerror?.();
+        vi.advanceTimersByTime(STREAM_RESUME_DELAY_MS);
+        const res2 = last();
+        res2.status = 404;
+        res2.responseText = '{"detail":"unknown request"}';
+        res2.onload?.();
+        await promise;
+        expect(MockStreamXHR.instances.filter((x) => x.open.mock.calls[0][0] === "POST")).toHaveLength(2);
+        expect(cb.onError).toHaveBeenCalledTimes(1);
+        expect(cb.onError).toHaveBeenCalledWith(expect.any(String), "network");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("滚动部署：旧后端还没有续传接口，路由层的 404（Not Found）不当成「没送到」，不重发", async () => {
+      vi.useFakeTimers();
+      try {
+        const { sendChatMessageStream, STREAM_RESUME_DELAY_MS } = await import("./client");
+        const cb = mk();
+        const promise = sendChatMessageStream("hello", undefined, null, cb, { clientRequestId: RID });
+        MockStreamXHR.instances[0].onerror?.();
+        vi.advanceTimersByTime(STREAM_RESUME_DELAY_MS);
+        const res = last();
+        res.status = 404;
+        res.responseText = '{"detail":"Not Found"}';
+        res.onload?.();
+        await promise;
+        expect(MockStreamXHR.instances).toHaveLength(2);
+        expect(cb.onResume).not.toHaveBeenCalled();
+        expect(cb.onError).toHaveBeenCalledWith(expect.any(String), "network");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("收到过数据后续传 404（暂存已过期）：不重发（请求明明到过），报错交给回库找回", async () => {
+      vi.useFakeTimers();
+      try {
+        const { sendChatMessageStream, STREAM_RESUME_DELAY_MS } = await import("./client");
+        const cb = mk();
+        const promise = sendChatMessageStream("hello", undefined, null, cb, { clientRequestId: RID });
+        const post = MockStreamXHR.instances[0];
+        feed(post, frame({ type: "session_id", session_id: 7 }));
+        post.onerror?.();
+        vi.advanceTimersByTime(STREAM_RESUME_DELAY_MS);
+        const res = last();
+        res.status = 404;
+        res.responseText = '{"detail":"unknown request"}';
+        res.onload?.();
+        await promise;
+        expect(MockStreamXHR.instances).toHaveLength(2);
+        expect(cb.onResume).not.toHaveBeenCalled();
+        expect(cb.onError).toHaveBeenCalledWith(expect.any(String), "network");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("续传查不了（503）不当成「没送到」：不重发；连续续不上最多 3 次，然后只报一次错", async () => {
+      vi.useFakeTimers();
+      try {
+        const { sendChatMessageStream, STREAM_RESUME_DELAY_MS, STREAM_MAX_RESUMES } = await import("./client");
+        const cb = mk();
+        const promise = sendChatMessageStream("hello", undefined, null, cb, { clientRequestId: RID });
+        MockStreamXHR.instances[0].onerror?.();
+        for (let i = 0; i < STREAM_MAX_RESUMES; i++) {
+          vi.advanceTimersByTime(STREAM_RESUME_DELAY_MS);
+          const res = last();
+          expect(res.open).toHaveBeenCalledWith("GET", `/api/chat/stream/resume/${RID}`);
+          res.status = 503;
+          res.onload?.();
+        }
+        await promise;
+        expect(MockStreamXHR.instances).toHaveLength(1 + STREAM_MAX_RESUMES);
+        expect(cb.onResume).not.toHaveBeenCalled();
+        expect(cb.onError).toHaveBeenCalledTimes(1);
+        expect(cb.onDone).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("续传连上了却没等到 done（生成任务没了）：不再续，报错交给回库找回", async () => {
+      vi.useFakeTimers();
+      try {
+        const { sendChatMessageStream, STREAM_RESUME_DELAY_MS } = await import("./client");
+        const cb = mk();
+        const promise = sendChatMessageStream("hello", undefined, null, cb, { clientRequestId: RID });
+        MockStreamXHR.instances[0].onerror?.();
+        vi.advanceTimersByTime(STREAM_RESUME_DELAY_MS);
+        const res = last();
+        res.status = 200;
+        res.responseText = ": keepalive\n\n";
+        res.onload?.();
+        await promise;
+        expect(MockStreamXHR.instances).toHaveLength(2);
+        expect(cb.onResume).not.toHaveBeenCalled();
+        expect(cb.onError).toHaveBeenCalledWith(expect.any(String), "network");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("等待续传的那 1 秒里用户按了停止：不再去续，只报一次 cancelled", async () => {
+      vi.useFakeTimers();
+      try {
+        const { sendChatMessageStream, STREAM_RESUME_DELAY_MS } = await import("./client");
+        const cb = mk();
+        const ac = new AbortController();
+        const promise = sendChatMessageStream("hello", undefined, null, cb, { clientRequestId: RID, signal: ac.signal });
+        MockStreamXHR.instances[0].onerror?.();
+        ac.abort();
+        await promise;
+        vi.advanceTimersByTime(STREAM_RESUME_DELAY_MS * 5);
+        expect(MockStreamXHR.instances).toHaveLength(1);
+        expect(cb.onError).toHaveBeenCalledTimes(1);
+        expect(cb.onError).toHaveBeenCalledWith(expect.any(String), "cancelled");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it("诊断：流结束时报告字节数与帧类型（相邻去重），在 onDone 之前", async () => {

@@ -55,6 +55,7 @@ from app.services.chat import (
 from app.services.chat_trust import trust_status_from_diagnostic
 from app.services.guest_result import take_guest_result
 from app.services.master_profiles import list_masters
+from app.services.stream_buffer import StreamRecorder, replay_stream, stream_exists
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -107,7 +108,7 @@ async def chat(
 _DETACHED_STREAMS: set[asyncio.Task] = set()
 
 
-async def _survive_disconnect(gen):
+async def _survive_disconnect(gen, recorder: StreamRecorder | None = None):
     """让回答在服务器上跑完，不跟着浏览器连接一起结束。
 
     StreamingResponse 在客户端断开时会取消正在迭代的生成器——生成器停在半路，回答既不落库、
@@ -124,12 +125,19 @@ async def _survive_disconnect(gen):
 
     async def _produce():
         try:
+            if recorder is not None:
+                await recorder.open()
             async for chunk in gen:
                 queue.put_nowait(chunk)
+                # 同时按提问编号暂存，断线后可凭编号续传（services/stream_buffer.py）
+                if recorder is not None:
+                    await recorder.add(chunk)
         except Exception:  # 生成器自己会把错误转成 SSE error 事件；这里只兜底，别让任务静默崩
             logger.warning("detached chat stream failed", exc_info=True)
         finally:
             queue.put_nowait(done)
+            if recorder is not None:
+                await recorder.close()
 
     task = asyncio.create_task(_produce())
     _DETACHED_STREAMS.add(task)
@@ -173,12 +181,45 @@ async def chat_stream(
             attachment_ids=data.attachment_ids, regenerate=data.regenerate,
             guest_result_id=data.client_request_id,
             detail=data.detail,
-        )),
+        ), StreamRecorder(redis, data.client_request_id)),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache, no-transform",
             "X-Accel-Buffering": "no",
             "Transfer-Encoding": "chunked",
+            "Connection": "keep-alive",
+        },
+    )
+
+
+@router.get("/stream/resume/{request_id}")
+async def chat_stream_resume(
+    request: Request,
+    request_id: str = ApiPath(..., pattern=r"^[0-9a-f]{32}$"),
+):
+    """断线续传：凭提问时的随机编号，从头重放这次回答已发出的帧并跟到结束（10 分钟内有效）。
+
+    404 = 服务器没见过这个编号（请求没送到，或已过期）——浏览器据此立刻重发，而不是空等。
+    路径特意放在 /api/chat/stream 之下：两层 nginx 对这个前缀关了缓冲，SSE 才能逐帧送达。
+    编号由浏览器随机生成（128 位），猜不到；与游客取回同一个编号。"""
+    redis = getattr(request.app.state, "redis", None)
+    # 查不了（没有 Redis / Redis 出错）必须和「没见过」分开：浏览器把 404 当作「请求没送到」会自动重发，
+    # 查不了时重发可能让同一个问题生成两遍。
+    if redis is None:
+        raise HTTPException(status_code=503, detail="resume unavailable")
+    try:
+        known = await stream_exists(redis, request_id)
+    except Exception as exc:
+        logger.warning("stream resume lookup failed: %s", exc)
+        raise HTTPException(status_code=503, detail="resume unavailable") from exc
+    if not known:
+        raise HTTPException(status_code=404, detail="unknown request")
+    return StreamingResponse(
+        replay_stream(redis, request_id),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
             "Connection": "keep-alive",
         },
     )
