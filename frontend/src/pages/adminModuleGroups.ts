@@ -111,7 +111,7 @@ export const MODULE_GROUPS: GroupDef[] = [
   {
     key: "errors",
     danger: true,
-    rows: [one("chat_stream_error"), one("chat_recovered"), one("trace_error")],
+    rows: [one("chat_stream_error"), one("chat_resume"), one("chat_resume_ok"), one("chat_recovered"), one("trace_error")],
   },
 ];
 

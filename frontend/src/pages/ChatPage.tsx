@@ -1376,8 +1376,12 @@ export default function ChatPage() {
     // Compiler 判为不纯（「已思考 N 秒」那处 :412 已经栽过一次）。
     const startedAt = Date.now();
     let firstTokenMs: number | null = null;
-    // 游客断线找回编号：答案生成完后服务端暂存 10 分钟，凭它取回一次（登录用户回库找，不需要）。
-    const guestRequestId = user ? null : randomRequestId();
+    // 提问编号：断线后凭它接着收（续传，登录与游客都用）；游客另可凭它取回整条答案（10 分钟内一次）。
+    const requestId = randomRequestId();
+    const guestRequestId = user ? null : requestId;
+    // 这次回答中途自动接上过几次（续传 / 重发），只用于埋点
+    let resumed: "resume" | "resend" | null = null;
+    let partialBeforeResume: string | null = null;
 
     // 这条回答在 messages 里的 id 会**在流中途变**：后端在 done 之前先发
     // message_id（services/chat.py:1356 → :1361），onMessageId 用真实的
@@ -1419,6 +1423,22 @@ export default function ChatPage() {
           };
         });
         scrollToBottom();
+      },
+      onResume: (kind) => {
+        // 断线后自动接上了。"resume"：服务器从头重放这次回答 —— 先把已显示的半截清回「生成中」，
+        // 随后的帧会重新填满（思考片段、参考经文、信任行都会重发）；不清就会把同一段字接两遍。
+        if (resumed === null) message.info(t("chat.stream.resuming"));
+        resumed = kind;
+        if (typeof umami !== "undefined") {
+          umami.track("chat_resume", { kind, stage: tokenCount > 0 ? "mid_stream" : "no_token" });
+        }
+        if (kind !== "resume") return;
+        tokenCount = 0;
+        patchLive((m) => {
+          // 记下清空前已显示的半截：万一续传和找回最后都失败，还回去（failLive），不能比不续传时更糟
+          if (m.content !== THINKING_SENTINEL && m.content) partialBeforeResume = m.content;
+          return { ...m, content: THINKING_SENTINEL, reasoningText: null, reasoningFinal: null };
+        });
       },
       onCitationCorrection: (correctedAnswer: string) => {
         // Backend contract (see send_message_stream): no `token` events
@@ -1564,7 +1584,7 @@ export default function ChatPage() {
               await new Promise((r) => setTimeout(r, 4000));
             }
             patchLive((m) =>
-              m.content === THINKING_SENTINEL ? { ...m, content: REQUEST_FAILED_SENTINEL } : m,
+              m.content === THINKING_SENTINEL ? { ...m, content: partialBeforeResume ?? REQUEST_FAILED_SENTINEL } : m,
             );
             message.error(errMsg);
           })();
@@ -1601,7 +1621,7 @@ export default function ChatPage() {
               return;
             }
             patchLive((m) =>
-              m.content === THINKING_SENTINEL ? { ...m, content: REQUEST_FAILED_SENTINEL } : m,
+              m.content === THINKING_SENTINEL ? { ...m, content: partialBeforeResume ?? REQUEST_FAILED_SENTINEL } : m,
             );
             message.error(errMsg);
           })();
@@ -1609,7 +1629,7 @@ export default function ChatPage() {
         }
         message.error(errMsg);
         patchLive((m) =>
-          m.content === THINKING_SENTINEL ? { ...m, content: REQUEST_FAILED_SENTINEL } : m,
+          m.content === THINKING_SENTINEL ? { ...m, content: partialBeforeResume ?? REQUEST_FAILED_SENTINEL } : m,
         );
       },
       onStreamStats: (st) => {
@@ -1634,6 +1654,10 @@ export default function ChatPage() {
             msg_len: msg.length,
           });
         }
+        // 中途断过、自动接上并正常收完：与 chat_resume（接上的那一刻）成对，才算得出续传成功率
+        if (resumed && !sawError && tokenCount > 0 && typeof umami !== "undefined") {
+          umami.track("chat_resume_ok", { kind: resumed, seconds: Math.round((Date.now() - startedAt) / 1000) });
+        }
         // Empty completion: the stream ended without ever delivering a token
         // (and without an error frame — e.g. a bare `done`). If the bubble is
         // still the thinking placeholder, nothing will ever replace it and it
@@ -1647,7 +1671,7 @@ export default function ChatPage() {
         const totalMs = Date.now() - startedAt;
         patchLive((m) => {
           const settled = m.content === THINKING_SENTINEL && !recovering
-            ? { ...m, content: REQUEST_FAILED_SENTINEL }
+            ? { ...m, content: partialBeforeResume ?? REQUEST_FAILED_SENTINEL }
             : m;
           return { ...settled, firstTokenMs, totalMs };
         });
@@ -1670,7 +1694,7 @@ export default function ChatPage() {
       // catalog id would otherwise raise.
       modelId: effectiveModelId === "deepseek:v4-pro" ? null : effectiveModelId,
       attachmentIds: attachmentIdsForSend.length ? attachmentIdsForSend : null,
-      clientRequestId: guestRequestId,
+      clientRequestId: requestId,
     });
   }, [sending, sessionId, activeMasterId, modelId, user, attachments, refetchSessions, refetchQuota, queryClient, scrollToBottom, setShowJumpToBottom, syncSessionParam, loadSession, bumpViewEpoch, t]);
 
