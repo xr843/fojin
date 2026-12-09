@@ -195,12 +195,7 @@ async def chat_stream(
             detail=data.detail,
         ), StreamRecorder(redis, data.client_request_id)),
         media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache, no-transform",
-            "X-Accel-Buffering": "no",
-            "Transfer-Encoding": "chunked",
-            "Connection": "keep-alive",
-        },
+        headers=sse_headers,
     )
 
 

@@ -2787,8 +2787,10 @@ export function sendChatMessageStream(
         }
         consume(x);
         if (done) return;
-        // 200 却没等到 done 帧：生成任务没了（比如部署重启）。再续也是同样的结果，交给调用方。
-        finish(message, code);
+        // 200 却没等到 done 帧：生成任务没了（比如部署重启）。再续也是同样的结果，交给调用方
+        // （服务端的错误已经报过就不再报第二次）。
+        if (gotErrorFrame) finish();
+        else finish(message, code);
       };
       x.onerror = () => {
         if (x === xhr) dropped(message, code);
@@ -2833,7 +2835,10 @@ export function sendChatMessageStream(
           finish(detail, `http_${x.status}`);
           return;
         }
-        finish();
+        // 自动重发的那次若被服务器当作重复、改为重放第一次的流，却没等到 done（第一次的暂存断了）：
+        // 回答多半仍在生成并会存库，按断网报给调用方去回库找，别悄悄显示「请求失败」。
+        if (resent && !gotErrorFrame) finish(i18n.t("chat.stream.networkError"), "network");
+        else finish();
       };
 
       x.onerror = function () {
