@@ -85,7 +85,9 @@ async def main(tag_x: str, tag_y: str, model: str = "deepseek-v4-pro") -> None:
     from app.services.chat import _resolve_llm_config
 
     x, y = _load(tag_x), _load(tag_y)
-    out = f"{OUT_DIR}/judge-{tag_x}-vs-{tag_y}.jsonl"
+    # 换判官时结果另存一份（默认判官仍用原文件名，兼容旧结果）：两位判官偏向相反时对照着看
+    suffix = "" if model == "deepseek-v4-pro" else f"-{model}"
+    out = f"{OUT_DIR}/judge-{tag_x}-vs-{tag_y}{suffix}.jsonl"
     done = set()
     if os.path.exists(out):
         with open(out, encoding="utf-8") as f:
