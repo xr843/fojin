@@ -142,6 +142,8 @@ async def _run_one(q, tag, model, sem, lock, api_url, api_key):
                     juan_text = await _prefetch_cited_fascicles(db2, ans, sources)
                     row["faithfulness"].update(compute_fascicle_accuracy(ans, juan_text))
                     # 线上口径的逐字核验（回查整卷）——eval.faithfulness 只比检索片段，补读原文的臂会被误判
+                    from app.database import async_session as _sessionmaker
+                    from app.services.chat import _with_rescued_sources
                     from app.services.citation_guard import enforce_citation_whitelist
                     from app.services.quote_fulljuan import load_full_juan_check
                     from app.services.quote_verifier import (
@@ -150,10 +152,17 @@ async def _run_one(q, tag, model, sem, lock, api_url, api_key):
                         verify_quoted_content,
                     )
 
-                    corrected, _ = enforce_citation_whitelist(ans, sources)
-                    fj = await load_full_juan_check(db2, juans_to_recheck(corrected, sources))
-                    _, muts = verify_quoted_content(corrected, sources, full_juan_check=fj)
-                    row["prod_verify"] = {"checked": count_checked_quotes(corrected, sources), "bad": len(muts)}
+                    async def _verify(srcs):
+                        corrected, cite_muts = enforce_citation_whitelist(ans, srcs)
+                        fj = await load_full_juan_check(db2, juans_to_recheck(corrected, srcs))
+                        _, muts = verify_quoted_content(corrected, srcs, full_juan_check=fj)
+                        return {"checked": count_checked_quotes(corrected, srcs), "bad": len(muts), "cite_mut": len(cite_muts)}
+
+                    # 与线上同序：引用补救（11-17 #1460，检索没带回但逐字可核的书补进来源）→ 白名单 → 整卷核对。
+                    # 12-13 之前评测漏了补救这一步，凭记忆引对的经文被算成错，偏向低估爱凭记忆引的模型（flash）。
+                    rescued = await _with_rescued_sources(ans, sources, _sessionmaker)
+                    row["prod_verify"] = {**await _verify(rescued), "rescued": len(rescued) - len(sources)}
+                    row["prod_verify_norescue"] = await _verify(sources)
         except Exception as exc:
             # 真实提问集：异常文本可能带 SQL 参数里的提问原文，只留类型（终端输出会离开生产机）
             row["error"] = type(exc).__name__ if os.environ.get("PAIR_SET") else f"{type(exc).__name__}: {exc}"[:300]
@@ -218,7 +227,19 @@ def report(tag_a: str, tag_b: str) -> None:
         if pv:
             ck, bd = sum(x["checked"] for x in pv), sum(x["bad"] for x in pv)
             sc = [r["sent_chars"] for r in rows.values() if r.get("sent_chars")]
-            print(f"  [{tag}] 线上口径逐字 {ck - bd}/{ck}={(ck - bd) / max(ck, 1):.1%}；送入模型中位 {median(sc):.0f} 字")
+            cm = sum(x.get("cite_mut", 0) for x in pv)
+            rs = sum(1 for x in pv if x.get("rescued", 0) > 0)
+            print(
+                f"  [{tag}] 线上口径逐字 {ck - bd}/{ck}={(ck - bd) / max(ck, 1):.1%}；书名卷号被纠正 {cm} 处；"
+                f"引用补救生效 {rs} 题；送入模型中位 {median(sc):.0f} 字"
+            )
+            new_style = [("prod_verify_norescue" in r) for r in rows.values() if r.get("prod_verify")]
+            if any(new_style) and not all(new_style):
+                print(f"  ⚠️ [{tag}] 文件里混有 12-13 之前（不含引用补救）的结果行，线上口径数字新旧混算")
+            old = [r["prod_verify_norescue"] for r in rows.values() if r.get("prod_verify_norescue")]
+            if old:
+                ck0, bd0 = sum(x["checked"] for x in old), sum(x["bad"] for x in old)
+                print(f"  [{tag}] （对照：不含引用补救的旧口径 {ck0 - bd0}/{ck0}={(ck0 - bd0) / max(ck0, 1):.1%}）")
         print(
             f"| {tag} | {len(rows)} | {median(fc):.1f}s | {_p90(fc):.1f}s "
             f"| {median(r['llm_s'] for r in ok):.1f}s "
@@ -238,7 +259,15 @@ def report(tag_a: str, tag_b: str) -> None:
             yb = y["fascicle_correct"] == y["fascicle_checked"]
             fa += bool(xa and not yb)
             fb += bool(yb and not xa)
-    print(f"\n逐字配对 {tag_a} 对/{tag_b} 错 = {qa}:{qb}（p={_mcnemar(qa, qb):.3f}）")
+    # 线上口径配对：同题两臂都有被核对的引文时，谁全对谁有错
+    pa = pb = 0
+    for qid in set(a) & set(b):
+        x, y = a[qid].get("prod_verify") or {}, b[qid].get("prod_verify") or {}
+        if x.get("checked") and y.get("checked"):
+            pa += bool(x["bad"] == 0 and y["bad"] > 0)
+            pb += bool(y["bad"] == 0 and x["bad"] > 0)
+    print(f"\n线上口径逐字配对 {tag_a} 对/{tag_b} 错 = {pa}:{pb}（p={_mcnemar(pa, pb):.3f}）")
+    print(f"逐字配对（只比检索片段） {tag_a} 对/{tag_b} 错 = {qa}:{qb}（p={_mcnemar(qa, qb):.3f}）")
     print(f"卷号配对 {tag_a} 对/{tag_b} 错 = {fa}:{fb}（p={_mcnemar(fa, fb):.3f}）")
 
 

@@ -6,7 +6,7 @@
 
 用法（生产容器内）：
     python -m eval.pair_judge arm-base arm-deep [判官模型，默认 deepseek-v4-pro]
-结果写 /data/eval-pair/judge-<a>-vs-<b>.jsonl，重跑跳过已判的题。
+结果写 /data/eval-pair/judge-<a>-vs-<b>.jsonl（非默认判官加后缀 -<判官模型>），重跑跳过已判的题。
 """
 import asyncio
 import json
@@ -78,14 +78,16 @@ async def _judge_one(q, ans_x, ans_y, model, url, key, sem):
     else:
         w = "tie"
     err_x, err_y = (v.get("errors_B", []), v.get("errors_A", [])) if flip else (v.get("errors_A", []), v.get("errors_B", []))
-    return {"id": q["id"], "category": q.get("category"), "winner": w, "errors_x": err_x, "errors_y": err_y, "reason": v.get("reason", "")}
+    return {"id": q["id"], "category": q.get("category"), "judge": model, "winner": w, "errors_x": err_x, "errors_y": err_y, "reason": v.get("reason", "")}
 
 
 async def main(tag_x: str, tag_y: str, model: str = "deepseek-v4-pro") -> None:
     from app.services.chat import _resolve_llm_config
 
     x, y = _load(tag_x), _load(tag_y)
-    out = f"{OUT_DIR}/judge-{tag_x}-vs-{tag_y}.jsonl"
+    # 换判官时结果另存一份（默认判官仍用原文件名，兼容旧结果）：两位判官偏向相反时对照着看
+    suffix = "" if model == "deepseek-v4-pro" else f"-{model}"
+    out = f"{OUT_DIR}/judge-{tag_x}-vs-{tag_y}{suffix}.jsonl"
     done = set()
     if os.path.exists(out):
         with open(out, encoding="utf-8") as f:
