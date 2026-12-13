@@ -228,7 +228,15 @@ def report(tag_a: str, tag_b: str) -> None:
             ck, bd = sum(x["checked"] for x in pv), sum(x["bad"] for x in pv)
             sc = [r["sent_chars"] for r in rows.values() if r.get("sent_chars")]
             cm = sum(x.get("cite_mut", 0) for x in pv)
-            print(f"  [{tag}] 线上口径逐字 {ck - bd}/{ck}={(ck - bd) / max(ck, 1):.1%}；书名卷号被纠正 {cm} 处；送入模型中位 {median(sc):.0f} 字")
+            rs = sum(1 for x in pv if x.get("rescued", 0) > 0)
+            print(
+                f"  [{tag}] 线上口径逐字 {ck - bd}/{ck}={(ck - bd) / max(ck, 1):.1%}；书名卷号被纠正 {cm} 处；"
+                f"引用补救生效 {rs} 题；送入模型中位 {median(sc):.0f} 字"
+            )
+            if any("prod_verify_norescue" in x for x in [r for r in rows.values()]) and not all(
+                "prod_verify_norescue" in r for r in rows.values() if r.get("prod_verify")
+            ):
+                print(f"  ⚠️ [{tag}] 文件里混有 12-13 之前（不含引用补救）的结果行，线上口径数字新旧混算")
             old = [r["prod_verify_norescue"] for r in rows.values() if r.get("prod_verify_norescue")]
             if old:
                 ck0, bd0 = sum(x["checked"] for x in old), sum(x["bad"] for x in old)
