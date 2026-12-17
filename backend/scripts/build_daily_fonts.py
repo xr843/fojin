@@ -171,7 +171,7 @@ def build_per_passage(brush_src: pathlib.Path, kai_src: pathlib.Path) -> None:
     manifest = {}
     for key, filename in (("daily", "dailyPassages.json"), ("festivals", "dailyFestivals.json")):
         manifest[key] = [
-            # src 是原文指纹：经句改了而没重跑本脚本，dailyPassage.test.ts 会红
+            # src 是原文指纹：经句改了而没重跑本脚本，dailyPassageFonts.test.ts 会红
             {
                 "src": hashlib.sha256(f"{p['text']}\n{p['text_hans']}".encode()).hexdigest()[:8],
                 "hans": emit(prepared, f"“{p['text_hans']}”"),

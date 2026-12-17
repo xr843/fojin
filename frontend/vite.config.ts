@@ -83,9 +83,8 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
-      // 默认插的是同步 <script>，排在几十个 modulepreload 之后下载、又挡着后面的解析——
-      // 慢网下首页因此要等它 3 秒才画得出东西。注册本来就等 window load，用 defer 没有代价。
-      injectRegister: "script-defer",
+      // injectRegister 用默认的同步 <script>，别改成 script-defer：它排在样式表后面，挡着解析，
+      // Safari 才会等样式表到了再运行程序（见 src/seo/homeShell.ts 的 withHomeSkeleton）。
       manifest: false, // We provide our own manifest.json in public/
       workbox: {
         // 首页底图（src/assets/landscape-{day,night}）只预缓存 AVIF：WebP 那两份是给不支持

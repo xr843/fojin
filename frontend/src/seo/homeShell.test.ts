@@ -46,7 +46,8 @@ describe("withHeroPreload", () => {
 
 describe("withHomeSkeleton", () => {
   const CSS_LINK = '<link rel="stylesheet" crossorigin href="/assets/index-x1.css">';
-  const built = template.replace("</head>", `  ${CSS_LINK}\n  </head>`);
+  const SW_SCRIPT = '<script id="vite-plugin-pwa:register-sw" src="/registerSW.js"></script>';
+  const built = template.replace("</head>", `  ${CSS_LINK}\n  ${SW_SCRIPT}</head>`);
   const hero = heroAssetsFrom(FILES);
   const zh = withHomeSkeleton(built, "zh", homeCopy("zh"), hero);
   const en = withHomeSkeleton(built, "en", homeCopy("en"), hero);
@@ -61,6 +62,17 @@ describe("withHomeSkeleton", () => {
     expect(zh.split(CSS_LINK)).toHaveLength(2);
     expect(zh.indexOf(CSS_LINK)).toBeGreaterThan(zh.indexOf("fj-boot-hero"));
     expect(zh.indexOf(CSS_LINK)).toBeLessThan(zh.indexOf('type="module"') === -1 ? Infinity : zh.indexOf("</body>"));
+  });
+
+  it("样式表后面紧跟一个同步脚本：Safari 不等样式表就运行 module / defer 脚本，样式晚到时整页会没样式，只有同步脚本挡得住", () => {
+    expect(zh.split(SW_SCRIPT)).toHaveLength(2);
+    expect(zh.slice(zh.indexOf(CSS_LINK) + CSS_LINK.length).trimStart().startsWith(SW_SCRIPT)).toBe(true);
+    // 改成 defer / async 就挡不住了；vite.config.ts 里也不许改回 script-defer
+    for (const attr of ["defer", "async"]) {
+      const loose = built.replace(SW_SCRIPT, SW_SCRIPT.replace("></script>", ` ${attr}></script>`));
+      expect(() => withHomeSkeleton(loose, "zh", homeCopy("zh"), hero)).toThrow(/registerSW/);
+    }
+    expect(() => withHomeSkeleton(built.replace(SW_SCRIPT, ""), "zh", homeCopy("zh"), hero)).toThrow(/registerSW/);
   });
 
   it("不用网页宋体：一用到就提前触发约 1 MB 字体下载，和程序抢带宽（实测可操作时间 4.5 → 8 秒）", () => {
@@ -99,9 +111,15 @@ describe("withHomeSkeleton", () => {
 
   it("8 秒还没换成真页面就说明情况：骨架看着像正常页面，程序没加载下来时读者会以为点了没反应", () => {
     expect(homeCopy("zh").slow).toMatch(/刷新/);
-    expect(zh).toContain(`<p class="fj-boot-slow fj-boot-copy">${homeCopy("zh").slow}</p>`);
+    expect(bootCss).toContain(`.fj-boot-slow::after{content:${JSON.stringify(homeCopy("zh").slow)}}`);
     expect(bootCss).toMatch(/\.fj-boot-slow\{[^}]*opacity:0[^}]*animation:fj-boot-slow \.4s 8s forwards/);
     expect(bootCss).toContain("@keyframes fj-boot-slow{to{opacity:1}}");
+  });
+
+  it("慢网提示只写在样式里，正文里没有：百度不执行脚本，会把它当成首页摘要", () => {
+    for (const [html, lang] of [[zh, "zh"], [en, "en"]] as const) {
+      expect(html.slice(html.indexOf("<body"))).not.toContain(homeCopy(lang).slow);
+    }
   });
 
   it("没有 root 或样式表时让构建失败", () => {
@@ -109,20 +127,38 @@ describe("withHomeSkeleton", () => {
     expect(() => withHomeSkeleton(built.replace('<div id="root"></div>', ""), "zh", homeCopy("zh"), hero)).toThrow(/root/);
   });
 
+  const block = (css: string, media: string) => {
+    const i = css.indexOf(media);
+    expect(i, media).toBeGreaterThanOrEqual(0);
+    let depth = 0;
+    let j = css.indexOf("{", i);
+    const start = j;
+    do {
+      if (css[j] === "{") depth++;
+      if (css[j] === "}") depth--;
+      j++;
+    } while (depth > 0);
+    return css.slice(start + 1, j - 1);
+  };
+
+  it("英文界面的站名、副标题和 home.css 的 :lang(en) 一致；按界面语言写，英文浏览器打开 / 拿到的是中文外壳", () => {
+    const phone = "@media (max-width: 768px)";
+    for (const [name, real, boot] of [
+      ["base", homeCss, bootCss],
+      ["手机", block(homeCss, phone), block(bootCss, phone.replace(": ", ":"))],
+    ]) {
+      const title = /:lang\(en\) \.home-title\s*\{\s*--track:\s*(\d+px);\s*font-size:\s*(\d+px)/.exec(real)!;
+      const track = /:lang\(en\) \.home-subtitle,[^{]*\{\s*--track:\s*(\d+px)/.exec(real)![1];
+      expect(boot, `${name} 站名`).toContain(
+        `html[data-ui-lang="en"] .fj-boot-title{font-size:${title[2]};letter-spacing:${title[1]};padding-left:${title[1]}}`,
+      );
+      expect(boot, `${name} 副标题`).toContain(
+        `html[data-ui-lang="en"] .fj-boot-tagline{letter-spacing:${track};padding-left:${track}}`,
+      );
+    }
+  });
+
   it("站名字号、字距与搜索框高度和 home.css 一致：改了那边没改这边，换上来时会跳", () => {
-    const block = (css: string, media: string) => {
-      const i = css.indexOf(media);
-      expect(i, media).toBeGreaterThanOrEqual(0);
-      let depth = 0;
-      let j = css.indexOf("{", i);
-      const start = j;
-      do {
-        if (css[j] === "{") depth++;
-        if (css[j] === "}") depth--;
-        j++;
-      } while (depth > 0);
-      return css.slice(start + 1, j - 1);
-    };
     const prop = (css: string, selector: string, name: string) =>
       new RegExp(`(?:^|[}\\s])${selector.replace(".", "\\.")}\\s*\\{[^}]*?(?<=[;{\\s])${name}:\\s*([^;}]+)`).exec(css)?.[1].trim();
     const tiers: [string, string, string][] = [
