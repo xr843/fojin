@@ -9,6 +9,7 @@
  *
  * Conversion is OpenCC's 1 char → 1 char mapping (same lib the citation matcher
  * already folds with), so offsets are preserved and non-Han text is untouched.
+ * Text already in the target script comes back as is (see toHant).
  */
 import * as OpenCC from "opencc-js";
 import { scriptForLanguage, type HanScript } from "./hanLocale";
@@ -19,13 +20,32 @@ const toTraditional = OpenCC.Converter({ from: "cn", to: "tw" });
 export { scriptForLanguage };
 export type { HanScript };
 
+/** 转换前后有几个字不同 */
+function changed(text: string, convert: (s: string) => string): number {
+  const out = Array.from(convert(text));
+  return Array.from(text).reduce((n, ch, i) => n + (ch === out[i] ? 0 : 1), 0);
+}
+
+/** 繁简同形、OpenCC 按现代用法转错的佛教用词 */
+const HANT_FIXES: Array<[string, string]> = [["佈施", "布施"], ["佔察", "占察"], ["唸", "念"]]; // i18n-exempt — 文字校正规则
+
+/**
+ * 给繁体界面用。CBETA 的经名、经文本来就是繁体，再按「简→繁」转一遍会改错一字两用的字：
+ * 「若人欲了知」→「若人慾了知」、「毘婆尸佛經」→「毘婆屍佛經」、「占察」→「佔察」（2026-12-17 线上实测，
+ * 11,648 部经名里有 181 部变样）。所以先数两边的证据：繁体字不比简体字少，就是繁体，原样返回。
+ * 「著」简体也用（著作、无著），不算繁体的证据。
+ */
+function toHant(text: string): string {
+  const traditional = changed(text.replace(/著/g, ""), toSimplified); // i18n-exempt — 文字校正规则
+  if (traditional > 0 && traditional >= changed(text, toTraditional)) return text;
+  return HANT_FIXES.reduce((s, [wrong, right]) => s.split(wrong).join(right), toTraditional(text));
+}
+
 /** Convert `text` into the Han script matching `language`. */
 export function localizeHan(text: string, language: string): string {
   if (!text) return text;
   try {
-    return scriptForLanguage(language) === "traditional"
-      ? toTraditional(text)
-      : toSimplified(text);
+    return scriptForLanguage(language) === "traditional" ? toHant(text) : toSimplified(text);
   } catch {
     // Never let a converter hiccup blank out a title.
     return text;

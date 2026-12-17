@@ -43,6 +43,32 @@ describe("localizeHan", () => {
     expect(localizeHan("大方广佛华严经", "zh-TW")).toBe("大方廣佛華嚴經");
   });
 
+  it.each([
+    "毘婆尸佛經", // → 毘婆屍佛經
+    "若人欲了知，三世一切佛，應觀法界性，一切唯心造。", // → 若人慾了知
+    "愚癡迷惑，動靜二相，了然不生。", // → 愚痴、瞭然
+    "占察善惡業報經", // → 佔察
+    "羅云忍辱經", // → 羅雲（羅云＝羅睺羅）
+    "律二十二明了論", // → 明瞭
+    "金剛暎卷上", // → 捲上
+    "佛說布施經", // → 佈施
+    "百癡禪師語錄", // → 百痴（人名）
+  ])("zh-Hant：本来就是繁体的原样显示，不再按「简→繁」转一遍改错字：%s", (s) => {
+    expect(localizeHan(s, "zh-Hant")).toBe(s);
+  });
+
+  it("zh-Hant：简体仍照常转；「著」两边都用，不算繁体的证据", () => {
+    expect(localizeHan("执著", "zh-Hant")).toBe("執著");
+    expect(localizeHan("无著菩萨造", "zh-Hant")).toBe("無著菩薩造");
+    expect(localizeHan("僧祐著《出三藏记集》，录译经始末", "zh-Hant")).toBe("僧祐著《出三藏記集》，錄譯經始末");
+  });
+
+  it("zh-Hant：繁简同形的佛教用词不按现代用法转", () => {
+    expect(localizeHan("布施", "zh-Hant")).toBe("布施");
+    expect(localizeHan("占察", "zh-Hant")).toBe("占察");
+    expect(localizeHan("念诵仪轨", "zh-Hant")).toBe("念誦儀軌");
+  });
+
   it("leaves text with no Han characters untouched", () => {
     expect(localizeHan("T0279", "zh")).toBe("T0279");
     expect(localizeHan("", "zh")).toBe("");
