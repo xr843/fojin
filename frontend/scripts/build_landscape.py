@@ -14,7 +14,8 @@
 1.0–1.9，靠黑色描边硬撑。这里按亮度曲线整体压到夜里（文字区相对亮度中位约 0.05），
 日轮改成月轮；改曲线后要重新量 HomePage 每一类文字的对比度，底线 4.5。
 
-为什么出 10 位 AVIF：夜空是大片暗部渐变，8 位 WebP 会压出方块和色带。WebP 只给不支持
+为什么出 10 位 AVIF：夜空是大片暗部渐变，8 位 WebP 会压出方块和色带。色度用 4:2:0
+（AV1 Main profile，各家解码器都必须支持）：CSS 的 image-set 只按格式选，解不开不会退回 WebP。WebP 只给不支持
 AVIF 的旧浏览器兜底（home.css 里用 @supports 选）。
 ⚠️ 别用 ImageMagick 的 `convert -quality` 导 WebP：本机实测 85 / 90 / 94 输出字节完全相同，
 参数没生效，旧版那张发糊的底图就是这么来的。
@@ -33,13 +34,14 @@ SRC = ROOT / "public/landscape-bg.png"
 OUT = ROOT / "src/assets"
 
 # 留下的四只大鸟：(中心 x, 中心 y, 半宽, 半高) → 新中心。坐标都是原图像素。
-# 新位置要同时满足：y ≤ 225（1280×650 到 2560×1300 各档，搜索框上沿都在它下面）、
-# 右缘 x ≤ 440（430 宽的手机画面左界约在 x=445，鸟整只在画外，不会露半只贴在屏幕边上）。
+# 新位置是算出来的：取 34 种窗口（320×640 到 2560×1300）× 中英文 × 有无阅读记录共 136 种
+# 情形，把站名、副标题、搜索框、经句等的占位换算回原图坐标，四只鸟在每一种里都不碰任何内容。
+# 能用的地方只有「x ≤ 120」的左缘和「y ≈ 152」的一条，别凭眼睛往右或往下挪。
 BIRDS_KEPT = [
-    ((222, 239, 17, 12), (160, 190)),
-    ((290, 286, 20, 10), (225, 214)),
-    ((384, 268, 15, 8), (325, 203)),
-    ((485, 178, 14, 12), (426, 150)),
+    ((222, 239, 17, 12), (120, 178)),
+    ((290, 286, 20, 10), (98, 216)),
+    ((384, 268, 15, 8), (262, 152)),
+    ((485, 178, 14, 12), (186, 152)),
 ]  # fmt: skip
 # 修掉的小鸟。
 BIRDS = [
@@ -124,7 +126,7 @@ def export(name: str, img: np.ndarray, crf: int, webp_quality: int) -> None:
         subprocess.run(
             [
                 "ffmpeg", "-loglevel", "error", "-y", "-i", str(png),
-                "-vf", "scale=out_color_matrix=bt709:out_range=full:flags=accurate_rnd+full_chroma_int+full_chroma_inp,format=yuv444p10le",
+                "-vf", "scale=out_color_matrix=bt709:out_range=full:flags=accurate_rnd+full_chroma_int+full_chroma_inp,format=yuv420p10le",
                 "-c:v", "libaom-av1", "-still-picture", "1", "-crf", str(crf), "-b:v", "0", "-cpu-used", "1",
                 "-color_range", "pc", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "iec61966-2-1",
                 str(avif),

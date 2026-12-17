@@ -370,7 +370,7 @@
   padding: 0 6px;
   border: none;
   background: transparent;
-  color: var(--fj-ink-muted);
+  color: var(--fj-ink-light); /* ink-muted 在山水上只有 4.2:1 */
   font: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -967,7 +967,8 @@
 :root[data-theme="dark"] .home-daily,
 :root[data-theme="dark"] .home-daily:hover { color: #f0e8d8; }
 :root[data-theme="dark"] .home-daily:hover { background: rgba(74, 65, 51, 0.5); }
-:root[data-theme="dark"] .home-daily-source { color: #d8cdb8; }
+/* 手机上经名常压在月轮上，#d8cdb8 只有 4.0:1 */
+:root[data-theme="dark"] .home-daily-source { color: #e9e0cf; }
 @media (min-width: 769px) and (max-height: 820px) {
   .home-daily { margin: -4px auto 12px; }
   .home-daily-text { font-size: 20px; }
