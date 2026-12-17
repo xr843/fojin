@@ -798,9 +798,9 @@
   }
   /* nowrap 挡不住 <wbr>（PhraseText 插的断行点），单行时要关掉 */
   .home-feature-desc wbr { display: none; }
-  /* 给小津让位：它的左缘比说明右缘多进来 39–41px。只让后三行——前两行在它上方，
+  /* 给小津让位：它的左缘比说明右缘多进来 39–41px。问答那行不让：它在小津上方，
      长问题不值得为此截短 */
-  .home-feature-card:nth-child(n + 3) .home-feature-desc { margin-right: 46px; }
+  .home-feature-card:nth-child(n + 2) .home-feature-desc { margin-right: 46px; }
 
   /* 右边让出小津的位置（fixed 在右下，宽 54–62px）：常见手机一打开，它正好停在这条提示
      的高度，原先把关闭钮整个盖住了 */

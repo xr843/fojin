@@ -18,15 +18,18 @@ function glue(chunk: string): string {
  * 写上 `word-break: keep-all`。
  *
  * 按词换行比逐字换行费地方，个别句子会多出一行、被行数上限截掉句尾。这时退回逐字换行：
- * 宁可切开一个词，也不要丢字。
+ * 宁可切开一个词，也不要丢字。逐字也放不下的（长释义），句尾反正要省略，仍按词换行。
  */
 export default function PhraseText({ text, className }: { text: string; className: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const box = ref.current;
     if (!box) return;
+    const overflows = () => box.scrollHeight > box.clientHeight + 1;
     box.style.wordBreak = "";
-    if (box.scrollHeight > box.clientHeight + 1) box.style.wordBreak = "normal";
+    if (!overflows()) return;
+    box.style.wordBreak = "normal";
+    if (overflows()) box.style.wordBreak = "";
   }, [text]);
 
   return (

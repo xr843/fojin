@@ -22,11 +22,11 @@ describe("PhraseText", () => {
 
   describe("按词换行放不下时", () => {
     afterEach(() => vi.restoreAllMocks());
-    /** 假装：按词断要 3 行（52px），逐字断要 2 行（35px），盒子高 35px */
-    const layout = (byWord: number) => {
+    /** 假装：盒子高 35px（两行）；按词断、逐字断各要多高由参数定 */
+    const layout = (byWord: number, byChar = 35) => {
       vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(35);
       vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
-        return this.style.wordBreak === "normal" ? 35 : byWord;
+        return this.style.wordBreak === "normal" ? byChar : byWord;
       });
     };
     const box = (c: HTMLElement) => c.querySelector<HTMLElement>(".d")!;
@@ -35,6 +35,12 @@ describe("PhraseText", () => {
       layout(52);
       const { container } = render(<PhraseText className="d" text="《楞伽经》「自心现境界」的思想有多深？" />);
       expect(box(container).style.wordBreak).toBe("normal");
+    });
+
+    it("逐字也放不下（长释义）就仍按词断：反正句尾要省略，别再白白切开词", () => {
+      layout(70, 52);
+      const { container } = render(<PhraseText className="d" text="佛性 — 佛者觉悟也，一切众生皆有觉悟之性，名为佛性" />);
+      expect(box(container).style.wordBreak).toBe("");
     });
 
     it("放得下就不动；换了一句要重新量", () => {

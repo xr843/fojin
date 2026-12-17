@@ -14,7 +14,7 @@ import { getStats, getFilters, getSearchSuggestItems, getHomeShowcase } from "..
 import { askQueryFrom, buildHomeSuggestOptions, itemsFromSuggestResponse, type SuggestGroup } from "./homeSuggest";
 import { getLangName } from "../utils/sourceUrls";
 import { getReadingHistory } from "../utils/readingHistory";
-import { fitSourceNames, isChineseUI, pickHan, questionPool, sourceNamePool } from "./homeShowcase";
+import { fitSourceNames, isChineseUI, pickHan, questionPool, sourceNamePool, staticQuery } from "./homeShowcase";
 import { useAuthStore } from "../stores/authStore";
 import { PHONE_VIEWPORT_QUERY, useNarrowViewport } from "../hooks/useNarrowViewport";
 import "../styles/home.css"; // mobile-responsive v2.1
@@ -150,12 +150,11 @@ export default function HomePage() {
   // 五张功能卡与顶部导航一一对应、同顺序：AI 问答 · 读经 · 佛学辞典 · 数据源 · 佛教史
   // （2026-11-03 按 30 天真实使用重排，读经取代经典专题）。核对经文、佛教地理不在导航，
   // 卡片也不放；/verify、/map、/collections 路由仍可直达。导航增减时这里同步改。
-  // 卡上写什么，链接就带什么（?q=）。英文界面没有随机内容，但静态文案本身就是一个问题、
-  // 一个词条，同样带去；中文静态文案写的是「例如：…」，只在取数失败时出现，不带。
+  // 卡上写什么，链接就带什么（?q=）。
   const lastRead = recentReading[0];
   const english = !isChineseUI(lang);
-  const question = sc.chat ?? (english ? t("home.feature_chat_desc") : null);
-  const term = sc.dict?.term ?? (english ? t("home.feature_dict_desc").split(" — ")[0] : null);
+  const question = sc.chat ?? staticQuery(t("home.feature_chat_desc"), lang);
+  const term = sc.dict?.term ?? staticQuery(t("home.feature_dict_desc"), lang);
   const cards = [
     {
       key: "chat",
@@ -192,8 +191,8 @@ export default function HomePage() {
         ? t("home.sc_sources_names", {
             sources: sc.sources.count.toLocaleString(),
             // 中文说明只在词与词之间换行，「667 个来源 ·」占掉第一行，名字只有第二行可用（平板
-            // 一行约 10 个字）；手机整句就一行。英文按空格换行，两行连着用，放得下更长的
-            names: fitSourceNames(sc.sources.names, english && !phone ? 14 : 9.5).join(english ? ", " : "、"),
+            // 一行约 10 个字）。英文按空格换行，两行连着用，放得下更长的；手机整句就一行
+            names: fitSourceNames(sc.sources.names, english ? (phone ? 11 : 14) : 9.5).join(english ? ", " : "、"),
           })
         : t("home.feature_sources_desc"),
     },

@@ -154,10 +154,10 @@ describe("手机（≤768px）", () => {
     expect(phone).toMatch(/\.home-feature-desc wbr\s*\{\s*display:\s*none/);
   });
 
-  it("后三行右侧给小津让位：常见手机一打开它就停在辞典那一行上，原先会盖住释义末尾三四个字", () => {
+  it("问答以下各行右侧给小津让位：常见手机一打开它就停在辞典那一行上，原先会盖住释义末尾三四个字", () => {
     const css = readFileSync(resolve(__dirname, "../styles/home.css"), "utf-8");
     const phone = css.slice(css.indexOf("@media (max-width: 768px)"));
-    const gap = phone.match(/\.home-feature-card:nth-child\(n \+ 3\) \.home-feature-desc\s*\{\s*margin-right:\s*(\d+)px/);
+    const gap = phone.match(/\.home-feature-card:nth-child\(n \+ 2\) \.home-feature-desc\s*\{\s*margin-right:\s*(\d+)px/);
     expect(Number(gap?.[1])).toBeGreaterThanOrEqual(41); // 小津左缘比说明右缘多进来 39–41px（320–600 宽实测）
   });
 });

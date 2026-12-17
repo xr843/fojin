@@ -33,6 +33,14 @@ export function pickHan(original: string, hans: string | null | undefined, langu
   return hans || original;
 }
 
+/**
+ * 静态文案能带去的 ?q=。英文界面没有随机内容，文案本身就是一个问题，或「词条 — 释义」；
+ * 中文文案写的是「例如：…」，只在取数失败时出现，不带——英文文案没加载到、退回中文时同理。
+ */
+export function staticQuery(text: string, language: string): string | null {
+  return isChineseUI(language) || /[\u3400-\u9fff]/.test(text) ? null : text.split(" — ")[0];
+}
+
 /** 估算显示宽度：CJK/全角按 1，其余（拉丁字母、数字、空格）按约半格。 */
 function displayWidth(s: string): number {
   let w = 0;

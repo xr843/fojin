@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitSourceNames, pickHan, questionPool, sourceNamePool } from "./homeShowcase";
+import { fitSourceNames, pickHan, questionPool, sourceNamePool, staticQuery } from "./homeShowcase";
 
 describe("pickHan", () => {
   it("简体界面用简体版", () => {
@@ -59,6 +59,16 @@ describe("卡片内容按界面语言取", () => {
     expect(questionPool(oldChat, "zh-Hant")).toEqual(chat.questions);
     expect(sourceNamePool(oldSources, "zh")).toEqual(["天台教學辭典"]);
     expect(sourceNamePool(oldSources, "en")).toEqual([]);
+  });
+
+  it("英文静态文案写着的问题、词条可以带去；中文的「例如：…」不带", () => {
+    expect(staticQuery('What does "form is emptiness" mean?', "en")).toBe('What does "form is emptiness" mean?');
+    expect(staticQuery("prajñā — wisdom, clear insight", "en")).toBe("prajñā");
+    expect(staticQuery("例如：「心经」中「色即是空」是什么意思？", "zh")).toBeNull();
+  });
+
+  it("英文文案没加载到、退回中文时也不带，免得拿一整句「例如：…」去查辞典", () => {
+    expect(staticQuery("例如：「般若」——照见诸法实相的智慧", "en")).toBeNull();
   });
 
   it("没有数据时返回空数组", () => {
