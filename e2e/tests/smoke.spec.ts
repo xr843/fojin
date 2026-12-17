@@ -21,7 +21,12 @@ test("home page loads without fatal console errors", async ({ page }) => {
     fatal.push(text);
   });
   await page.goto("/");
-  await expect(page.locator("#root")).not.toBeEmpty();
+  // Not "#root is non-empty": the home shell ships a static skeleton inside
+  // #root (frontend/src/seo/homeShell.ts), so that holds even when React never
+  // starts. Assert on something only the mounted page renders, and that the
+  // skeleton is gone.
+  await expect(page.locator(".home-feature-card")).toHaveCount(5, { timeout: 20_000 });
+  await expect(page.locator(".fj-boot")).toHaveCount(0);
   expect(fatal, `fatal console errors:\n${fatal.join("\n")}`).toHaveLength(0);
 });
 

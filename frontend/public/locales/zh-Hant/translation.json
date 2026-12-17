@@ -452,6 +452,7 @@
   "auth.register_btn": "注 冊",
   "home.search_placeholder": "輸入經名、譯者、宗派，或貼一句經文查出處",
   "home.search_placeholder_short": "經名、譯者，或貼一句經文",
+  "home.boot_slow": "網路有點慢，還在載入。一直沒反應的話，請重新整理頁面。",
   "home.search_label": "搜尋佛教典籍",
   "home.search_btn": "搜尋",
   "home.suggest_group_title": "經名",

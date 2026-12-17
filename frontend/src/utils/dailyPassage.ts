@@ -7,6 +7,7 @@
  */
 import passages from "../data/dailyPassages.json";
 import festivals from "../data/dailyFestivals.json";
+import passageFonts from "../data/dailyPassageFonts.json";
 import { scriptForLanguage } from "./hanLocale";
 import { lunarParts } from "./lunar";
 
@@ -95,6 +96,21 @@ export function passageFontFamily(lang: string): string {
   return scriptForLanguage(lang) === "traditional"
     ? '"FoJin Daily Kai", "Noto Serif SC", serif'
     : '"FoJin Daily Brush", "FoJin Daily Kai", "Noto Serif SC", serif';
+}
+
+const FONT_FILES = new Map<DailyPassage, { hans: string; hant: string }>();
+DAILY_PASSAGES.forEach((p, i) => passageFonts.daily[i] && FONT_FILES.set(p, passageFonts.daily[i]));
+DAILY_FESTIVALS.forEach((p, i) => passageFonts.festivals[i] && FONT_FILES.set(p, passageFonts.festivals[i]));
+
+/**
+ * 只含这一句的字的字体文件（5–13 KB，backend/scripts/build_daily_fonts.py 生成），首页用。
+ * 首页一天只显示一句，原先为它下整池两份共 270 KB，慢网下毛笔字要十几秒才换上来。
+ * 文件名是内容哈希。不在经句池里的返回 null。/daily 与分享图仍用 passageFontFamily。
+ */
+export function passageFontFile(p: DailyPassage, lang: string): string | null {
+  const f = FONT_FILES.get(p);
+  if (!f) return null;
+  return `/fonts/daily/${scriptForLanguage(lang) === "traditional" ? f.hant : f.hans}.woff2`;
 }
 
 /** 一行放得下就单行显示（桌面）；超过这个字数（含引号标点）按分句换行。 */
