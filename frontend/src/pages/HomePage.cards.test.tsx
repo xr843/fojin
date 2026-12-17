@@ -10,6 +10,7 @@ import i18n from "../i18n";
 import enTranslation from "../../public/locales/en/translation.json";
 import zhHantTranslation from "../../public/locales/zh-Hant/translation.json";
 import { phoneViewport } from "../test/mockMatchMedia";
+import { getHomeShowcase } from "../api/client";
 import HomePage from "./HomePage";
 
 const SHOWCASE = {
@@ -83,13 +84,47 @@ describe("显示什么就带什么去", () => {
     expect(sources.desc).toContain("天台教學辭典");
   });
 
-  it("英文：五张卡没有一个汉字；静态例句不带 ?q=", async () => {
+  it("英文：五张卡没有一个汉字；静态文案写着一个问题、一个词条，点进去就是它们", async () => {
     await i18n.changeLanguage("en");
     const { container } = renderHome();
     await screen.findByText(/Tiantai Teachings Dictionary/);
     const all = cards(container);
     for (const c of all) expect(c.text).not.toMatch(/[一-鿿]/);
-    expect(all.map((c) => c.href)).toEqual(["/chat", "/read", "/dictionary", "/sources", "/history"]);
+    expect(all[0].desc).toMatch(/\?$/);
+    expect(all[0].href).toBe(`/chat?q=${all[0].desc}`);
+    expect(all[2].desc).toMatch(/^prajñā — /);
+    expect(all.slice(1).map((c) => c.href)).toEqual(["/read", "/dictionary?q=prajñā", "/sources", "/history"]);
+  });
+
+  it("中文静态文案带着「例如：」，不是一个能直接问的问题，不带 ?q=", async () => {
+    vi.mocked(getHomeShowcase).mockRejectedValueOnce(new Error("503"));
+    const { container } = renderHome();
+    await waitFor(() => expect(getHomeShowcase).toHaveBeenCalled());
+    expect(cards(container)[0]).toMatchObject({ href: "/chat", desc: expect.stringContaining("例如") });
+  });
+});
+
+/** 线上 2026-12-17 的 12 个名字。中文说明只在词与词之间换行，「667 个来源 ·」占掉第一行，名字只有第二行可用。 */
+const LIVE_NAMES = [
+  "巴利专名辞典", "亚洲典籍图书馆", "BuddhaNexus 平行语料", "Hopkins 藏梵英辞典", "天台教学辞典", "韩国民族文化大百科全书",
+  "佛光大辞典数位版", "佛光山电子大藏经", "犍陀罗语辞典", "旭日全球佛教研究网络出版物", "84000 藏传佛典翻译", "Gotama AI 早期佛教AI平台",
+];
+
+describe("数据源卡：名字要在一行里放完，不许出现「巴利专名辞典、…」", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each(Array.from({ length: 16 }, (_, i) => (i + 0.5) / 16))("随机数 %f", async (r) => {
+    vi.spyOn(Math, "random").mockReturnValue(r);
+    vi.mocked(getHomeShowcase).mockResolvedValueOnce({
+      ...SHOWCASE,
+      sources: { ...SHOWCASE.sources, names_i18n: LIVE_NAMES.map((n) => ({ hans: n, hant: n, en: n })) },
+    });
+    const { container, unmount } = renderHome();
+    await waitFor(() => expect(cards(container)[3].desc).toContain("667"));
+    const name = cards(container)[3].desc.split(" · ")[1];
+    expect(LIVE_NAMES).toContain(name); // 正好一个完整的名字，没有拼第二个
+    expect([...name].reduce((w, c) => w + (/[\u3400-\u9fff]/.test(c) ? 1 : 0.55), 0)).toBeLessThanOrEqual(9.5);
+    unmount();
   });
 });
 
@@ -117,6 +152,13 @@ describe("手机（≤768px）", () => {
     const phone = css.slice(css.indexOf("@media (max-width: 768px)"));
     expect(phone).toMatch(/\.home-feature-desc\s*\{[^}]*white-space:\s*nowrap/);
     expect(phone).toMatch(/\.home-feature-desc wbr\s*\{\s*display:\s*none/);
+  });
+
+  it("后三行右侧给小津让位：常见手机一打开它就停在辞典那一行上，原先会盖住释义末尾三四个字", () => {
+    const css = readFileSync(resolve(__dirname, "../styles/home.css"), "utf-8");
+    const phone = css.slice(css.indexOf("@media (max-width: 768px)"));
+    const gap = phone.match(/\.home-feature-card:nth-child\(n \+ 3\) \.home-feature-desc\s*\{\s*margin-right:\s*(\d+)px/);
+    expect(Number(gap?.[1])).toBeGreaterThanOrEqual(41); // 小津左缘比说明右缘多进来 39–41px（320–600 宽实测）
   });
 });
 

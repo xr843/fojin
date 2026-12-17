@@ -5,7 +5,7 @@ import { scriptForLanguage } from "../utils/hanLocale";
  * 首页功能卡预览文字的小工具（纯函数，便于测试）。
  *
  * 三种界面语言各用各的文字：简体、繁体取后端转好的对应字段（首页不加载 OpenCC），
- * 英文界面不显示中文问题与释义，改用英文静态文案。后端字段缺失（滚动部署、旧缓存）时，
+ * 英文界面不显示中文问题与释义，改用英文静态文案（本身就是一个问题、一个词条）。后端字段缺失（滚动部署、旧缓存）时，
  * 中文界面退回原字段，英文界面返回空、由调用方用静态文案。
  */
 
@@ -41,11 +41,11 @@ function displayWidth(s: string): number {
 }
 
 /**
- * 数据源卡：从随机抽到的名字里依次取，总宽不超过 budget（约等于两行减去「667 个来源 ·」前缀），
+ * 数据源卡：从打乱的名字里依次取，总宽不超过 budget（「667 个来源 ·」之外还放得下多少字），
  * 至少保留一个。此前固定取 3 个，经常在第二行中途被省略号切断成「8400…」。
  * 打头的名字自己就超宽时跳过，先用后面放得下的；全都放不下才给第一个，由样式截断。
  */
-export function fitSourceNames(names: string[], budget = 14): string[] {
+export function fitSourceNames(names: string[], budget: number): string[] {
   const start = Math.max(0, names.findIndex((n) => displayWidth(n) <= budget));
   const out: string[] = [];
   let used = 0;

@@ -75,10 +75,11 @@ export default function HomePage() {
   const lang = i18n.language;
   const sc = useMemo(() => {
     const at = (r: number, len: number) => Math.floor(r * len) % Math.max(1, len);
-    // Deterministic seeded shuffle → take n. Uses only the passed seed (pure),
-    // so the source names are a fully-random distinct sample per load, not an
-    // overlapping sliding window.
-    const sample = (arr: string[], n: number, seed: number): string[] => {
+    // Deterministic seeded shuffle. Uses only the passed seed (pure), so the
+    // source names come in a fully-random order per load, not an overlapping
+    // sliding window. The whole pool goes to fitSourceNames, which takes the
+    // first one(s) that fit the card.
+    const shuffle = (arr: string[], seed: number): string[] => {
       const a = arr.slice();
       let s = Math.floor(seed * 2 ** 31) || 1;
       const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
@@ -86,14 +87,14 @@ export default function HomePage() {
         const j = Math.floor(rnd() * (i + 1));
         [a[i], a[j]] = [a[j], a[i]];
       }
-      return a.slice(0, n);
+      return a;
     };
     const questions = questionPool(showcase?.chat, lang);
     const terms = isChineseUI(lang) ? showcase?.dictionary?.terms ?? [] : [];
     const names = sourceNamePool(showcase?.sources, lang);
     return {
       sources: showcase?.sources && names.length
-        ? { count: showcase.sources.sources, names: sample(names, 3, rand.sources) }
+        ? { count: showcase.sources.sources, names: shuffle(names, rand.sources) }
         : null,
       chat: questions.length ? questions[at(rand.chat, questions.length)] : null,
       dict: terms.length ? terms[at(rand.dict, terms.length)] : null,
@@ -149,15 +150,19 @@ export default function HomePage() {
   // 五张功能卡与顶部导航一一对应、同顺序：AI 问答 · 读经 · 佛学辞典 · 数据源 · 佛教史
   // （2026-11-03 按 30 天真实使用重排，读经取代经典专题）。核对经文、佛教地理不在导航，
   // 卡片也不放；/verify、/map、/collections 路由仍可直达。导航增减时这里同步改。
-  // 卡上写什么，链接就带什么：说明来自随机内容时才带 ?q=，静态文案时不带。
+  // 卡上写什么，链接就带什么（?q=）。英文界面没有随机内容，但静态文案本身就是一个问题、
+  // 一个词条，同样带去；中文静态文案写的是「例如：…」，只在取数失败时出现，不带。
   const lastRead = recentReading[0];
+  const english = !isChineseUI(lang);
+  const question = sc.chat ?? (english ? t("home.feature_chat_desc") : null);
+  const term = sc.dict?.term ?? (english ? t("home.feature_dict_desc").split(" — ")[0] : null);
   const cards = [
     {
       key: "chat",
-      to: sc.chat ? `/chat?q=${encodeURIComponent(sc.chat)}` : "/chat",
+      to: question ? `/chat?q=${encodeURIComponent(question)}` : "/chat",
       icon: <AskIcon />,
       title: t("home.feature_chat_title"),
-      desc: sc.chat ?? t("home.feature_chat_desc"),
+      desc: question ?? t("home.feature_chat_desc"),
     },
     {
       // 有本地阅读记录就直达上次读到的卷，否则去 /read
@@ -171,7 +176,7 @@ export default function HomePage() {
     },
     {
       key: "dict",
-      to: sc.dict ? `/dictionary?q=${encodeURIComponent(sc.dict.term)}` : "/dictionary",
+      to: term ? `/dictionary?q=${encodeURIComponent(term)}` : "/dictionary",
       icon: <DictIcon />,
       title: t("home.feature_dict_title"),
       desc: sc.dict
@@ -186,8 +191,9 @@ export default function HomePage() {
       desc: sc.sources
         ? t("home.sc_sources_names", {
             sources: sc.sources.count.toLocaleString(),
-            // 手机一行要容下「667 个来源 ·」，给名字留的宽度比桌面两行少
-            names: fitSourceNames(sc.sources.names, phone ? 9 : 14).join(isChineseUI(lang) ? "、" : ", "),
+            // 中文说明只在词与词之间换行，「667 个来源 ·」占掉第一行，名字只有第二行可用（平板
+            // 一行约 10 个字）；手机整句就一行。英文按空格换行，两行连着用，放得下更长的
+            names: fitSourceNames(sc.sources.names, english && !phone ? 14 : 9.5).join(english ? ", " : "、"),
           })
         : t("home.feature_sources_desc"),
     },
@@ -294,9 +300,7 @@ export default function HomePage() {
             >
               {c.icon}
               <div className="home-feature-title">{c.title}</div>
-              <div className="home-feature-desc">
-                <PhraseText text={c.desc} />
-              </div>
+              <PhraseText className="home-feature-desc" text={c.desc} />
             </Link>
           ))}
         </div>

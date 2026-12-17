@@ -16,9 +16,9 @@ test.describe("首页", () => {
   test("页面包含功能卡片", async ({ page }) => {
     await page.goto("/");
 
-    // 应有 4 个功能卡片（数据源、知识图谱、AI 问答、收藏集）
+    // 五张功能卡：AI 问答、读经、佛学辞典、数据源、佛教史长卷
     const featureCards = page.locator(".home-feature-card");
-    await expect(featureCards).toHaveCount(4);
+    await expect(featureCards).toHaveCount(5);
   });
 
   test("页面包含统计数据区域", async ({ page }) => {
@@ -31,17 +31,17 @@ test.describe("首页", () => {
   test("导航栏显示站点标题", async ({ page }) => {
     await page.goto("/");
 
-    // "佛津" 标题应可见
-    await expect(page.getByText("佛津")).toBeVisible();
+    // 页面上「佛津」不止一处（主标题、页脚），限定到顶栏
+    await expect(page.locator(".header-logo")).toHaveText("佛津");
   });
 
   test("点击功能卡片可导航", async ({ page }) => {
     await page.goto("/");
 
-    // 点击第一个功能卡片（数据源）应导航到 /sources
+    // 点击第一个功能卡片（AI 问答）应导航到 /chat
     const firstCard = page.locator(".home-feature-card").first();
     await firstCard.click();
 
-    await expect(page).toHaveURL(/\/sources/);
+    await expect(page).toHaveURL(/\/chat/);
   });
 });

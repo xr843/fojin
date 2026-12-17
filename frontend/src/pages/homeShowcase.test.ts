@@ -16,19 +16,19 @@ describe("pickHan", () => {
 
 describe("fitSourceNames", () => {
   it("两个短名能放下就都放", () => {
-    expect(fitSourceNames(["CBETA", "佛光大辞典", "SuttaCentral 巴利三藏"])).toEqual(["CBETA", "佛光大辞典"]);
+    expect(fitSourceNames(["CBETA", "佛光大辞典", "SuttaCentral 巴利三藏"], 9.5)).toEqual(["CBETA", "佛光大辞典"]);
   });
   it("第一个名字就很长时只放这一个，不再拼第二个", () => {
-    expect(fitSourceNames(["佛光山电子大藏经", "巴利专名辞典", "CBETA"])).toEqual(["佛光山电子大藏经"]);
+    expect(fitSourceNames(["佛光山电子大藏经", "巴利专名辞典", "CBETA"], 9.5)).toEqual(["佛光山电子大藏经"]);
   });
   it("排在前面的名字太长、一个都放不下时，先用后面放得下的，免得卡片上是半截名字", () => {
-    expect(fitSourceNames(["Gotama AI 早期佛教人工智能研究平台与语料库", "犍陀罗语辞典"])).toEqual(["犍陀罗语辞典"]);
+    expect(fitSourceNames(["Gotama AI 早期佛教人工智能研究平台与语料库", "犍陀罗语辞典"], 9.5)).toEqual(["犍陀罗语辞典"]);
   });
   it("全都太长时仍给一个，由样式截断", () => {
-    expect(fitSourceNames(["旭日全球佛教研究网络出版物与资料汇编"])).toEqual(["旭日全球佛教研究网络出版物与资料汇编"]);
+    expect(fitSourceNames(["旭日全球佛教研究网络出版物与资料汇编"], 9.5)).toEqual(["旭日全球佛教研究网络出版物与资料汇编"]);
   });
   it("空数组返回空", () => {
-    expect(fitSourceNames([])).toEqual([]);
+    expect(fitSourceNames([], 9.5)).toEqual([]);
   });
 });
 

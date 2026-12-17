@@ -107,7 +107,20 @@ async def test_question_pools_stay_index_aligned(seeded_db):
     out = await get_home_showcase(seeded_db, redis=None)
     zh, hant = out["chat"]["questions"], out["chat"]["questions_hant"]
     assert len(zh) == len(hant)
-    assert [home_showcase._s2t.convert(q) for q in zh] == hant
+    assert [home_showcase._to_hant(q) for q in zh] == hant
+
+
+@pytest.mark.parametrize(("hans", "hant"), [
+    ("「念佛」念的到底是什么？", "「念佛」念的到底是什麼？"),            # OpenCC：唸佛
+    ("马鸣作《佛所行赞》有何地位？", "馬鳴作《佛所行讚》有何地位？"),    # OpenCC：佛所行贊
+    ("《占察经》讲什么？", "《占察經》講什麼？"),                      # OpenCC：佔察
+    ("布施与持戒", "布施與持戒"),                                  # OpenCC：佈施
+    ("精髓在哪里？为何众生执着？", "精髓在哪裡？為何眾生執著？"),        # 台湾字形，与站内繁体文案一致
+    ("赞宁与《宋高僧传》", "贊寧與《宋高僧傳》"),                     # 人名的「贊」不能跟着改
+])
+def test_hant_text_follows_buddhist_usage(hans, hant):
+    """繁体读者一眼就能看出错字；点进问答还会带着它去检索。"""
+    assert home_showcase._to_hant(hans) == hant
 
 
 @pytest.mark.anyio

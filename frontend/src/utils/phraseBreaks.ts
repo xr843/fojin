@@ -25,13 +25,20 @@ const BRACKETED = /[「『《〈（【][^」』》〉）】]{1,9}[」』》〉�
 /** 整段不拆的上限：平板上的卡片一行正好 9 个字 */
 const KEEP_WHOLE = 9;
 
+/** 单个汉字，或一串非汉字 */
+const CHARS = /[\u3400-\u9fff]|[^\u3400-\u9fff]+/g;
+
 let segmenter: WordSegmenter | undefined;
 
-function splitWords(run: string): string[] {
-  // 老浏览器（Firefox < 125 等）没有它：整段返回，放不下时由 overflow-wrap 按字断
+function words(text: string): string[] {
   const Ctor = (Intl as unknown as { Segmenter?: WordSegmenterCtor }).Segmenter;
-  if (!Ctor) return [run];
+  // 老浏览器（Firefox < 125 等）没有它：退回逐字可断，和浏览器默认的中文换行一样
+  if (!Ctor) return text.match(CHARS) ?? [];
   segmenter ??= new Ctor("zh", { granularity: "word" });
+  return Array.from(segmenter.segment(text), (s) => s.segment);
+}
+
+function splitWords(run: string): string[] {
   const out: string[] = [];
   const push = (piece: string) => {
     const last = out.length - 1;
@@ -40,7 +47,7 @@ function splitWords(run: string): string[] {
   };
   for (const part of run.match(BRACKETED) ?? [run]) {
     if (OPENING.test(part[0])) push(part);
-    else for (const { segment } of segmenter.segment(part)) push(segment);
+    else words(part).forEach(push);
   }
   return out;
 }

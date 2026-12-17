@@ -57,7 +57,16 @@ describe("phraseChunks：说明只在词与词之间换行", () => {
     afterEach(() => {
       intl.Segmenter = original;
     });
-    it("整句原样返回，交给浏览器按字换行", () => {
+    it("长句退回逐字可断（和浏览器默认一样），标点仍不落到行首；外文词不拆", () => {
+      intl.Segmenter = undefined;
+      const s = "阿罗汉与菩萨的终极目标Nirvana有何不同？";
+      const chunks = phraseChunks(s);
+      expect(chunks.join("")).toBe(s);
+      expect(chunks.slice(0, 3)).toEqual(["阿", "罗", "汉"]);
+      expect(chunks).toContain("Nirvana");
+      expect(chunks[chunks.length - 1]).toBe("同？");
+    });
+    it("9 字以内的一段照样整段不拆", () => {
       intl.Segmenter = undefined;
       expect(phraseChunks("从东汉到民国")).toEqual(["从东汉到民国"]);
     });

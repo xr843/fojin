@@ -1,7 +1,7 @@
-import { Fragment } from "react";
+import { Fragment, useLayoutEffect, useRef } from "react";
 import { phraseChunks } from "../utils/phraseBreaks";
 
-const HAN = /[\u3400-\u9fff]/;
+const HAN = /[㐀-鿿]/;
 
 /**
  * 段内的空格换成不可断行的：否则「667 个来源 · 巴利专名辞典」会断在间隔号前面，
@@ -10,19 +10,33 @@ const HAN = /[\u3400-\u9fff]/;
 function glue(chunk: string): string {
   if (!HAN.test(chunk)) return chunk;
   const body = chunk.trimEnd();
-  return body.replace(/ /g, "\u00a0") + chunk.slice(body.length);
+  return body.replace(/ /g, " ") + chunk.slice(body.length);
 }
 
-/** 只在词与词之间换行的短句（配合 CSS `word-break: keep-all`），见 utils/phraseBreaks.ts。 */
-export default function PhraseText({ text }: { text: string }) {
+/**
+ * 只在词与词之间换行的短说明，见 utils/phraseBreaks.ts。className 那条样式要限定行数、
+ * 写上 `word-break: keep-all`。
+ *
+ * 按词换行比逐字换行费地方，个别句子会多出一行、被行数上限截掉句尾。这时退回逐字换行：
+ * 宁可切开一个词，也不要丢字。
+ */
+export default function PhraseText({ text, className }: { text: string; className: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    box.style.wordBreak = "";
+    if (box.scrollHeight > box.clientHeight + 1) box.style.wordBreak = "normal";
+  }, [text]);
+
   return (
-    <>
+    <div ref={ref} className={className}>
       {phraseChunks(text).map((chunk, i) => (
         <Fragment key={i}>
           {i > 0 && <wbr />}
           {glue(chunk)}
         </Fragment>
       ))}
-    </>
+    </div>
   );
 }

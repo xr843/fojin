@@ -37,7 +37,20 @@ from app.services.hot_questions import get_hot_questions
 logger = logging.getLogger(__name__)
 
 _t2s = OpenCC("t2s")
-_s2t = OpenCC("s2t")
+# s2tw, not s2t: 為 / 裡 / 眾 as in the site's own zh-Hant copy and the frontend's
+# utils/hanScript.ts (cn→tw), where s2t gives 爲 / 裏 / 衆.
+_s2tw = OpenCC("s2tw")
+# OpenCC picks characters by modern usage; Buddhist texts write these differently.
+_HANT_FIXES = (("唸", "念"), ("佔察", "占察"), ("佈施", "布施"), ("複次", "復次"), ("所行贊", "所行讚"))
+
+
+def _to_hant(text: str) -> str:
+    """Traditional-script version of a card text for the zh-Hant UI."""
+    out = _s2tw.convert(text)
+    for wrong, right in _HANT_FIXES:
+        out = out.replace(wrong, right)
+    return out
+
 
 # Cache TTL for the whole aggregate, and the rotation bucket size. 15 min keeps
 # the homepage lively without hammering the DB.
@@ -146,7 +159,7 @@ async def _sources_card(db: AsyncSession) -> dict | None:
             "sources": int(sources),
             "texts": int(texts),
             "names": [zh for zh, _ in rows],
-            "names_i18n": [{"hans": _t2s.convert(zh), "hant": _s2t.convert(zh), "en": en or zh} for zh, en in rows],
+            "names_i18n": [{"hans": _t2s.convert(zh), "hant": _to_hant(zh), "en": en or zh} for zh, en in rows],
         }
     except Exception:
         logger.warning("showcase sources_card failed", exc_info=True)
@@ -165,7 +178,7 @@ async def _chat_card(db: AsyncSession, redis) -> dict | None:
             return None
         # questions_hant is index-aligned with questions: the frontend draws one
         # random index and reads whichever list matches the UI language.
-        return {"questions": pool, "questions_hant": [_s2t.convert(q) for q in pool], "question": pool[0]}
+        return {"questions": pool, "questions_hant": [_to_hant(q) for q in pool], "question": pool[0]}
     except Exception:
         logger.warning("showcase chat_card failed", exc_info=True)
         return None
