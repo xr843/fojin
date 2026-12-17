@@ -17,9 +17,8 @@ RUN npm install --fetch-retries=6 --fetch-retry-mintimeout=20000 \
 COPY . .
 RUN npm run build
 
-# Pre-compress static assets for gzip_static
-RUN find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.svg' -o -name '*.json' \) \
-    -exec gzip -9 -k {} \;
+# Compressed copies served as is: .gz for gzip_static, .br for /assets/ (see nginx.conf)
+RUN node scripts/precompress.mjs dist
 
 FROM nginx:stable-bookworm
 COPY --from=build /app/dist /usr/share/nginx/html

@@ -76,6 +76,15 @@ jobs:
       - name: Build (Vite)
         run: npx vite build
 
+      # The real nginx.conf against the real build: a wrong type or encoding on /assets/
+      # makes browsers reject every script, which no unit test would notice.
+      - name: nginx serves the build correctly
+        run: |
+          command -v nginx >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq nginx-light; }
+          node scripts/precompress.mjs dist
+          bash scripts/nginx-assets-check.sh
+          bash scripts/nginx-lang-check.sh
+
   frontend-tests:
     name: Frontend tests (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
