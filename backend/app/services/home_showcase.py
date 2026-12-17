@@ -37,11 +37,25 @@ from app.services.hot_questions import get_hot_questions
 logger = logging.getLogger(__name__)
 
 _t2s = OpenCC("t2s")
+# s2tw, not s2t: 為 / 裡 / 眾 as in the site's own zh-Hant copy and the frontend's
+# utils/hanScript.ts (cn→tw), where s2t gives 爲 / 裏 / 衆.
+_s2tw = OpenCC("s2tw")
+# OpenCC picks characters by modern usage; Buddhist texts write these differently.
+_HANT_FIXES = (("唸", "念"), ("佔察", "占察"), ("佈施", "布施"), ("複次", "復次"), ("所行贊", "所行讚"))
+
+
+def _to_hant(text: str) -> str:
+    """Traditional-script version of a card text for the zh-Hant UI."""
+    out = _s2tw.convert(text)
+    for wrong, right in _HANT_FIXES:
+        out = out.replace(wrong, right)
+    return out
+
 
 # Cache TTL for the whole aggregate, and the rotation bucket size. 15 min keeps
 # the homepage lively without hammering the DB.
 SHOWCASE_TTL = 900
-_SHOWCASE_CACHE_KEY = "home:showcase:v4"  # v4: *_hans simplified fields on dict/kg pools
+_SHOWCASE_CACHE_KEY = "home:showcase:v5"  # v5: names_i18n / questions_hant (per-UI-language text)
 
 # A small candidate pool size for rotation-by-seed queries: fetch a bounded set
 # cheaply, then pick one deterministically per time bucket.
@@ -128,17 +142,25 @@ async def _sources_card(db: AsyncSession) -> dict | None:
         ).scalar() or 0
         # A pool of active source names so the card varies per load (the raw
         # counts alone never change — and are already shown in the hero stats).
-        names = (
+        rows = (
             await db.execute(
-                select(DataSource.name_zh)
+                select(DataSource.name_zh, DataSource.name_en)
                 .where(DataSource.is_active.is_(True), DataSource.name_zh.is_not(None))
                 .limit(_SOURCES_POOL)
             )
-        ).scalars().all()
+        ).all()
         if not texts and not sources:
             return None
-        # texts kept for backward compat (PWA-cached old frontend reads it).
-        return {"sources": int(sources), "texts": int(texts), "names": list(names)}
+        # `texts` and `names` are kept for backward compat (PWA-cached old
+        # frontends read them). names_i18n: name_zh itself mixes simplified and
+        # traditional rows (「天台教學辭典」 among 「巴利专名辞典」), and the homepage
+        # doesn't load OpenCC, so every UI language gets its text from here.
+        return {
+            "sources": int(sources),
+            "texts": int(texts),
+            "names": [zh for zh, _ in rows],
+            "names_i18n": [{"hans": _t2s.convert(zh), "hant": _to_hant(zh), "en": en or zh} for zh, en in rows],
+        }
     except Exception:
         logger.warning("showcase sources_card failed", exc_info=True)
         return None
@@ -152,7 +174,11 @@ async def _chat_card(db: AsyncSession, redis) -> dict | None:
         # `question` (first of pool) is a legacy field kept for one release so a
         # PWA-cached old frontend (which reads .question) still works during the
         # service-worker update window. Safe to drop once SWs have propagated.
-        return {"questions": pool, "question": pool[0]} if pool else None
+        if not pool:
+            return None
+        # questions_hant is index-aligned with questions: the frontend draws one
+        # random index and reads whichever list matches the UI language.
+        return {"questions": pool, "questions_hant": [_to_hant(q) for q in pool], "question": pool[0]}
     except Exception:
         logger.warning("showcase chat_card failed", exc_info=True)
         return None

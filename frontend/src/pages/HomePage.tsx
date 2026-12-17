@@ -3,27 +3,18 @@ import { Link, useNavigate } from "react-router";
 import { Helmet } from "react-helmet-async";
 import { useQuery } from "@tanstack/react-query";
 import { AutoComplete } from "antd";
-import {
-  DatabaseOutlined,
-  SearchOutlined,
-  UpOutlined,
-  DownOutlined,
-  ApartmentOutlined,
-  RobotOutlined,
-  ReadOutlined,
-  FileTextOutlined,
-} from "@ant-design/icons";
+import { SearchOutlined, InfoCircleOutlined, CloseOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
-import { InfoCircleOutlined, CloseOutlined } from "@ant-design/icons";
-import SourceSelector from "../components/SourceSelector";
+import { AskIcon, DictIcon, HistoryIcon, ReadIcon, SourcesIcon } from "../components/HomeFeatureIcons";
+import PhraseText from "../components/PhraseText";
 import XiaojinPet from "../components/XiaojinPet";
 import HomeRecentReading from "../components/HomeRecentReading";
 import HomeDaily from "../components/HomeDaily";
-import { getStats, getSources, getFilters, getSearchSuggestItems, getHomeShowcase } from "../api/client";
+import { getStats, getFilters, getSearchSuggestItems, getHomeShowcase } from "../api/client";
 import { askQueryFrom, buildHomeSuggestOptions, itemsFromSuggestResponse, type SuggestGroup } from "./homeSuggest";
 import { getLangName } from "../utils/sourceUrls";
 import { getReadingHistory } from "../utils/readingHistory";
-import { fitSourceNames, pickHan } from "./homeShowcase";
+import { fitSourceNames, isChineseUI, pickHan, questionPool, sourceNamePool, staticQuery } from "./homeShowcase";
 import { useAuthStore } from "../stores/authStore";
 import { PHONE_VIEWPORT_QUERY, useNarrowViewport } from "../hooks/useNarrowViewport";
 import "../styles/home.css"; // mobile-responsive v2.1
@@ -42,8 +33,6 @@ export default function HomePage() {
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
   const { user } = useAuthStore();
-  const [selectedSources, setSelectedSources] = useState<Set<string>>(new Set());
-  const [sourceOpen, setSourceOpen] = useState(false);
   const [query, setQuery] = useState("");
   // 关闭后记住（以前只存在组件 state 里，回到首页又会冒出来）
   const [tipDismissed, setTipDismissed] = useState(() => {
@@ -69,7 +58,6 @@ export default function HomePage() {
   const phone = useNarrowViewport(PHONE_VIEWPORT_QUERY);
 
   const { data: stats } = useQuery({ queryKey: ["stats"], queryFn: getStats });
-  const { data: sources } = useQuery({ queryKey: ["sources"], queryFn: getSources, enabled: sourceOpen });
   const { data: filters } = useQuery({ queryKey: ["filters"], queryFn: getFilters });
 
   // Dynamic hero-card content. Best-effort: on error/loading, `showcase` is
@@ -80,19 +68,18 @@ export default function HomePage() {
   // allowed place for the impure Math.random). So every page load / refresh
   // shows a different pick from each cached pool — the cards feel alive without
   // any extra backend round-trip.
-  const [rand] = useState(() => ({
-    sources: Math.random(), chat: Math.random(), dict: Math.random(),
-    kg: Math.random(), geo: Math.random(),
-  }));
+  const [rand] = useState(() => ({ sources: Math.random(), chat: Math.random(), dict: Math.random() }));
 
-
-  // Pick one item from each cached pool using the per-mount random values.
+  // Pick one item from each cached pool using the per-mount random values, in
+  // the UI language (see homeShowcase.ts). `null` → the card's static copy.
+  const lang = i18n.language;
   const sc = useMemo(() => {
     const at = (r: number, len: number) => Math.floor(r * len) % Math.max(1, len);
-    // Deterministic seeded shuffle → take n. Uses only the passed seed (pure),
-    // so multi-item cards (source names, geo places) get a fully-random distinct
-    // sample per load, not an overlapping sliding window.
-    const sample = (arr: string[], n: number, seed: number): string[] => {
+    // Deterministic seeded shuffle. Uses only the passed seed (pure), so the
+    // source names come in a fully-random order per load, not an overlapping
+    // sliding window. The whole pool goes to fitSourceNames, which takes the
+    // first one(s) that fit the card.
+    const shuffle = (arr: string[], seed: number): string[] => {
       const a = arr.slice();
       let s = Math.floor(seed * 2 ** 31) || 1;
       const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
@@ -100,25 +87,19 @@ export default function HomePage() {
         const j = Math.floor(rnd() * (i + 1));
         [a[i], a[j]] = [a[j], a[i]];
       }
-      return a.slice(0, n);
+      return a;
     };
-    const q = showcase?.chat?.questions ?? [];
-    const terms = showcase?.dictionary?.terms ?? [];
-    const triples = showcase?.kg?.triples ?? [];
-    const places = showcase?.geo?.places ?? [];
-    const srcNames = showcase?.sources?.names ?? [];
+    const questions = questionPool(showcase?.chat, lang);
+    const terms = isChineseUI(lang) ? showcase?.dictionary?.terms ?? [] : [];
+    const names = sourceNamePool(showcase?.sources, lang);
     return {
-      sources: showcase?.sources
-        ? { count: showcase.sources.sources, names: sample(srcNames, 3, rand.sources) }
+      sources: showcase?.sources && names.length
+        ? { count: showcase.sources.sources, names: shuffle(names, rand.sources) }
         : null,
-      chat: q.length ? q[at(rand.chat, q.length)] : null,
+      chat: questions.length ? questions[at(rand.chat, questions.length)] : null,
       dict: terms.length ? terms[at(rand.dict, terms.length)] : null,
-      kg: triples.length ? triples[at(rand.kg, triples.length)] : null,
-      geo: showcase?.geo && showcase.geo.count > 0
-        ? { count: showcase.geo.count, places: sample(places, 3, rand.geo) }
-        : null,
     };
-  }, [showcase, rand]);
+  }, [showcase, rand, lang]);
 
   // 搜索联想：复用 SearchPage 已有的 /search/suggest 接口与防抖模式。
   // 后端按 type 排好序，这里分组显示（经名 / 词条 / 热门问题），末尾固定一行「问小津」
@@ -147,11 +128,7 @@ export default function HomePage() {
     const term = (q ?? query).trim();
     if (term) {
       setAcOptions([]);
-      const params = new URLSearchParams({ q: term });
-      if (selectedSources.size > 0) {
-        params.set("sources", Array.from(selectedSources).join(","));
-      }
-      navigate(`/search?${params.toString()}`);
+      navigate(`/search?${new URLSearchParams({ q: term }).toString()}`);
     }
   };
 
@@ -163,15 +140,70 @@ export default function HomePage() {
     ? new Set(filters.languages_all.map(getLangName)).size
     : 0;
   const srcCount = stats?.source_count ?? 0;
-  const srcLabel = selectedSources.size > 0
-    ? t("home.selected_sources", { n: selectedSources.size })
-    : t("home.all_sources");
   const rawTags = t("home.hot_tags", { returnObjects: true });
   const hotTags: string[] = Array.isArray(rawTags) ? rawTags : [];
   // 热门检索不再单占一行：输入框为空时点开，下拉里列出这几个词
   const hotOptions = hotTags.length
     ? [{ label: t("home.hot_label"), options: hotTags.map((tag) => ({ value: tag, label: tag })) }]
     : [];
+
+  // 五张功能卡与顶部导航一一对应、同顺序：AI 问答 · 读经 · 佛学辞典 · 数据源 · 佛教史
+  // （2026-11-03 按 30 天真实使用重排，读经取代经典专题）。核对经文、佛教地理不在导航，
+  // 卡片也不放；/verify、/map、/collections 路由仍可直达。导航增减时这里同步改。
+  // 卡上写什么，链接就带什么（?q=）。
+  const lastRead = recentReading[0];
+  const english = !isChineseUI(lang);
+  const question = sc.chat ?? staticQuery(t("home.feature_chat_desc"), lang);
+  const term = sc.dict?.term ?? staticQuery(t("home.feature_dict_desc"), lang);
+  const cards = [
+    {
+      key: "chat",
+      to: question ? `/chat?q=${encodeURIComponent(question)}` : "/chat",
+      icon: <AskIcon />,
+      title: t("home.feature_chat_title"),
+      desc: question ?? t("home.feature_chat_desc"),
+    },
+    {
+      // 有本地阅读记录就直达上次读到的卷，否则去 /read
+      key: lastRead ? "read_continue" : "read",
+      to: lastRead ? `/texts/${lastRead.textId}/read?juan=${lastRead.juan}` : "/read",
+      icon: <ReadIcon />,
+      title: t("home.feature_read_title"),
+      desc: lastRead
+        ? t("home.feature_read_continue", { title: truncateTitle(lastRead.title) })
+        : t("home.feature_read_desc"),
+    },
+    {
+      key: "dict",
+      to: term ? `/dictionary?q=${encodeURIComponent(term)}` : "/dictionary",
+      icon: <DictIcon />,
+      title: t("home.feature_dict_title"),
+      desc: sc.dict
+        ? `${sc.dict.term}${sc.dict.definition ? ` — ${pickHan(sc.dict.definition, sc.dict.definition_hans, lang)}` : ""}`
+        : t("home.feature_dict_desc"),
+    },
+    {
+      key: "sources",
+      to: "/sources",
+      icon: <SourcesIcon />,
+      title: t("home.feature_sources_title"),
+      desc: sc.sources
+        ? t("home.sc_sources_names", {
+            sources: sc.sources.count.toLocaleString(),
+            // 中文说明只在词与词之间换行，「667 个来源 ·」占掉第一行，名字只有第二行可用（平板
+            // 一行约 10 个字）。英文按空格换行，两行连着用，放得下更长的；手机整句就一行
+            names: fitSourceNames(sc.sources.names, english ? (phone ? 11 : 14) : 9.5).join(english ? ", " : "、"),
+          })
+        : t("home.feature_sources_desc"),
+    },
+    {
+      key: "history",
+      to: "/history",
+      icon: <HistoryIcon />,
+      title: t("home.feature_history_title"),
+      desc: phone ? t("home.feature_history_desc_short") : t("home.feature_history_desc"),
+    },
+  ];
 
   return (
     <div className="home-page">
@@ -191,19 +223,8 @@ export default function HomePage() {
         {/* 合并搜索栏 */}
         <div className="search-combo">
           <div className="search-combo-bar">
-            <button
-              className="search-combo-src"
-              onClick={() => setSourceOpen(!sourceOpen)}
-              aria-label={t("home.select_source")}
-              aria-expanded={sourceOpen}
-              aria-haspopup="listbox"
-            >
-              <DatabaseOutlined />
-              <span className="search-combo-src-text">{srcLabel}</span>
-              <span className="search-combo-badge">{srcCount || "—"}</span>
-              {sourceOpen ? <UpOutlined /> : <DownOutlined />}
-            </button>
-            <div className="search-combo-divider" />
+            {/* 左侧原有「全部数据源」筛选，35 天 474 次首页搜索只用过 2 次，2026-12-17 撤下。
+                /search?sources= 仍支持，数据源在下方卡片和 /sources。 */}
             <AutoComplete
               className="search-combo-ac"
               options={
@@ -229,11 +250,12 @@ export default function HomePage() {
                 handleSearch(value);
               }}
               popupMatchSelectWidth={320}
+              listHeight={300} // 8 个热门词加组头一屏放下，不出滚动条
             >
               <input
                 ref={inputRef}
                 className="search-combo-input"
-                placeholder={t("home.search_placeholder")}
+                placeholder={phone ? t("home.search_placeholder_short") : t("home.search_placeholder")}
                 onKeyDown={handleKeyDown}
                 aria-label={t("home.search_label")}
               />
@@ -242,15 +264,6 @@ export default function HomePage() {
               <SearchOutlined /> <span className="search-combo-btn-text">{t("home.search_btn")}</span>
             </button>
           </div>
-
-          {/* 数据源面板 */}
-          {sourceOpen && sources && (
-            <SourceSelector
-              sources={sources}
-              selected={selectedSources}
-              onChange={setSelectedSources}
-            />
-          )}
         </div>
 
         {/* 今日经句：直接显示当天那一句，点进 /daily */}
@@ -277,76 +290,18 @@ export default function HomePage() {
         </div>
 
         <div className="home-features">
-          {/* 首页功能卡与顶部导航一一对应、同顺序：AI 问答 · 读经 · 佛学辞典 · 数据源 · 知识图谱
-              （2026-11-03 按 30 天真实使用重排，读经取代经典专题）。核对经文、佛教地理不在导航，
-              卡片也不放；/verify、/map、/collections 路由仍可直达。导航增减时这里同步改。 */}
-          <Link
-            className="home-feature-card"
-            to={sc.chat ? `/chat?q=${encodeURIComponent(sc.chat)}` : "/chat"}
-            onClick={() => trackWhenReady("home_card", { card: "chat" })}
-          >
-            <RobotOutlined className="home-feature-icon" />
-            <div className="home-feature-title">{t("home.feature_chat_title")}</div>
-            <div className="home-feature-desc">
-              {sc.chat || t("home.feature_chat_desc")}
-            </div>
-          </Link>
-          {/* 读经卡：有本地阅读记录就直达上次读到的卷，否则去 /read。 */}
-          <Link
-            className="home-feature-card"
-            to={
-              recentReading[0]
-                ? `/texts/${recentReading[0].textId}/read?juan=${recentReading[0].juan}`
-                : "/read"
-            }
-            onClick={() => trackWhenReady("home_card", { card: recentReading[0] ? "read_continue" : "read" })}
-          >
-            <ReadOutlined className="home-feature-icon" />
-            <div className="home-feature-title">{t("home.feature_read_title")}</div>
-            <div className="home-feature-desc">
-              {recentReading[0]
-                ? t("home.feature_read_continue", { title: truncateTitle(recentReading[0].title) })
-                : t("home.feature_read_desc")}
-            </div>
-          </Link>
-          <Link
-            className="home-feature-card"
-            to={sc.dict ? `/dictionary?q=${encodeURIComponent(sc.dict.term)}` : "/dictionary"}
-            onClick={() => trackWhenReady("home_card", { card: "dict" })}
-          >
-            <FileTextOutlined className="home-feature-icon" />
-            <div className="home-feature-title">{t("home.feature_dict_title")}</div>
-            <div className="home-feature-desc">
-              {sc.dict
-                ? `${sc.dict.term}${sc.dict.definition ? ` — ${pickHan(sc.dict.definition, sc.dict.definition_hans, i18n.language)}` : ""}`
-                : t("home.feature_dict_desc")}
-            </div>
-          </Link>
-          <Link
-            className="home-feature-card"
-            to="/sources"
-            onClick={() => trackWhenReady("home_card", { card: "sources" })}
-          >
-            <DatabaseOutlined className="home-feature-icon" />
-            <div className="home-feature-title">{t("home.feature_sources_title")}</div>
-            <div className="home-feature-desc">
-              {sc.sources && sc.sources.names.length > 0
-                ? t("home.sc_sources_names", {
-                    sources: sc.sources.count.toLocaleString(),
-                    names: fitSourceNames(sc.sources.names).join("、"),
-                  })
-                : t("home.feature_sources_desc")}
-            </div>
-          </Link>
-          <Link
-            className="home-feature-card"
-            to="/history"
-            onClick={() => trackWhenReady("home_card", { card: "history" })}
-          >
-            <ApartmentOutlined className="home-feature-icon" />
-            <div className="home-feature-title">{t("home.feature_history_title")}</div>
-            <div className="home-feature-desc">{t("home.feature_history_desc")}</div>
-          </Link>
+          {cards.map((c) => (
+            <Link
+              key={c.key}
+              className="home-feature-card"
+              to={c.to}
+              onClick={() => trackWhenReady("home_card", { card: c.key })}
+            >
+              {c.icon}
+              <div className="home-feature-title">{c.title}</div>
+              <PhraseText className="home-feature-desc" text={c.desc} />
+            </Link>
+          ))}
         </div>
 
         {!user && !tipDismissed && (

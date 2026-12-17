@@ -190,51 +190,6 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 
-/* 左侧数据源按钮 */
-.search-combo-src {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 14px;
-  height: 100%;
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-family: "Noto Serif SC", serif;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--fj-highlight);
-  white-space: nowrap;
-  transition: background 0.15s;
-  flex-shrink: 0;
-}
-
-.search-combo-src:hover {
-  background: var(--fj-bg);
-}
-
-.search-combo-src .anticon:last-child {
-  font-size: 10px;
-  color: var(--fj-ink-muted);
-}
-
-.search-combo-badge {
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--fj-ink-muted);
-  background: var(--fj-bg-alt);
-  padding: 1px 8px;
-  border-radius: 8px;
-}
-
-/* 竖线分隔 */
-.search-combo-divider {
-  width: 1px;
-  height: 24px;
-  background: var(--fj-border);
-  flex-shrink: 0;
-}
-
 /* 输入框（联想下拉包裹层，撑满剩余空间） */
 .search-combo-ac {
   flex: 1;
@@ -253,7 +208,7 @@
   height: 100%;
   border: none;
   outline: none;
-  padding: 0 20px;
+  padding: 0 22px;
   font-family: "Noto Serif SC", serif;
   font-size: 16px;
   color: var(--fj-ink);
@@ -264,6 +219,20 @@
 .search-combo-input::placeholder {
   color: var(--fj-ink-muted);
   font-size: 15px;
+}
+
+/* 有字时右端的清除键：type="search" 自带的是一枚亮蓝色 ✕，换成墨色细叉 */
+.search-combo-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-left: 10px;
+  cursor: pointer;
+  background: var(--fj-ink-muted);
+  -webkit-mask: var(--clear-icon) center / contain no-repeat;
+  mask: var(--clear-icon) center / contain no-repeat;
+  --clear-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M2.5 2.5l9 9M11.5 2.5l-9 9' stroke='%23000' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 
 /* 搜索按钮 */
@@ -524,120 +493,6 @@
   letter-spacing: 0.5px;
 }
 
-/* ---------- 数据源面板（搜索栏下拉） ---------- */
-.src-panel {
-  margin-top: 4px;
-  background: var(--fj-surface);
-  border: 1px solid var(--fj-border);
-  border-radius: 8px;
-  overflow: hidden;
-  box-shadow: 0 4px 24px rgba(0,0,0,0.06);
-  position: relative;
-  z-index: 20;
-}
-
-.src-panel-header {
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--fj-border);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.src-panel-title {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  font-family: "Noto Serif SC", serif;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--fj-ink);
-}
-
-.src-panel-hint {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--fj-ink-muted);
-}
-
-.src-panel-filters {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-/* 列表 */
-.src-panel-list {
-  max-height: 360px;
-  overflow-y: auto;
-  padding: 4px 0;
-}
-
-.src-panel-list::-webkit-scrollbar {
-  width: 4px;
-}
-
-.src-panel-list::-webkit-scrollbar-thumb {
-  background: var(--fj-border);
-  border-radius: 2px;
-}
-
-.src-panel-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 20px;
-  cursor: pointer;
-  transition: background 0.15s;
-  border-bottom: 1px solid rgba(217,208,193,0.3);
-}
-
-.src-panel-item:hover {
-  background: var(--fj-bg);
-}
-
-.src-panel-item:last-child {
-  border-bottom: none;
-}
-
-.src-item-name {
-  flex: 1;
-  font-family: "Noto Serif SC", serif;
-  font-size: 13px;
-  color: var(--fj-ink);
-}
-
-.src-item-tag {
-  font-size: 11px;
-  color: var(--fj-ink-muted);
-  background: var(--fj-bg);
-  padding: 2px 8px;
-  border-radius: 3px;
-  white-space: nowrap;
-}
-
-.src-item-link {
-  color: var(--fj-ink-muted);
-  font-size: 13px;
-  padding: 2px 6px;
-  border-radius: 3px;
-  transition: all 0.15s;
-  flex-shrink: 0;
-}
-
-.src-item-link:hover {
-  color: var(--fj-highlight);
-  background: rgba(139,37,0,0.06);
-}
-
-.src-panel-empty {
-  padding: 32px;
-  text-align: center;
-  color: var(--fj-ink-muted);
-  font-size: 13px;
-}
-
 /* ---------- 外部数据源搜索链接 ---------- */
 .ext-sources {
   margin-top: 24px;
@@ -738,7 +593,8 @@
   display: block;
   color: inherit;
   text-decoration: none;
-  background: rgba(255, 255, 255, 0.6);
+  /* 底色要压得住后面的山脊线：60% 白的时候山的轮廓直接从字中间穿过去 */
+  background: rgba(253, 251, 246, 0.86);
   border: 1px solid #e8e0d4;
   border-radius: 10px;
   padding: 20px 16px;
@@ -804,9 +660,11 @@
 }
 
 .home-feature-icon {
-  font-size: 28px;
+  /* 图标是内联 svg，尺寸跟 font-size 走（components/HomeFeatureIcons.tsx） */
+  display: block;
+  font-size: 30px;
   color: var(--fj-accent);
-  margin-bottom: 8px;
+  margin: 0 auto 8px;
 }
 
 .home-feature-title {
@@ -824,6 +682,10 @@
   font-size: 12px;
   color: var(--fj-ink-light);
   line-height: 1.45;
+  /* 两行尽量等长，只在词与词之间（PhraseText 插的 <wbr>）换行，不留单字在第二行 */
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
   /* Clamp to exactly two lines so dynamic showcase content of any length
      (e.g. a long dictionary definition) can't stretch the card — every card
      in the row stays the same compact height. Height tracks font×line-height×2. */
@@ -847,9 +709,14 @@
   .home-stat-num { font-size: 30px; margin-bottom: 6px; }
   .home-features { margin-top: 18px; }
   .home-feature-card { padding: 14px 14px; }
-  .home-feature-icon { font-size: 24px; margin-bottom: 6px; }
+  .home-feature-icon { font-size: 26px; margin-bottom: 6px; }
   .home-tip { margin-top: 16px; }
   .home-trust { margin-top: 14px; }
+}
+
+/* 平板竖屏：一排五张卡时每张只有 142px，左右各留 16px 内边距就差 1px 放不下 9 个字 */
+@media (min-width: 769px) and (max-width: 980px) {
+  .home-feature-card { padding-left: 10px; padding-right: 10px; }
 }
 
 /* ---------- 响应式：平板 ----------
@@ -866,9 +733,7 @@
 
   .search-combo { max-width: 100%; }
   .search-combo-bar { height: 48px; }
-  .search-combo-src { padding: 0 10px; font-size: 12px; }
-  .search-combo-badge { font-size: 12px; padding: 1px 6px; }
-  .search-combo-input { padding: 0 12px; font-size: 15px; }
+  .search-combo-input { padding: 0 16px; font-size: 15px; }
   .search-combo-input::placeholder { font-size: 13px; }
   .search-combo-btn { padding: 0 16px; font-size: 14px; }
 
@@ -884,13 +749,67 @@
   .home-stat-num { font-size: 24px; margin-bottom: 4px; }
   .home-stat-lbl { font-size: 12px; letter-spacing: 1px; }
 
-  /* width:100% 必须写：手机端隐藏了卡片说明，网格没有内容撑宽，会缩到 142px（卡片 66px 宽） */
-  .home-features { grid-template-columns: repeat(2, 1fr); width: 100%; max-width: 360px; gap: 12px; margin-top: 20px; }
-  /* 5 张卡两列排：最后一张单出来时占满一行，不留半边空位。 */
-  .home-feature-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
-  .home-feature-card { padding: 14px 12px; }
-  .home-feature-icon { font-size: 22px; }
-  .home-feature-desc { display: none; }
+  /* 手机：五张卡排成一组列表，左边图标，右边名称在上、说明在下。原先是两列方块、说明藏掉，
+     链接却仍带着它——点「AI 问答」进去，输入框里预填着一句没见过的问题。
+     说明左对齐放在名称下面，不放到行尾：常见手机一打开，小津（fixed 在右下）就停在第 3–5 行
+     右端，行尾的字会被它盖住。左对齐后还够得着它的只有长释义，见下面的 margin-right。 */
+  .home-features {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    width: 100%;
+    max-width: 560px;
+    margin-top: 20px;
+    overflow: hidden;
+    border: 1px solid #e4dccd;
+    border-radius: 10px;
+    background: rgba(253, 251, 246, 0.88);
+  }
+  :root[data-theme="dark"] .home-features {
+    border-color: rgba(190, 168, 126, 0.28);
+    background: rgba(40, 36, 30, 0.78);
+  }
+  .home-feature-card,
+  :root[data-theme="dark"] .home-feature-card {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr);
+    align-items: center;
+    column-gap: 14px;
+    padding: 7px 14px;
+    text-align: left;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .home-feature-card + .home-feature-card { border-top: 1px solid rgba(160, 140, 110, 0.2); }
+  :root[data-theme="dark"] .home-feature-card + .home-feature-card { border-top: 1px solid rgba(190, 168, 126, 0.18); }
+  .home-feature-card:hover,
+  :root[data-theme="dark"] .home-feature-card:hover { transform: none; box-shadow: none; background: rgba(176, 141, 87, 0.1); }
+  .home-feature-card:focus-visible { outline-offset: -2px; }
+  .home-feature-icon { grid-row: 1 / span 2; margin: 0; font-size: 25px; }
+  .home-feature-title { margin: 0; font-size: 15px; line-height: 1.4; }
+  .home-feature-desc {
+    display: block;
+    height: auto;
+    font-size: 12.5px;
+    line-height: 1.5;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  /* nowrap 挡不住 <wbr>（PhraseText 插的断行点），单行时要关掉 */
+  .home-feature-desc wbr { display: none; }
+  /* 给小津让位：它的左缘比说明右缘多进来 39–41px。问答那行不让：它在小津上方，
+     长问题不值得为此截短 */
+  .home-feature-card:nth-child(n + 2) .home-feature-desc { margin-right: 46px; }
+
+  /* 右边让出小津的位置（fixed 在右下，宽 54–62px）：常见手机一打开，它正好停在这条提示
+     的高度，原先把关闭钮整个盖住了 */
+  .home-tip {
+    align-self: stretch;
+    max-width: none;
+    margin: 14px 70px 0 0;
+    padding: 8px 6px 8px 12px;
+  }
 
   .home-trust { margin-top: 16px; font-size: 12px; text-wrap: balance; }
   .home-trust-link { white-space: nowrap; }
@@ -903,21 +822,15 @@
   .home-subtitle { --track: 3px; font-size: 12px; margin-bottom: 16px; }
 
   .search-combo-bar { height: 44px; border-radius: 6px; }
-  .search-combo-src .search-combo-src-text { display: none; }
-  .search-combo-src { padding: 0 8px; gap: 4px; }
   .search-combo-btn .search-combo-btn-text { display: none; }
   .search-combo-btn { padding: 0 14px; }
-  .search-combo-input { padding: 0 10px; font-size: 14px; }
-
+  .search-combo-input { padding: 0 14px; font-size: 14px; }
 
   .home-stat-item { padding: 6px 8px; }
   .home-stat-num { font-size: 20px; }
   .home-stat-lbl { font-size: 12px; letter-spacing: 0; }
 
-  .home-features { max-width: 100%; gap: 10px; margin-top: 16px; }
-  .home-feature-card { padding: 12px 8px; }
-  .home-feature-icon { font-size: 20px; margin-bottom: 4px; }
-  .home-feature-title { font-size: 12px; }
+  .home-features { max-width: 100%; margin-top: 16px; }
 }
 
 /* 深色卡片说明：比标题柔和一档的暖白 */

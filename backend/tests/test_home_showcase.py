@@ -80,6 +80,50 @@ async def test_showcase_returns_pools_per_card(seeded_db):
 
 
 @pytest.mark.anyio
+async def test_cards_carry_text_for_each_ui_language(seeded_db):
+    """繁体界面的卡片里不许夹简体，英文界面不许夹中文数据源名。
+
+    库里的数据源名本身繁简混杂（「天台教學辭典」），热门问题全是简体；首页前端
+    不加载 OpenCC（词库 550 KB），所以由后端一次转好。
+    """
+    seeded_db.add(DataSource(name_zh="天台教學辭典", name_en="Tiantai Teachings Dictionary", code="tiantai", is_active=True))
+    seeded_db.add(HotQuestion(
+        slug="t-nichiren", category="doctrine", display_text="日莲宗与净土真宗有何差别？", prompt_template="x", is_active=True
+    ))
+    await seeded_db.commit()
+
+    out = await get_home_showcase(seeded_db, redis=None)
+
+    names = {n["hans"]: n for n in out["sources"]["names_i18n"]}
+    assert names["天台教学辞典"] == {"hans": "天台教学辞典", "hant": "天台教學辭典", "en": "Tiantai Teachings Dictionary"}
+    assert names["CBETA"]["en"] == "CBETA"  # 没有英文名时退回原名
+    assert out["chat"]["questions"] == ["日莲宗与净土真宗有何差别？"]
+    assert out["chat"]["questions_hant"] == ["日蓮宗與淨土真宗有何差別？"]
+
+
+@pytest.mark.anyio
+async def test_question_pools_stay_index_aligned(seeded_db):
+    """前端用同一个随机下标在两个数组里取，错位就会显示甲、带去问的是乙。"""
+    out = await get_home_showcase(seeded_db, redis=None)
+    zh, hant = out["chat"]["questions"], out["chat"]["questions_hant"]
+    assert len(zh) == len(hant)
+    assert [home_showcase._to_hant(q) for q in zh] == hant
+
+
+@pytest.mark.parametrize(("hans", "hant"), [
+    ("「念佛」念的到底是什么？", "「念佛」念的到底是什麼？"),            # OpenCC：唸佛
+    ("马鸣作《佛所行赞》有何地位？", "馬鳴作《佛所行讚》有何地位？"),    # OpenCC：佛所行贊
+    ("《占察经》讲什么？", "《占察經》講什麼？"),                      # OpenCC：佔察
+    ("布施与持戒", "布施與持戒"),                                  # OpenCC：佈施
+    ("精髓在哪里？为何众生执着？", "精髓在哪裡？為何眾生執著？"),        # 台湾字形，与站内繁体文案一致
+    ("赞宁与《宋高僧传》", "贊寧與《宋高僧傳》"),                     # 人名的「贊」不能跟着改
+])
+def test_hant_text_follows_buddhist_usage(hans, hant):
+    """繁体读者一眼就能看出错字；点进问答还会带着它去检索。"""
+    assert home_showcase._to_hant(hans) == hant
+
+
+@pytest.mark.anyio
 async def test_empty_db_degrades_each_card_to_none_not_crash():
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as conn:
