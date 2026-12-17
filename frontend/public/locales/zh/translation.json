@@ -452,6 +452,7 @@
   "auth.register_btn": "注 册",
   "home.search_placeholder": "输入经名、译者、宗派，或贴一句经文查出处",
   "home.search_placeholder_short": "经名、译者，或贴一句经文",
+  "home.boot_slow": "网络有点慢，还在加载。一直没反应的话，请刷新页面。",
   "home.search_label": "搜索佛教典籍",
   "home.search_btn": "搜索",
   "home.suggest_group_title": "经名",

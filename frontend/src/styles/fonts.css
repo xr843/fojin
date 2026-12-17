@@ -2,20 +2,20 @@
 
 @import url('/fonts/noto-serif-sc.css');
 
-/* Full Ma Shan Zheng (brush calligraphy) — 3.2MB. The ONLY thing that needs it
-   is the English brand "FoJin" (Latin letters, en locale); Chinese renders 佛津
-   from the 4KB subset below. Its unicode-range is pinned to Basic Latin +
-   Latin-1 so 佛津 (U+4F5B/U+6D25) is OUTSIDE this face's range and can never
-   select it — Chinese pages therefore never download this 3.2MB file. (Merely
-   reordering the two faces did NOT work — verified in the browser that the full
-   face still loaded on Chinese pages — so the range is scoped explicitly, the
-   same mechanism Google Fonts subsetting relies on.) */
+/* Ma Shan Zheng (brush calligraphy), Latin glyphs only — 13KB. Used by the
+   English brand "FoJin"; Chinese renders 佛津 from the 3KB subset below. Until
+   2026-12-17 this was the full 3.2MB typeface, downloaded by every English
+   visitor for five letters. Its unicode-range is pinned to Basic Latin +
+   Latin-1 so 佛津 (U+4F5B/U+6D25) can never select it. Rebuild with:
+     pyftsubset MaShanZheng-Regular.ttf --unicodes=U+0000-00FF \
+       --layout-features='*' --flavor=woff2 --output-file=MaShanZheng-latin-v1.woff2
+   (bump the -v suffix if the glyph set ever changes; see the note below). */
 @font-face {
   font-family: 'Ma Shan Zheng';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url('/fonts/MaShanZheng-Regular.woff2') format('woff2');
+  src: url('/fonts/MaShanZheng-latin-v1.woff2') format('woff2');
   unicode-range: U+0000-00FF;
 }
 
@@ -26,9 +26,8 @@
    like 刈 at title size (compared side by side in the browser), and leaving A/I
    out is what makes those two letters fall through to Noto Serif SC — a
    CSS-only fix that needs no <span> around「AI」in the JSX.
-   As the brand face it is pinned to U+4F5B/U+6D25, which the full face above
-   deliberately excludes, so Chinese pages draw the brand from this tiny file
-   alone.
+   As the brand face it is pinned to U+4F5B/U+6D25, which the Latin face above
+   excludes, so Chinese pages draw the brand from this tiny file alone.
    The `-v2` in the filename is a cache buster, not decoration: public/ is copied
    verbatim by vite (no content hash) and Cloudflare caches .woff2 at the edge and
    keeps serving it across a deploy. Reusing the old name after re-subsetting
@@ -49,9 +48,9 @@
    Why a separate family instead of widening the brand face's unicode-range: the
    brand face must stay pinned to U+4F5B/U+6D25 so the homepage 佛津 keeps
    selecting it, and a second face of the same family with a wider range would
-   put the two in competition — the comment above records that ordering alone
-   was NOT enough to keep the 3.2MB file from downloading, so overlapping ranges
-   inside one family are not something to trust here. A distinct family cannot
+   put the two in competition — verified in the browser that declaration order
+   alone does NOT decide which file downloads, so overlapping ranges inside one
+   family are not something to trust here. A distinct family cannot
    collide by construction. Same URL, so no extra request — already preloaded.
    No unicode-range on purpose: the browser falls back per glyph on anything the
    file does not actually contain — any Latin at all, and the zh-Hant 問, which
@@ -70,7 +69,8 @@
    - 毛笔：马善政（与站名「佛津」同一支），只收简体汉字、不收标点（它的标点又宽又居中）；
      它没有的「槃」「罣」从文楷借字形加粗补上。
    - 文楷：霞鹜文楷，繁简汉字 + 全部标点；繁体界面整句用它（马善政没有繁体字形）。
-   只有 /daily 和首页「今日经句」引用这两个 family（font-display: swap，不挡首屏），别的页面不会下载。文件名带版本号，理由同上方 title-v2。 */
+   只有 /daily 页与分享图引用这两个 family；首页「今日经句」只下当天那一句的小文件
+   （fonts/daily/，见 utils/dailyPassage.ts 的 passageFontFile）。文件名带版本号，理由同上方 title-v2。 */
 @font-face {
   font-family: 'FoJin Daily Brush';
   font-style: normal;

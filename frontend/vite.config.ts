@@ -4,8 +4,8 @@ import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { dirname, resolve } from "path";
 import { mkdirSync, readdirSync, writeFileSync, readFileSync } from "fs";
-import { localizeShell, shellPlan } from "./src/seo/buildShells";
-import { heroAssetsFrom, withHeroPreload } from "./src/seo/homeShell";
+import { homeCopy, localizeShell, shellPlan } from "./src/seo/buildShells";
+import { heroAssetsFrom, withHeroPreload, withHomeSkeleton } from "./src/seo/homeShell";
 
 /**
  * 为关键路由生成独立 HTML 文件，让搜索引擎无需 JS 即可获取正确的
@@ -31,8 +31,10 @@ function seoPages(): Plugin {
         const out = resolve(distDir, entry.outFile);
         mkdirSync(dirname(out), { recursive: true });
         const html = localizeShell(template, entry);
-        // 首页专用外壳多带一份底图预加载（src/seo/homeShell.ts），其他路由不带
-        writeFileSync(out, entry.outFile.startsWith("_home/") ? withHeroPreload(html, hero) : html);
+        // 首页专用外壳多带底图预加载和静态骨架（src/seo/homeShell.ts），其他路由、
+        // SW 离线回退与后端注入 SEO 用的总外壳都不带
+        const isHome = entry.outFile.startsWith("_home/");
+        writeFileSync(out, isHome ? withHomeSkeleton(withHeroPreload(html, hero), entry.lang, homeCopy(entry.lang), hero) : html);
       }
 
       // /history 分享卡片用：大事、导览的标题字段（后端 app/api/seo_history.py 读这个文件；
@@ -81,6 +83,8 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
+      // injectRegister 用默认的同步 <script>，别改成 script-defer：它排在样式表后面，挡着解析，
+      // Safari 才会等样式表到了再运行程序（见 src/seo/homeShell.ts 的 withHomeSkeleton）。
       manifest: false, // We provide our own manifest.json in public/
       workbox: {
         // 首页底图（src/assets/landscape-{day,night}）只预缓存 AVIF：WebP 那两份是给不支持

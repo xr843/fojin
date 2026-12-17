@@ -21,6 +21,7 @@ import sutrasZhHant from "../content/sutraLocales/zh-Hant.json";
 import localeEn from "../../public/locales/en/translation.json";
 import localeZhHant from "../../public/locales/zh-Hant/translation.json";
 import localeZh from "../../public/locales/zh/translation.json";
+import type { HomeCopy } from "./homeShell";
 import { langUrl, ogLocaleFor, type SeoLang } from "./langUrl";
 import { STATIC_SEO_PAGES, type SeoPage } from "./staticPages";
 
@@ -118,6 +119,16 @@ function localeString(lang: SeoLang, key: string): string {
   const value = LOCALES[lang][key];
   if (typeof value !== "string") throw new Error(`missing locale key ${lang}:${key}`);
   return value;
+}
+
+/** Text the home skeleton shows before React mounts (src/seo/homeShell.ts). */
+export function homeCopy(lang: SeoLang): HomeCopy {
+  return {
+    tagline: localeString(lang, "app.tagline"),
+    placeholder: localeString(lang, "home.search_placeholder"),
+    placeholderShort: localeString(lang, "home.search_placeholder_short"),
+    slow: localeString(lang, "home.boot_slow"),
+  };
 }
 
 /** Copy for the home page. zh comes from index.html itself (the template). */

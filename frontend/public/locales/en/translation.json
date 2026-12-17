@@ -452,6 +452,7 @@
   "auth.register_btn": "Sign up",
   "home.search_placeholder": "Search by title, translator or school, or paste a line to find its source",
   "home.search_placeholder_short": "Title, translator, or a quote",
+  "home.boot_slow": "Still loading on a slow connection. If nothing happens, please refresh the page.",
   "home.search_label": "Search Buddhist texts",
   "home.search_btn": "Search",
   "home.suggest_group_title": "Texts",

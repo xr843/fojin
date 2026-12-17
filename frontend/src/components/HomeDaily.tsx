@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
-import { festivalName, passageFontFamily, passageInScript, pickDaily, quotePassage, splitClauses } from "../utils/dailyPassage";
+import { festivalName, passageFontFile, passageInScript, pickDaily, quotePassage, splitClauses } from "../utils/dailyPassage";
 import { trackWhenReady } from "../analyticsSignals";
 
 /**
@@ -18,17 +18,27 @@ export default function HomeDaily() {
   // 佛教节日当天，标签换成节日名（如「观世音菩萨圣诞」），读者一眼知道今天为何是这一句
   const label = festivalName(festival, lang) ?? t("daily.home_tag");
 
+  // 只下这一句的字体（几 KB）。font-display: block：文件小、和脚本前后脚就到，短暂留白
+  // 好过先用宋体写一遍再换成毛笔；真超过 3 秒没到，浏览器自己会先用宋体顶上。
+  const fontFile = passageFontFile(passage, lang);
+  const family = fontFile && `FoJin Passage ${fontFile.slice(-16, -6)}`;
+
   return (
-    <Link to="/daily" className="home-daily" aria-label={`${label}：${quoted} ——《${title}》`} onClick={() => trackWhenReady("home_daily")}>
-      <span className={festival ? "home-daily-label home-daily-label--festival" : "home-daily-label"}>{label}</span>
-      <span className="home-daily-text" lang="zh" style={{ fontFamily: passageFontFamily(lang) }}>
-        {splitClauses(quoted).map((c, i) => (
-          <span key={i} className="home-daily-clause">
-            {c}
-          </span>
-        ))}
-      </span>
-      <span className="home-daily-source">——《{title}》</span>
-    </Link>
+    <>
+      {fontFile && (
+        <style>{`@font-face{font-family:"${family}";src:url("${fontFile}") format("woff2");font-display:block}`}</style>
+      )}
+      <Link to="/daily" className="home-daily" aria-label={`${label}：${quoted} ——《${title}》`} onClick={() => trackWhenReady("home_daily")}>
+        <span className={festival ? "home-daily-label home-daily-label--festival" : "home-daily-label"}>{label}</span>
+        <span className="home-daily-text" lang="zh" style={{ fontFamily: `${family ? `"${family}", ` : ""}"Noto Serif SC", serif` }}>
+          {splitClauses(quoted).map((c, i) => (
+            <span key={i} className="home-daily-clause">
+              {c}
+            </span>
+          ))}
+        </span>
+        <span className="home-daily-source">——《{title}》</span>
+      </Link>
+    </>
   );
 }
