@@ -3,8 +3,9 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { dirname, resolve } from "path";
-import { mkdirSync, writeFileSync, readFileSync } from "fs";
+import { mkdirSync, readdirSync, writeFileSync, readFileSync } from "fs";
 import { localizeShell, shellPlan } from "./src/seo/buildShells";
+import { heroAssetsFrom, withHeroPreload } from "./src/seo/homeShell";
 
 /**
  * 为关键路由生成独立 HTML 文件，让搜索引擎无需 JS 即可获取正确的
@@ -25,10 +26,13 @@ function seoPages(): Plugin {
 
       // One shell per (route × UI language); nginx picks the file by ?lang=.
       // See src/seo/buildShells.ts and frontend/nginx.conf (`map $arg_lang`).
+      const hero = heroAssetsFrom(readdirSync(resolve(distDir, "assets")));
       for (const entry of shellPlan(template)) {
         const out = resolve(distDir, entry.outFile);
         mkdirSync(dirname(out), { recursive: true });
-        writeFileSync(out, localizeShell(template, entry));
+        const html = localizeShell(template, entry);
+        // 首页专用外壳多带一份底图预加载（src/seo/homeShell.ts），其他路由不带
+        writeFileSync(out, entry.outFile.startsWith("_home/") ? withHeroPreload(html, hero) : html);
       }
 
       // /history 分享卡片用：大事、导览的标题字段（后端 app/api/seo_history.py 读这个文件；
@@ -79,18 +83,17 @@ export default defineConfig({
       registerType: "autoUpdate",
       manifest: false, // We provide our own manifest.json in public/
       workbox: {
-        // Include webp so the real hero (landscape-bg.webp, ~19KB) is precached;
-        // exclude landscape-bg.png (577KB) — it's only the og:image for social
-        // crawlers, which don't run a service worker, so precaching it into every
-        // PWA install just wastes ~577KB the user never sees.
-        // og-image.png (236KB) is excluded for exactly the same reason: it is the
-        // share card served to WeChat/Twitter crawlers, never rendered in the app.
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,webp}"],
+        // 首页底图（src/assets/landscape-{day,night}）只预缓存 AVIF：WebP 那两份是给不支持
+        // AVIF 的旧浏览器兜底的，用到时再下。public/ 里的 landscape-bg.* 已不被页面引用
+        // （.png 是制图脚本的原图，.webp 留给外部旧链接），也不预缓存。
+        // og-image.png (236KB) is the share card served to WeChat/Twitter crawlers,
+        // never rendered in the app, so precaching it would waste 236KB per install.
+        globPatterns: ["**/*.{js,css,html,ico,png,svg,webp,avif}"],
         // The per-route / per-language crawler shells (src/seo/buildShells.ts) are
         // never used by the SW: every navigation is answered from the precached
         // root index.html (navigateFallback). Precaching ~100 of them would add
         // ~1.2 MB to every visitor's first load for nothing.
-        globIgnores: ["**/landscape-bg.png", "**/og-image.png", "**/index.*.html", "*/**/index.html", "trace.html"],
+        globIgnores: ["**/landscape-bg.*", "**/landscape-*.webp", "**/og-image.png", "**/index.*.html", "*/**/index.html", "trace.html"],
         // /agents and /llms.txt are real files served outside the SPA, and a
         // navigation to either would otherwise be answered from the precached
         // index.html: /agents has no React Router route (→ 404 page for anyone

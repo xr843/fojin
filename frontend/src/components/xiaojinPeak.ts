@@ -1,11 +1,12 @@
 /**
  * 小津默认落点 = 首页背景山水图的山尖。
  *
- * 背景图是 object-fit: cover + object-position: center 70%（home.css），山尖在
+ * 背景图是 background-size: cover + background-position: center 70%（home.css 的 .home-hero-bg），山尖在
  * **视口**里的坐标随窗口尺寸/裁切变动 —— 固定坐标必然跑偏，必须按 cover 的
  * 数学实时换算。这里放纯函数与常量，DOM 测量留在组件里，便于单测。
  *
- * PEAK_FRACTION 是脚本实测：对 public/landscape-bg.webp 右半幅逐列扫「连续
+ * PEAK_FRACTION 是脚本实测：对山水画原图（public/landscape-bg.png；白天、月夜两张成品与它
+ * 同尺寸同构图，见 scripts/build_landscape.py）右半幅逐列扫「连续
  * 8 像素山体色」的最高点，apex 在 (1046, 287)，即 (0.8172, 0.4003)。换图必须
  * 重测这组常量。
  */
@@ -19,7 +20,7 @@ export const BG_NATURAL = { w: 1280, h: 717 };
  *  -4px（→0.819）、-8px（→0.8148），累计左移 ~14px。换算 Δpx ÷ 渲染宽 1920px。
  *  逐档加倍是为了快速夹逼；过头就折半回收。 */
 export const PEAK_FRACTION = { fx: 0.8148, fy: 0.4003 };
-/** home.css `.home-hero-bg img { object-position: center 70% }` */
+/** home.css `.home-hero-bg { background-position: center 70% }` */
 export const BG_OBJECT_POS = { x: 0.5, y: 0.7 };
 
 /**

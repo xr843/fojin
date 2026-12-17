@@ -180,9 +180,8 @@ export default function HomePage() {
       </Helmet>
       <LangAlternates path="/" />
       <section className="home-hero">
-        <div className="home-hero-bg">
-          <img src="/landscape-bg.webp" alt="" decoding="async" />
-        </div>
+        {/* 底图由 home.css 按深浅色选（白天 / 月夜），图在 src/assets，由 scripts/build_landscape.py 生成 */}
+        <div className="home-hero-bg" aria-hidden="true" />
         {phone && <HomeRecentReading variant="top" initial={recentReading} onChange={setRecentReading} />}
         <h1 className="home-title">
           <span className="home-title-accent">{t("home.title_accent")}</span>{t("home.title_rest")}
