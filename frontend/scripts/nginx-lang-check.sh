@@ -2,44 +2,11 @@
 # 本地验收：用真实 frontend/nginx.conf + dist/ 起一个非 root 的 nginx，按 ?lang= 抓各类 shell。
 #
 # 用法：cd frontend && npm run build && bash scripts/nginx-lang-check.sh
-# 需要本机有 nginx 可执行文件（不需要 root、不需要 docker）。CI 不跑它；改 nginx.conf
-# 或 src/seo/buildShells.ts 后、上线前手动跑一次。见
+# 需要本机有 nginx 可执行文件（不需要 root、不需要 docker）。CI 在 vite build 之后也跑。见
 # docs/superpowers/specs/2026-10-11-i18n-seo-design.md。
 set -euo pipefail
 cd "$(dirname "$0")/.."
-FRONTEND=$PWD
-PORT=${PORT:-18080}
-WORK=$(mktemp -d)
-trap 'nginx -p "$WORK" -c "$WORK/nginx.conf" -s stop 2>/dev/null || true; rm -rf "$WORK"' EXIT
-
-[ -f dist/index.html ] || { echo "dist/ 不存在，先 npm run build"; exit 2; }
-
-# 生产里这份 conf 是 conf.d/default.conf（http 上下文）；这里包一层 http{}，
-# 并把端口、security-headers 的绝对路径换成本地的。
-sed -e "s#listen 80;#listen $PORT;#" \
-    -e "s#/etc/nginx/security-headers.conf#$FRONTEND/security-headers.conf#g" \
-    -e "s#/etc/nginx/html-no-cache.conf#$WORK/html-no-cache.conf#g" \
-    -e "s#root /usr/share/nginx/html;#root $FRONTEND/dist;#" \
-    nginx.conf > "$WORK/site.conf"
-sed -e "s#/etc/nginx/security-headers.conf#$FRONTEND/security-headers.conf#g" html-no-cache.conf > "$WORK/html-no-cache.conf"
-mkdir -p "$WORK/logs"
-cat > "$WORK/nginx.conf" <<EOF
-pid $WORK/nginx.pid;
-error_log $WORK/logs/error.log;
-events {}
-http {
-  include /etc/nginx/mime.types;
-  access_log off;
-  client_body_temp_path $WORK/body;
-  proxy_temp_path $WORK/proxy;
-  fastcgi_temp_path $WORK/fastcgi;
-  uwsgi_temp_path $WORK/uwsgi;
-  scgi_temp_path $WORK/scgi;
-  include $WORK/site.conf;
-}
-EOF
-nginx -p "$WORK" -c "$WORK/nginx.conf" -t
-nginx -p "$WORK" -c "$WORK/nginx.conf"
+. scripts/nginx-local.sh
 
 fail=0
 check() { # path expected-substring
