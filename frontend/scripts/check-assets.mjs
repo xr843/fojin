@@ -45,7 +45,8 @@ async function checkFile(file, cases) {
     check(encoding === expected || tiny, `${at} 编码 ${encoding}，应为 ${expected}`);
     check(headers["content-type"] === TYPES[path.extname(file)], `${at} 类型 ${headers["content-type"]}`);
     check(/immutable/.test(headers["cache-control"] ?? ""), `${at} 缺长期缓存头`);
-    check(headers["x-content-type-options"] === "nosniff", `${at} 缺安全头`);
+    // 线上宿主机和容器各加一次，合并成「nosniff, nosniff」
+    check(/^nosniff(, nosniff)*$/.test(headers["x-content-type-options"] ?? ""), `${at} 缺安全头`);
     if (encoding !== "none") check(/accept-encoding/i.test(headers.vary ?? ""), `${at} 缺 Vary`);
     let decoded;
     try {
