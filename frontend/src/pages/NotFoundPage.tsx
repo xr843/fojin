@@ -4,14 +4,16 @@ import { Input } from "antd";
 import { DatabaseOutlined, FileTextOutlined, HomeOutlined, RobotOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { Helmet } from "react-helmet-async";
+import landscapeAvif from "../assets/landscape-day.avif";
+import landscapeWebp from "../assets/landscape-day.webp";
 import "../styles/notfound.css";
 
 /**
  * 404。曾是 antd `<Result status="404">` 的默认插画（蓝问号、蓝裤子小人、绿仙人掌），
  * 与全站暖米色 / 朱砂 / 水墨山水完全不搭，唯一出口是「返回首页」。
  *
- * 视觉只用站里已有的东西：首页那张 18KB 的水墨山水（landscape-bg.webp，nginx
- * 已给它长缓存）、--fj-cinnabar 朱砂、Noto Serif SC。标题没有用毛笔体 —— 站上的
+ * 视觉只用站里已有的东西：首页那张水墨山水（同一个文件，从首页
+ * 过来的人已有缓存）、--fj-cinnabar 朱砂、Noto Serif SC。标题没有用毛笔体 —— 站上的
  * Ma Shan Zheng 是按字裁剪的子集（只含「佛津」「小典问答」几个字，见 fonts.css），
  * 「此路不通」会逐字掉回宋体、一半毛笔一半宋体；为它再裁一份字体就是新增资源。
  *
@@ -66,7 +68,10 @@ export default function NotFoundPage() {
         <title>{`${t("notfound.doc_title")} - ${t("app.name")}`}</title>
       </Helmet>
       <div className="nf-bg" aria-hidden="true">
-        <img src="/landscape-bg.webp" alt="" decoding="async" />
+        <picture>
+          <source type="image/avif" srcSet={landscapeAvif} />
+          <img src={landscapeWebp} alt="" decoding="async" />
+        </picture>
       </div>
       <div className="nf-inner">
         <div className="nf-seal" aria-hidden="true">{t("notfound.title")}</div>

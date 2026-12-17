@@ -27,8 +27,11 @@
   min-height: calc(100vh - 52px - 50px);
 }
 
-/* 山水背景图 */
+/* 山水背景图：白天、月夜各一张，按 data-theme 选（scripts/build_landscape.py 生成，
+   浏览器只下载生效的那张）。渐变垫在图下面，图没到之前不闪白。
+   position 的 70% 与 components/xiaojinPeak.ts 的 BG_OBJECT_POS 是同一个数，要改一起改。 */
 .home-hero-bg {
+  --hero-tint: linear-gradient(180deg, #f4e8d6 0%, #ece0cb 40%, #d3dad0 75%, #c6cec5 100%);
   position: absolute;
   top: 0;
   left: 0;
@@ -36,18 +39,29 @@
   height: 100%;
   z-index: 0;
   pointer-events: none;
-  /* Placeholder tint matching the ink-wash image's tones (warm sky → misty
-     water) so the split-second before the WebP paints shows a soft gradient
-     instead of a stark var(--fj-bg) flash. The <img> (object-fit: cover) fully
-     covers this once loaded. */
-  background: linear-gradient(180deg, #f4e8d6 0%, #ece0cb 40%, #d3dad0 75%, #c6cec5 100%);
+  background: url("../assets/landscape-day.webp") center 70% / cover no-repeat, var(--hero-tint);
 }
-
-.home-hero-bg img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 70%;
+:root[data-theme="dark"] .home-hero-bg {
+  --hero-tint: linear-gradient(180deg, #2c2a28 0%, #3a3834 45%, #2b2f29 75%, #1c211c 100%);
+  background: url("../assets/landscape-night.webp") center 70% / cover no-repeat, var(--hero-tint);
+}
+/* AVIF 更清楚也更小（夜空渐变用 8 位 WebP 会出方块）；不认 image-set(type()) 的旧浏览器
+   停在上面的 WebP。写成 @supports 而不是连写两条 background：压缩器会把后者合并、丢掉兜底。 */
+@supports (background-image: image-set("a.avif" type("image/avif"))) {
+  .home-hero-bg {
+    background-image: image-set(
+        url("../assets/landscape-day.avif") type("image/avif"),
+        url("../assets/landscape-day.webp") type("image/webp")
+      ),
+      var(--hero-tint);
+  }
+  :root[data-theme="dark"] .home-hero-bg {
+    background-image: image-set(
+        url("../assets/landscape-night.avif") type("image/avif"),
+        url("../assets/landscape-night.webp") type("image/webp")
+      ),
+      var(--hero-tint);
+  }
 }
 
 /* 内容区 scrim：山水画下半部（树丛/崖壁）细节最密，正好压在统计数字与
@@ -61,55 +75,30 @@
   background: linear-gradient(
     180deg,
     transparent 42%,
-    rgba(248, 245, 239, 0.22) 72%,
-    rgba(248, 245, 239, 0.45) 100%
+    rgba(248, 245, 239, 0.17) 72%,
+    rgba(248, 245, 239, 0.34) 100%
   );
 }
 
-/* Dark mode: the ink-wash landscape is a fixed light image, but hero text
-   (title/subtitle/labels) flips to light tokens in dark → invisible on the
-   pale image. Darken the image into a night scene so light text stays legible
-   and the hero reads as genuinely dark. Stronger at top (over the bright sky
-   where the title sits) and bottom (under the feature cards). */
-:root[data-theme="dark"] .home-hero-bg {
-  background: linear-gradient(180deg, #3a2c1d 0%, #241c13 55%, #17120c 100%);
-}
-/* Warm, airy dusk ink-wash: a large warm sun-glow high in the sky, a broad
-   warm wash lifting the whole scene, only a light edge vignette and a gentle
-   legibility ramp — kept airy on purpose; text stays crisp via its own
-   shadow/halo rather than by darkening the landscape. */
+/* 深色：月夜图本身已经够暗（文字区相对亮度中位约 0.05），只在天顶和水面再收一点。
+   2026-12-17 前是把浅色画压成半亮，浅色字对比度只有 1.0–1.9，全靠黑色描边撑着；
+   换图后描边全部去掉。改这里或换图后，要重新量每一类文字，底线 4.5。 */
 :root[data-theme="dark"] .home-hero-bg::after {
-  background:
-    radial-gradient(64% 46% at 50% 9%, rgba(242, 180, 114, 0.26), rgba(232, 152, 92, 0.1) 44%, transparent 72%),
-    radial-gradient(150% 120% at 50% 30%, rgba(214, 152, 98, 0.09), transparent 60%),
-    radial-gradient(125% 130% at 50% 42%, transparent 52%, rgba(12, 8, 5, 0.3) 100%),
-    linear-gradient(
-      180deg,
-      rgba(26, 18, 11, 0.42) 0%,
-      rgba(26, 18, 11, 0.1) 40%,
-      rgba(16, 12, 8, 0.2) 66%,
-      rgba(12, 9, 6, 0.4) 100%
-    );
+  background: linear-gradient(
+    180deg,
+    rgba(14, 13, 12, 0.18) 0%,
+    transparent 30%,
+    transparent 60%,
+    rgba(10, 10, 9, 0.35) 100%
+  );
 }
-
-/* Keep the hero text crisp over the lightened, atmospheric landscape without
-   over-darkening it — a soft shadow lets light type read on any mist tone. */
-:root[data-theme="dark"] .home-title,
-:root[data-theme="dark"] .home-stat-num {
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.7), 0 0 3px rgba(0, 0, 0, 0.55);
-}
-
-/* Subtitle + eyebrow labels sit over the brightest zone (the warm sun-glow and
-   the misty valley), where light-grey type washes out. Brighten them and give a
-   tight dark halo so they read crisply without darkening the scene. */
-:root[data-theme="dark"] .home-subtitle {
-  color: #ded4c1;
-  text-shadow: 0 0 5px rgba(0, 0, 0, 0.85), 0 1px 3px rgba(0, 0, 0, 0.8);
-}
-:root[data-theme="dark"] .home-stat-lbl {
-  color: #d8cdb8;
-  text-shadow: 0 0 4px rgba(0, 0, 0, 0.9), 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 1px rgba(0, 0, 0, 0.95);
-}
+/* 2560 宽的屏上副标题整行压在月轮上，用 #ded4c1 只有 4.28:1 */
+:root[data-theme="dark"] .home-subtitle { color: #e9e0cf; }
+:root[data-theme="dark"] .home-stat-lbl { color: #d8cdb8; }
+/* 浅色给字加的宣纸色光晕，到深色会变成一圈白雾 */
+:root[data-theme="dark"] .home-stat-num,
+:root[data-theme="dark"] .home-recent,
+:root[data-theme="dark"] .home-daily-source { text-shadow: none; }
 
 /* 英雄区内容层 */
 .home-hero > *:not(.home-hero-bg) {
@@ -130,13 +119,17 @@
   z-index: 1;
 }
 
-/* ---------- 标题 ---------- */
+/* ---------- 标题 ----------
+   --track 是字距，也是左内边距：末字后面同样带着一份字距，整块居中时字会偏左半个
+   字距（88px 字号那档偏了 16px）。左边补同样一份就正了。各档只改 --track。 */
 .home-title {
+  --track: 32px;
   font-family: "Ma Shan Zheng", "Noto Serif SC", serif;
   font-size: 88px;
   font-weight: 400;
   color: var(--fj-ink);
-  letter-spacing: 32px;
+  letter-spacing: var(--track);
+  padding-left: var(--track);
   margin: 0 0 8px;
   text-align: center;
   line-height: 1.2;
@@ -148,21 +141,23 @@
 
 /* ---------- 副标题 ---------- */
 .home-subtitle {
+  /* 收窄字距：8px 拉得过开、在暖色天空上显散，5px 更成词、可读性更好 */
+  --track: 5px;
   font-family: "Noto Serif SC", serif;
   font-size: 15px;
   font-weight: 400;
   color: var(--fj-ink-light);
-  /* 收窄字距：8px 拉得过开、在暖色天空上显散，5px 更成词、可读性更好 */
-  letter-spacing: 5px;
+  letter-spacing: var(--track);
+  padding-left: var(--track);
   margin-bottom: 28px;
 }
 :lang(en) .home-title {
-  letter-spacing: 8px;
+  --track: 8px;
   font-size: 72px;
 }
 :lang(en) .home-subtitle,
 :lang(ja) .home-subtitle {
-  letter-spacing: 2px;
+  --track: 2px;
 }
 
 /* ---------- 合并搜索栏 ---------- */
@@ -190,9 +185,9 @@
   border-color: var(--fj-gold);
 }
 
-/* Dark mode: give the search bar the same crafted lift as the feature cards. */
+/* 深色：与下面功能卡同一档投影，从夜景里浮起来一点即可 */
 :root[data-theme="dark"] .search-combo-bar {
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 244, 224, 0.08);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 
 /* 左侧数据源按钮 */
@@ -308,7 +303,7 @@
   margin: -6px auto 32px;
   font-family: "Noto Serif SC", serif;
   font-size: 13px;
-  /* 浅色底上压着山和飞鸟：加一圈纸色光晕，文字不发虚 */
+  /* 浅色底上压着山：加一圈纸色光晕，文字不发虚。深色主题在「山水背景图」一节取消 */
   text-shadow: 0 0 6px rgba(248, 245, 239, 0.95), 0 0 2px rgba(248, 245, 239, 0.9);
 }
 .home-recent-label { flex-shrink: 0; color: var(--fj-ink-light); letter-spacing: 1px; }
@@ -416,6 +411,14 @@
 .home-tip a {
   color: var(--fj-highlight);
 }
+/* 深色下这两处用的仍是浅色那套半透明灰底，字几乎看不见（对比度 1.3–1.9） */
+:root[data-theme="dark"] .home-tip {
+  background: rgba(40, 36, 30, 0.6);
+  border-color: rgba(190, 168, 126, 0.25);
+  color: #d8cdb8;
+}
+:root[data-theme="dark"] .home-tip-close:hover,
+:root[data-theme="dark"] .home-tip-close:focus-visible { background: rgba(255, 244, 224, 0.1); }
 
 .home-tip-close {
   display: flex;
@@ -450,6 +453,8 @@
   letter-spacing: 0.5px;
   text-align: center;
 }
+
+:root[data-theme="dark"] .home-trust { color: #cfc4ae; }
 
 .home-trust-link {
   color: var(--fj-highlight);
@@ -490,6 +495,8 @@
   background: var(--fj-border);
 }
 
+:root[data-theme="dark"] .home-stat-item:not(:last-child)::after { background: rgba(222, 212, 193, 0.22); }
+
 .home-stat-num {
   font-family: "Noto Serif SC", serif;
   font-size: 36px;
@@ -497,8 +504,7 @@
   color: var(--fj-ink);
   line-height: 1;
   margin-bottom: 10px;
-  /* 背景画里画着飞鸟，视口一变就可能正好横穿数字，像一道删除线。给字一圈宣纸色晕，
-     鸟线在字周围淡出；暗色主题由上方更具体的 :root[data-theme="dark"] 规则覆盖。 */
+  /* 一圈宣纸色晕：数字后面是山脊线和雾，字边更利落。深色主题在上面取消。 */
   text-shadow: 0 0 6px rgba(248, 245, 239, 0.95), 0 0 2px rgba(248, 245, 239, 0.95);
 }
 
@@ -754,31 +760,17 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
 }
 
-/* Dark mode: the frosted-white card turns to a dark translucent panel so the
-   (now light) title/description read over the night hero. */
+/* 深色：半透明深底 + 细边，隐约透出夜景。底图是半亮的那阵子用过 #625742 近不透明底
+   加三层重投影把卡片「抬」起来，换成月夜图后不需要了。 */
 :root[data-theme="dark"] .home-feature-card {
-  /* Cards are the top elevation tier: lighter + near-opaque than the surrounding
-     chrome, with a deep drop shadow + hairline top highlight so they clearly
-     "lift" off the misty hero rather than sit flat on it. */
-  background: #625742;
-  border-color: #7d6e4d;
-  /* Layered shadow: a tight dark contact shadow (reads as "lift" on any bg, even
-     the bright misty landscape) + wider ambient shadows for depth — so the card
-     floats without needing a darkened backdrop that would kill the ink-wash. */
-  box-shadow:
-    0 3px 7px rgba(0, 0, 0, 0.52),
-    0 10px 22px rgba(0, 0, 0, 0.46),
-    0 26px 54px rgba(0, 0, 0, 0.4),
-    inset 0 1px 0 rgba(255, 246, 228, 0.16);
+  background: rgba(40, 36, 30, 0.78);
+  border-color: rgba(190, 168, 126, 0.28);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 :root[data-theme="dark"] .home-feature-card:hover {
-  background: #6e6249;
-  transform: translateY(-6px);
-  box-shadow:
-    0 6px 12px rgba(0, 0, 0, 0.54),
-    0 18px 34px rgba(0, 0, 0, 0.5),
-    0 40px 72px rgba(0, 0, 0, 0.46),
-    inset 0 1px 0 rgba(255, 246, 228, 0.2);
+  background: rgba(58, 52, 43, 0.9);
+  border-color: rgba(214, 186, 132, 0.5);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.36);
 }
 
 /* Feature cards — motion: a calm staggered "settle into place" on load, and a
@@ -866,11 +858,11 @@
 @media (max-width: 768px) {
   .home-page { height: auto; min-height: calc(100vh - 52px - 50px); overflow: auto; }
   .home-hero { padding: 40px 16px 32px; height: auto; min-height: calc(100vh - 52px - 50px); }
-  .home-title { font-size: 48px; letter-spacing: 12px; }
-  :lang(en) .home-title { font-size: 40px; letter-spacing: 4px; }
-  .home-subtitle { font-size: 12px; letter-spacing: 4px; margin-bottom: 20px; }
+  .home-title { --track: 12px; font-size: 48px; }
+  :lang(en) .home-title { --track: 4px; font-size: 40px; }
+  .home-subtitle { --track: 4px; font-size: 12px; margin-bottom: 20px; }
   :lang(en) .home-subtitle,
-  :lang(ja) .home-subtitle { letter-spacing: 1px; }
+  :lang(ja) .home-subtitle { --track: 1px; }
 
   .search-combo { max-width: 100%; }
   .search-combo-bar { height: 48px; }
@@ -907,8 +899,8 @@
 /* ---------- 响应式：小屏手机 ---------- */
 @media (max-width: 480px) {
   .home-hero { padding: 24px 14px 24px; }
-  .home-title { font-size: 40px; letter-spacing: 8px; margin-bottom: 4px; }
-  .home-subtitle { font-size: 12px; letter-spacing: 3px; margin-bottom: 16px; }
+  .home-title { --track: 8px; font-size: 40px; margin-bottom: 4px; }
+  .home-subtitle { --track: 3px; font-size: 12px; margin-bottom: 16px; }
 
   .search-combo-bar { height: 44px; border-radius: 6px; }
   .search-combo-src .search-combo-src-text { display: none; }
@@ -928,8 +920,7 @@
   .home-feature-title { font-size: 12px; }
 }
 
-/* 卡片底色为了"跳"出来提亮到 #625742 后，副文案的 --fj-ink-light 被挤到 4.24:1。
-   给它一档更亮的暖白（4.92:1），仍比卡片标题（5.82:1）柔和，层次不变。 */
+/* 深色卡片说明：比标题柔和一档的暖白 */
 :root[data-theme="dark"] .home-feature-desc {
   color: #e0d6c2;
 }
@@ -976,12 +967,6 @@
 :root[data-theme="dark"] .home-daily,
 :root[data-theme="dark"] .home-daily:hover { color: #f0e8d8; }
 :root[data-theme="dark"] .home-daily:hover { background: rgba(74, 65, 51, 0.5); }
-/* 深色主题首页仍是浅色山水底：与下方「收录典籍」等标签同一套深色描边 */
-:root[data-theme="dark"] .home-daily,
-:root[data-theme="dark"] .home-daily-source,
-:root[data-theme="dark"] .home-recent {
-  text-shadow: 0 0 4px rgba(0, 0, 0, 0.9), 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 1px rgba(0, 0, 0, 0.95);
-}
 :root[data-theme="dark"] .home-daily-source { color: #d8cdb8; }
 @media (min-width: 769px) and (max-height: 820px) {
   .home-daily { margin: -4px auto 12px; }
@@ -993,11 +978,12 @@
   .home-daily-text { font-size: 19px; }
   .home-daily-source { display: block; margin: 2px 0 0; }
 }
-/* 深色主题：「今日经句」小标签用深底胶囊（同原热门检索标签），不叠描边 */
-:root[data-theme="dark"] .home-daily-label { text-shadow: none; background: rgba(74, 65, 51, 0.72); }
+/* 深色主题：与浅色一样是描边胶囊，朱砂提亮到夜景上读得清的一档 */
+:root[data-theme="dark"] .home-daily-label { color: #eda27f; border-color: rgba(214, 170, 110, 0.55); }
 /* 佛教节日当天：标签换成节日名，实底朱色，与平日的描边标签区分开 */
 .home-daily-label--festival { color: #fff; background: var(--fj-accent); border-color: var(--fj-accent); letter-spacing: 1px; }
-:root[data-theme="dark"] .home-daily-label--festival { color: #fff; background: var(--fj-accent); }
+/* 深色的 --fj-accent 是亮橙，白字压上去只有 2.9:1，用配套的深字 */
+:root[data-theme="dark"] .home-daily-label--festival { color: var(--fj-on-accent); background: var(--fj-accent); border-color: var(--fj-accent); }
 
 /* ---------- 手机：「接着读」提到首屏最上方（HomePage 在 ≤768px 才以 variant="top" 渲染） ----------
    像 App 首页顶部的「继续阅读」：贴着顶栏，在站名之上；没有阅读记录时组件不渲染，不占位。 */
