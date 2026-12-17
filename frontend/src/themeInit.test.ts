@@ -15,14 +15,50 @@ interface Env {
 
 function run({ search = "", store = {}, languages = [], prefersDark = false }: Env) {
   const attrs: Record<string, string> = {};
-  const localStorage = { getItem: (k: string) => store[k] ?? null };
-  const window = { matchMedia: () => ({ matches: prefersDark }) };
+  const storage = { getItem: (k: string) => store[k] ?? null };
+  const window = { matchMedia: () => ({ matches: prefersDark }), localStorage: storage, sessionStorage: storage };
   const document = { documentElement: { setAttribute: (k: string, v: string) => void (attrs[k] = v) } };
-  new Function("window", "document", "localStorage", "navigator", "location", SRC)(
-    window, document, localStorage, { languages }, { search },
-  );
+  new Function("window", "document", "navigator", "location", SRC)(window, document, { languages }, { search });
   return attrs;
 }
+
+/** 两种存储都由 get 给出（浏览器里它们就是 window 上的取值器），跑完脚本返回 window */
+function runWithStorage(get: () => unknown, attrs: Record<string, string> = {}) {
+  const window = { matchMedia: () => ({ matches: true }) };
+  for (const k of ["localStorage", "sessionStorage"]) Object.defineProperty(window, k, { configurable: true, get });
+  new Function("window", "document", "navigator", "location", SRC)(
+    window, { documentElement: { setAttribute: (k: string, v: string) => void (attrs[k] = v) } }, { languages: ["en-US"] }, { search: "" },
+  );
+  return window as unknown as { localStorage: Storage; sessionStorage: Storage };
+}
+const BLOCKED: [string, () => unknown][] = [
+  ["设了「阻止所有 Cookie」，一碰就抛错", () => { throw new DOMException("denied", "SecurityError"); }],
+  ["App 内置浏览器没开 DOM 存储，拿到的是 null", () => null],
+];
+
+describe("浏览器不让用本地存储时，换成只在本页有效的内存版：站内四十多处直接读写，缺了它每个页面都显示「页面渲染出错」", () => {
+  it.each(BLOCKED)("%s：读写照常", (_, get) => {
+    const w = runWithStorage(get);
+    for (const s of [w.localStorage, w.sessionStorage]) {
+      expect(s.getItem("a")).toBeNull();
+      expect(s.getItem("toString")).toBeNull();
+      s.setItem("a", 1 as unknown as string);
+      expect([s.getItem("a"), s.length, s.key(0), s.key(1)]).toEqual(["1", 1, "a", null]);
+      s.removeItem("a");
+      expect(s.length).toBe(0);
+      s.setItem("b", "2");
+      s.clear();
+      expect(s.getItem("b")).toBeNull();
+    }
+    w.localStorage.setItem("only", "local");
+    expect(w.sessionStorage.getItem("only")).toBeNull();
+  });
+
+  it("正常浏览器原样不动", () => {
+    const real = { getItem: () => null };
+    expect(runWithStorage(() => real).localStorage).toBe(real);
+  });
+});
 
 describe("主题", () => {
   it("没存过就跟随系统；存过按存的", () => {
@@ -55,14 +91,9 @@ describe("界面语言：与 i18n.ts 的检测顺序一致（?lang= → 主动�
     else expect(run({ languages: [code, "en"] })["data-ui-lang"]).toBe("en");
   });
 
-  it("localStorage 被禁用时不报错，主题与语言照样定下来", () => {
+  it.each(BLOCKED)("%s：主题与语言照样定下来", (_, get) => {
     const attrs: Record<string, string> = {};
-    const blocked = { getItem: () => { throw new Error("denied"); } };
-    new Function("window", "document", "localStorage", "navigator", "location", SRC)(
-      { matchMedia: () => ({ matches: true }) },
-      { documentElement: { setAttribute: (k: string, v: string) => void (attrs[k] = v) } },
-      blocked, { languages: ["en-US"] }, { search: "" },
-    );
+    runWithStorage(get, attrs);
     expect(attrs).toEqual({ "data-theme": "dark", "data-ui-lang": "en" });
   });
-});
+  });
