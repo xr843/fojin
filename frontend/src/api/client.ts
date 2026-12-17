@@ -706,8 +706,15 @@ export async function getStats(): Promise<Stats> {
 // Each card is a POOL (cached ~15min); the frontend picks one at random per page
 // load so the card varies on every refresh without extra backend load.
 export interface HomeShowcase {
-  sources: { sources: number; texts: number; names?: string[] } | null;
-  chat: { questions: string[] } | null;
+  // names_i18n / questions_hant：后端按界面语言转好的文字（首页不加载 OpenCC）。
+  // 旧缓存、滚动部署期间可能没有，都可选；取用见 pages/homeShowcase.ts。
+  sources: {
+    sources: number;
+    texts: number;
+    names?: string[];
+    names_i18n?: { hans: string; hant: string; en: string }[];
+  } | null;
+  chat: { questions: string[]; questions_hant?: string[] } | null;
   // *_hans：后端用 OpenCC 转好的简体版（辞典释义、人名经名多是 CBETA 繁体）。旧缓存可能没有，可选。
   dictionary: { terms: { term: string; definition: string | null; definition_hans?: string | null }[] } | null;
   kg: {
