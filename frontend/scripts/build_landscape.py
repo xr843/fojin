@@ -7,7 +7,8 @@
 换图不用改名、不用清 Cloudflare。需要本机 ffmpeg 带 libaom。
 
 白天：原画里有一群小鸟正好落在文字区，任何屏宽都会有几只穿过字——手机上横穿「11,648」
-的逗号，像一道下划线。这里把文字区的小鸟修掉，只留左上四只大的（它们始终在内容列之外）。
+的逗号，像一道下划线。这里把小鸟全部修掉，只留四只大的，并挪到左上的天空：原位置在
+1280–1440 宽的笔记本上正好半截藏在搜索框后面，只露出一点翅尖，看着像污渍。
 
 月夜：深色主题原先是把同一张浅色画压暗一点，画面停在半亮，浅色字压上去对比度只有
 1.0–1.9，靠黑色描边硬撑。这里按亮度曲线整体压到夜里（文字区相对亮度中位约 0.05），
@@ -31,7 +32,16 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SRC = ROOT / "public/landscape-bg.png"
 OUT = ROOT / "src/assets"
 
-# 文字区的小鸟：(中心 x, 中心 y, 半宽, 半高)，原图像素坐标。
+# 留下的四只大鸟：(中心 x, 中心 y, 半宽, 半高) → 新中心。坐标都是原图像素。
+# 新位置要同时满足：y ≤ 225（1280×650 到 2560×1300 各档，搜索框上沿都在它下面）、
+# 右缘 x ≤ 440（430 宽的手机画面左界约在 x=445，鸟整只在画外，不会露半只贴在屏幕边上）。
+BIRDS_KEPT = [
+    ((222, 239, 17, 12), (160, 190)),
+    ((290, 286, 20, 10), (225, 214)),
+    ((384, 268, 15, 8), (325, 203)),
+    ((485, 178, 14, 12), (426, 150)),
+]  # fmt: skip
+# 修掉的小鸟。
 BIRDS = [
     (566, 207, 11, 6), (525, 219, 11, 6), (524, 258, 10, 7), (467, 279, 14, 8), (447, 304, 14, 8),
     (519, 298, 12, 7), (548, 322, 13, 7), (590, 301, 8, 7), (598, 318, 7, 7), (637, 286, 8, 5),
@@ -64,7 +74,20 @@ def make_day(src: np.ndarray) -> np.ndarray:
         out = cv2.inpaint(out, bird_mask(src, b, 2), 4, cv2.INPAINT_TELEA)
     for b in BIRDS_ON_EDGE:
         out = cv2.inpaint(out, bird_mask(src, b, 1), 3, cv2.INPAINT_NS)
-    return out
+    # 大鸟旁边还画着高光和浅影，只抹笔画会留下白斑，所以整个椭圆一起补
+    for (cx, cy, hw, hh), _ in BIRDS_KEPT:
+        mask = np.zeros(src.shape[:2], np.uint8)
+        cv2.ellipse(mask, (cx + 2, cy), (hw + 6, hh + 5), 0, 0, 360, 255, -1)
+        out = cv2.inpaint(out, mask, 7, cv2.INPAINT_TELEA)
+    # 再把深色笔画搬到新位置：只取「原图比补过的天空暗」的部分，浓淡原样保留
+    sky = out.astype(np.int16)
+    moved = sky.copy()
+    for (cx, cy, hw, hh), (nx, ny) in BIRDS_KEPT:
+        old = (slice(cy - hh, cy + hh), slice(cx - hw, cx + hw))
+        diff = np.minimum(src[old].astype(np.int16) - sky[old], 0)
+        diff[bird_mask(src, (cx, cy, hw, hh), 1)[old] == 0] = 0  # 笔画之外（云边、浅影）不搬
+        moved[ny - hh : ny + hh, nx - hw : nx + hw] += diff
+    return np.clip(moved, 0, 255).astype(np.uint8)
 
 
 def make_night(day: np.ndarray) -> np.ndarray:
