@@ -1,4 +1,6 @@
-// 给 dist/assets 里的脚本和样式各备一份 Brotli 最高级的 .br，nginx.conf 的 /assets/ 优先发它。
+// 打包后给 dist 里的文字类文件备好压缩版，nginx.conf 直接发，不用临时压：
+// - .js .css .html .svg .json 各一份 gzip 最高级的 .gz（gzip_static）
+// - /assets/ 里的 .js .css 再各一份 Brotli 最高级的 .br，收 br 的优先发它
 // 用法：node scripts/precompress.mjs dist（Dockerfile 打包时跑，CI 检查 nginx 配置前也跑）
 //
 // 不靠 Cloudflare 临时压：它只用第 4 级，和 gzip -9 差不多。2026-12-17 全站 201 个文件实测：
@@ -9,7 +11,18 @@ import { promisify } from "node:util";
 import zlib from "node:zlib";
 
 const brotli = promisify(zlib.brotliCompress);
-const dir = path.join(process.argv[2] ?? "dist", "assets");
+const dist = process.argv[2] ?? "dist";
+const dir = path.join(dist, "assets");
+
+const texts = (await fs.readdir(dist, { recursive: true, withFileTypes: true })).filter(
+  (e) => e.isFile() && /\.(js|css|html|svg|json)$/.test(e.name),
+);
+for (const e of texts) {
+  const file = path.join(e.parentPath, e.name);
+  await fs.writeFile(`${file}.gz`, zlib.gzipSync(await fs.readFile(file), { level: 9 }));
+}
+console.log(`precompress: ${texts.length} files (gzip)`);
+
 const files = (await fs.readdir(dir)).filter((f) => /\.(js|css)$/.test(f));
 if (!files.length) throw new Error(`precompress: no .js/.css in ${dir}`);
 

@@ -17,12 +17,8 @@ RUN npm install --fetch-retries=6 --fetch-retry-mintimeout=20000 \
 COPY . .
 RUN npm run build
 
-# Brotli copies of the JS/CSS for nginx.conf's /assets/ (no brotli module needed to serve them)
+# Compressed copies served as is: .gz for gzip_static, .br for /assets/ (see nginx.conf)
 RUN node scripts/precompress.mjs dist
-
-# Pre-compress static assets for gzip_static
-RUN find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.svg' -o -name '*.json' \) \
-    -exec gzip -9 -k {} \;
 
 FROM nginx:stable-bookworm
 COPY --from=build /app/dist /usr/share/nginx/html
