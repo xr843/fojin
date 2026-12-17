@@ -4,7 +4,7 @@ import { Checkbox, Spin, Empty, Tooltip, Switch, AutoComplete } from "antd";
 import { GlobalOutlined, BarChartOutlined, SearchOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { Helmet } from "react-helmet-async";
-import * as OpenCC from "opencc-js";
+import { lazyConverter } from "../utils/hanScript";
 import DeckGLMap from "../components/kg-map/DeckGLMap";
 import { typeColorCss } from "../components/kg-map/typeColors";
 import { useEffectiveTheme } from "../hooks/useTheme";
@@ -20,8 +20,9 @@ const ENTITY_TYPE_OPTIONS = [
   { value: "school", labelKey: "geo.type_school" },
 ];
 
-const s2t = OpenCC.Converter({ from: "cn", to: "tw" });
-const t2s = OpenCC.Converter({ from: "tw", to: "cn" });
+// 只在搜索时用，用到再建表（简→繁约 100 毫秒，见 utils/hanScript.ts 的 lazyConverter）
+const s2t = lazyConverter({ from: "cn", to: "tw" });
+const t2s = lazyConverter({ from: "tw", to: "cn" });
 
 
 

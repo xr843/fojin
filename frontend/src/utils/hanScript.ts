@@ -14,8 +14,17 @@
 import * as OpenCC from "opencc-js";
 import { scriptForLanguage, type HanScript } from "./hanLocale";
 
-const toSimplified = OpenCC.Converter({ from: "tw", to: "cn" });
-const toTraditional = OpenCC.Converter({ from: "cn", to: "tw" });
+/**
+ * 第一次用到才建表。简→繁的词典建表约 100 毫秒（手机上几倍），原先在加载时就建，
+ * 简体、英文读者用不到它，却每次打开佛教史、问答、阅读页都要卡这一下（2026-12-18 实测）。
+ */
+export function lazyConverter(options: Parameters<typeof OpenCC.Converter>[0]): (text: string) => string {
+  let convert: ((text: string) => string) | undefined;
+  return (text) => (convert ??= OpenCC.Converter(options))(text);
+}
+
+const toSimplified = lazyConverter({ from: "tw", to: "cn" });
+const toTraditional = lazyConverter({ from: "cn", to: "tw" });
 
 export { scriptForLanguage };
 export type { HanScript };

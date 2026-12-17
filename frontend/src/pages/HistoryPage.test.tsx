@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router";
@@ -344,12 +346,13 @@ describe("佛教史长卷", () => {
   it("地图跟着变：平时标籍贯；点年份标那年在世的人；选中人标籍贯、葬地与师承；导览标各站地点", async () => {
     const { unmount } = renderPage();
     await screen.findByText(/高僧籍贯分布/);
-    expect(within(screen.getByTestId("map")).getAllByRole("listitem")).toHaveLength(2); // 两人有籍贯
+    // 侧栏地图等浏览器空闲才挂上（useWhenIdle），所以要等它出现
+    expect(within(await screen.findByTestId("map")).getAllByRole("listitem")).toHaveLength(2); // 两人有籍贯
     unmount();
 
     const r2 = renderPage("/history?y=650");
     await screen.findByText("公元 650 年在世的人 · 标在籍贯");
-    expect(within(screen.getByTestId("map")).getByText("玄奘")).toBeInTheDocument();
+    expect(within(await screen.findByTestId("map")).getByText("玄奘")).toBeInTheDocument();
     r2.unmount();
 
     const r3 = renderPage("/history?p=A000294");
@@ -591,6 +594,12 @@ describe("佛教史长卷：普通版面（非全屏）不受全屏模式影响"
 });
 
 describe("佛教史全屏地图（?view=map）", () => {
+  it("不用 `.history-page:has(> .history-fs)` 藏长卷：这条选择器让页面上任何变动都要整页重新匹配，2026-12-18 实测一次插样式重算 61 毫秒里占 58，第一次点进佛教史卡一下", () => {
+    const css = readFileSync(resolve(__dirname, "../components/history/historyFullscreen.css"), "utf-8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).not.toMatch(/\.history-page:has\(/);
+    expect(css).toMatch(/\.history-page--fs > :not\(\.history-fs\)/);
+  });
+
   const loc = () => screen.getByTestId("loc").textContent ?? "";
   const q = () => new URLSearchParams(loc().split("?")[1] ?? "");
   const fs = () => document.querySelector(".history-fs") as HTMLElement | null;
@@ -605,8 +614,11 @@ describe("佛教史全屏地图（?view=map）", () => {
     // 人物卡（同一个抽屉）照样打开，在全屏里是右侧浮动卡片
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     expect(document.querySelector(".history-fs-drawer")).not.toBeNull();
+    // 长卷其余部分靠页面上的类名藏起来，退出时去掉
+    expect(document.querySelector(".history-page")).toHaveClass("history-page--fs");
     fireEvent.click(within(fs()!).getByRole("button", { name: /退出全屏/ }));
     expect(fs()).toBeNull();
+    expect(document.querySelector(".history-page")).not.toHaveClass("history-page--fs");
     expect(q().get("view")).toBeNull();
     expect(q().get("y")).toBe("650");
     expect(q().get("p")).toBe("A000294");
