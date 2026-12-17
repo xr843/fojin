@@ -16,8 +16,10 @@ body:has(.history-fs) .bottom-tabs,
 body:has(.history-fs) .bottom-tabs-spacer {
   display: none !important;
 }
-/* 长卷仍挂着（退出全屏时滚动位置、尺寸监听都还在），只是不显示 */
-.history-page:has(> .history-fs) > :not(.history-fs) {
+/* 长卷仍挂着（退出全屏时滚动位置、尺寸监听都还在），只是不显示。用类名不用
+   `.history-page:has(> .history-fs)`：那条让页面上任何变动都要整页重新匹配，
+   一次样式重算 61 毫秒里占 58，第一次点进佛教史卡一下（2026-12-18 实测） */
+.history-page--fs > :not(.history-fs) {
   display: none !important;
 }
 

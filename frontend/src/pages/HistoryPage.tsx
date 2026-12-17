@@ -37,6 +37,7 @@ import TOURS_DATA from "../data/historyTours.json";
 import EVENTS_DATA from "../data/historyEvents.json";
 import { useEffectiveTheme } from "../hooks/useTheme";
 import { PHONE_VIEWPORT_QUERY, useNarrowViewport } from "../hooks/useNarrowViewport";
+import { useWhenIdle } from "../hooks/useWhenIdle";
 import type { MapEdge, MapPoint } from "../components/history/HistoryMap";
 // 直接从图例文件导入：从 HistoryMap 导入会把整个地图库拉进首屏
 import HistoryMapLegend from "../components/history/HistoryMapLegend";
@@ -167,6 +168,9 @@ export default function HistoryPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const { data, isLoading, isError } = useQuery({ queryKey: ["history-people"], queryFn: fetchHistory, staleTime: Infinity });
+  // 侧栏地图等时间轴画出来、浏览器空闲了再初始化：地图库加载、建 WebGL、解析底图约占主线程 1 秒，
+  // 原先和时间轴同一刻做，第一次点进来要卡一下
+  const sideMapReady = useWhenIdle(!!data);
 
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
   // 自动播放中（见下方「自动播放」一节）
@@ -847,7 +851,7 @@ export default function HistoryPage() {
   }, [phone, sheetKey, data]);
 
   return (
-    <div className={`history-page${selected && !narrow ? " history-page--card" : ""}${phone && sheetOpen ? " history-page--sheet" : ""}`}>
+    <div className={`history-page${selected && !narrow ? " history-page--card" : ""}${phone && sheetOpen ? " history-page--sheet" : ""}${fullscreen && data ? " history-page--fs" : ""}`}>
       <Helmet>
         <title>{`${t("history.title")} - ${t("app.name")}`}</title>
         <meta name="description" content={t("history.meta_desc")} />
@@ -1230,6 +1234,7 @@ export default function HistoryPage() {
                 <FullscreenOutlined />
               </button>
             </Tooltip>
+            {sideMapReady ? (
             <Suspense fallback={<div className="history-loading"><Spin /></div>}>
               <HistoryMap
                 points={mapModel.points}
@@ -1243,6 +1248,9 @@ export default function HistoryPage() {
                 overlay={!tour && !selected && cursor !== null ? `${cursor} · ${L(dynastyAt(cursor)?.name ?? "")}` : null}
               />
             </Suspense>
+            ) : (
+              <div className="history-loading"><Spin /></div>
+            )}
           </aside>
         )}
         </div>
