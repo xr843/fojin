@@ -334,7 +334,7 @@ export default function DictionaryPage() {
       {!isSearching && (
         <>
           {loadingSources ? (
-            <div style={{ textAlign: "center", padding: 60 }}>
+            <div className="dict-loading">
               <Spin size="large" />
             </div>
           ) : sources && sources.length > 0 ? (
@@ -434,7 +434,7 @@ export default function DictionaryPage() {
           />
 
           {searching ? (
-            <div style={{ textAlign: "center", padding: 60 }}>
+            <div className="dict-loading">
               <Spin size="large" />
             </div>
           ) : searchResult && searchResult.groups.length > 0 ? (
