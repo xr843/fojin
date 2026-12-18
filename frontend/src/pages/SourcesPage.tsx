@@ -389,10 +389,21 @@ export default function SourcesPage() {
     return name;
   };
 
-  // 收起的组先不画卡片，空闲时每次补 4 组：生产 667 张卡片一次画完，手机打开要卡 0.9 秒，
-  // 而手机上各组默认收起、一张也看不见（2026-12-18 真机）。补齐后与原来一样全在 DOM 里，
+  // 收起的组先不画卡片，空闲时每次补 24 张：生产 667 张卡片一次画完，手机打开要卡 0.9 秒，
+  // 而手机上各组默认收起、一张也看不见（2026-12-18 真机）。按张数而不是按组分批：组大小
+  // 从 1 到 89 张不等，按组补一次可能就是一百多张、又卡半秒。补齐后与原来一样全在 DOM 里，
   // 搜索引擎和页内查找不受影响；点开的组不等，马上画。
-  const groupsPainted = useIdleProgress(grouped.length, !!sources, 4);
+  const groupStarts = useMemo(() => {
+    const starts: number[] = [];
+    let n = 0;
+    for (const [, items] of grouped) {
+      starts.push(n);
+      n += items.length;
+    }
+    return starts;
+  }, [grouped]);
+  const totalCards = grouped.reduce((n, [, items]) => n + items.length, 0);
+  const cardsPainted = useIdleProgress(totalCards, !!sources, 24);
 
   if (isLoading) {
     return (
@@ -673,7 +684,7 @@ export default function SourcesPage() {
                     <span className="sources-group-chevron" aria-hidden="true" />
                   </summary>
                   <div className="sources-grid">
-                    {(open || i < groupsPainted) && items.map((s, idx) => (
+                    {(open ? items : items.slice(0, Math.max(0, cardsPainted - groupStarts[i]))).map((s, idx) => (
                       <SourceCard
                         key={s.code}
                         source={s}
