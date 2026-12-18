@@ -49,9 +49,11 @@ vi.mock("../api/chatModels", () => ({
   fetchChatModels: vi.fn().mockResolvedValue([]),
 }));
 
-function installMatchMedia(width: "phone" | "desktop") {
+function installMatchMedia(width: "phone" | "desktop" | "touch") {
   window.matchMedia = ((query: string) => ({
-    matches: width === "phone" && (query === "(max-width: 1024px)" || query === "(max-width: 768px)"),
+    matches:
+      (width !== "desktop" && (query === "(max-width: 1024px)" || query === "(max-width: 768px)")) ||
+      (width === "touch" && query === "(pointer: coarse)"),
     media: query,
     onchange: null,
     addListener: () => {},
@@ -257,5 +259,29 @@ describe("手机：字号与日夜抽屉里的「正文」", () => {
     selectShown(body(container), "七宝庄严");
     fireEvent.mouseUp(body(container));
     await waitFor(() => expect(searchDictionaryGrouped).toHaveBeenCalledWith({ q: "七寶莊嚴" }));
+  });
+});
+
+describe("划词后的引用按钮：电脑浮在选区旁，触屏手机并进辞典浮层", () => {
+  it("电脑：单独一条浮条，不在辞典浮层里", async () => {
+    installMatchMedia("desktop");
+    const { container } = await renderReader();
+    selectShown(body(container), "薄伽梵");
+    fireEvent.mouseUp(document.body);
+    const btn = await screen.findByText("复制引用");
+    expect(btn.closest(".cbeta-line-locator")).not.toBeNull();
+    expect(btn.closest(".reader-dict-popover")).toBeNull();
+  });
+
+  it("触屏手机：引用按钮在辞典浮层里，页面上没有单独的浮条（真机上四层叠在一起）", async () => {
+    installMatchMedia("touch");
+    const { container } = await renderReader();
+    selectShown(body(container), "薄伽梵");
+    fireEvent.mouseUp(document.body);
+    const btn = await screen.findByText("复制引用");
+    expect(btn.closest(".reader-dict-popover")).not.toBeNull();
+    expect(container.ownerDocument.querySelector(".cbeta-line-locator")).toBeNull();
+    fireEvent.click(btn);
+    expect(writeText).toHaveBeenCalled();
   });
 });

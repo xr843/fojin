@@ -153,4 +153,25 @@ describe("ReaderDictPopover 划词词典浮层", () => {
     expect(pop.style.top).toBe("108px");
     expect(pop.style.bottom).toBe("");
   });
+
+  it("手机上引用并进浮层底部：传了 citation 就在浮层里显示，不再单独浮一条", () => {
+    render(
+      <MemoryRouter>
+        <ReaderDictPopover
+          state={makeState({ result: makeResult([]) })}
+          onClose={vi.fn()}
+          onAsk={vi.fn()}
+          citation={<button type="button">复制引用</button>}
+        />
+      </MemoryRouter>,
+    );
+    const pop = document.querySelector(".reader-dict-popover")!;
+    expect(pop.querySelector(".reader-dict-popover-cite")).not.toBeNull();
+    expect(pop).toContainElement(screen.getByRole("button", { name: "复制引用" }));
+  });
+
+  it("电脑上不传 citation，浮层里没有引用这一行", () => {
+    renderPopover(makeState({ result: makeResult([]) }));
+    expect(document.querySelector(".reader-dict-popover-cite")).toBeNull();
+  });
 });
