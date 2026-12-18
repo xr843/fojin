@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Tag, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
 import {
@@ -49,7 +50,11 @@ const HEALTH_BADGE: Record<
   },
 };
 
-export default function SourceCard({ source: s, searchQuery, overflow = false }: SourceCardProps) {
+/* memo：数据源页空闲时分批补画卡片（SourcesPage.tsx），每补一批整页重渲染一次；不 memo 的话
+   已画的几百张每批都重画一遍，越补越慢（4 倍降速下每批 170→500ms）。props 都是稳定值。 */
+export default memo(SourceCard);
+
+function SourceCard({ source: s, searchQuery, overflow = false }: SourceCardProps) {
   const { t } = useTranslation();
   const langs = [
     ...new Map(
