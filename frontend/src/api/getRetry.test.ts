@@ -21,6 +21,15 @@ describe("读取请求的网络重试规则", () => {
   });
 });
 
+describe("超时：只有声明了 retryOnTimeout 的请求才重试，且只重试一次", () => {
+  it("一般 GET 超时不重试（15 秒再乘三读者早走了）；加载会话这类声明了的，超时再试一次", () => {
+    expect(isRetryableGetError(new AxiosError("timeout", "ECONNABORTED", cfg("get")))).toBe(false);
+    expect(isRetryableGetError(new AxiosError("timeout", "ECONNABORTED", cfg("get", { retryOnTimeout: true })))).toBe(true);
+    expect(isRetryableGetError(new AxiosError("timeout", "ETIMEDOUT", cfg("get", { retryOnTimeout: true })))).toBe(true);
+    expect(isRetryableGetError(new AxiosError("timeout", "ECONNABORTED", cfg("get", { retryOnTimeout: true, __retryCount: 1 })))).toBe(false);
+  });
+});
+
 describe("拦截器真的会重试", () => {
   const original = api.defaults.adapter;
   afterEach(() => {

@@ -69,15 +69,24 @@ function adoptRenewedToken(headers: unknown): void {
 // Cloudflare→大陆浏览器这一段（与 11-04 查清的 /chat 断流同源）。前一天有 8 个大陆 IP 出现过
 // 「1 分钟内同一会话被点 ≥3 次」，最多 12 次。GET 是幂等的，安静地再试两次即可。
 // 只重试：没有收到任何响应的网络错误（不含超时、不含主动取消），以及 502/503/504。
-// 超时不重试——15 秒再乘三，用户早就走了。
+// 超时默认不重试——15 秒再乘三，用户早就走了。个别请求可以声明 retryOnTimeout：自己把单次
+// 等待缩短，超时只再试一次（见 getChatSessionMessages）。
 const GET_RETRY_DELAYS_MS = [600, 1500];
-type RetryConfig = InternalAxiosRequestConfig & { __retryCount?: number };
+type RetryConfig = InternalAxiosRequestConfig & { __retryCount?: number; retryOnTimeout?: boolean };
+
+declare module "axios" {
+  interface AxiosRequestConfig {
+    /** 超时也重试一次。只给服务器端很快、卡住多半是线路问题的读取请求用，并把 timeout 一起调短 */
+    retryOnTimeout?: boolean;
+  }
+}
 
 export function isRetryableGetError(error: AxiosError): boolean {
   const cfg = error.config as RetryConfig | undefined;
   if (!cfg || (cfg.method ?? "get").toLowerCase() !== "get") return false;
   if ((cfg.__retryCount ?? 0) >= GET_RETRY_DELAYS_MS.length) return false;
-  if (axios.isCancel(error) || error.code === "ECONNABORTED" || error.code === "ETIMEDOUT") return false;
+  if (axios.isCancel(error)) return false;
+  if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT") return !!cfg.retryOnTimeout && !cfg.__retryCount;
   if (!error.response) return true;
   return [502, 503, 504].includes(error.response.status);
 }
@@ -2391,7 +2400,9 @@ export async function getChatSessionMessages(
   page: number = 1,
   size: number = 50,
 ): Promise<{ total: number; page: number; size: number; messages: ChatMessageItem[] }> {
-  const { data } = await api.get(`/chat/sessions/${sessionId}/messages`, { params: { page, size } });
+  // 2026-12-18：近 30 天 90 次「加载会话超时」，全在大陆、集中在少数读者；数据库 15 毫秒、响应体压缩后
+  // 几十 KB，卡在线路上（同 11-25 的结论）。单次只等 7 秒、超时再试一次，最坏约 14.6 秒，不比原来 15 秒长。
+  const { data } = await api.get(`/chat/sessions/${sessionId}/messages`, { params: { page, size }, timeout: 7000, retryOnTimeout: true });
   return data;
 }
 

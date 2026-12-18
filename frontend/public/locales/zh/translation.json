@@ -2301,5 +2301,9 @@
   "chat.cpanel.transparency_link": "每月核对率报告",
   "transparency.def_answers": "登录用户得到的回答数。游客的回答不保存，不在统计内；也不含用户已删除的对话与被重新生成替换的回答。",
   "transparency.tag_old_rules": "规则修正前",
-  "transparency.old_rules_note": "标「规则修正前」的月份：2026-10 起核对规则修正了节引与异体字的误判（此前把一部分正确引文判成不一致），这些月份的逐字一致率偏低，与之后的月份不宜直接比较。"
+  "transparency.old_rules_note": "标「规则修正前」的月份：2026-10 起核对规则修正了节引与异体字的误判（此前把一部分正确引文判成不一致），这些月份的逐字一致率偏低，与之后的月份不宜直接比较。",
+  "theme.button": "深浅色：{{mode}}",
+  "theme.light": "浅色",
+  "theme.dark": "深色",
+  "theme.system": "跟随系统"
 }

@@ -2301,5 +2301,9 @@
   "chat.cpanel.transparency_link": "Monthly verification report",
   "transparency.def_answers": "Answers given to signed-in users. Guest answers are not stored and are not counted; deleted conversations and answers replaced by “regenerate” are not included either.",
   "transparency.tag_old_rules": "Before rule fix",
-  "transparency.old_rules_note": "Months marked “Before rule fix”: from 2026-10 the checker stopped misjudging elided quotes and variant characters (before that, some correct quotes were counted as mismatches), so these months' verbatim rates are understated and should not be compared directly with later months."
+  "transparency.old_rules_note": "Months marked “Before rule fix”: from 2026-10 the checker stopped misjudging elided quotes and variant characters (before that, some correct quotes were counted as mismatches), so these months' verbatim rates are understated and should not be compared directly with later months.",
+  "theme.button": "Theme: {{mode}}",
+  "theme.light": "Light",
+  "theme.dark": "Dark",
+  "theme.system": "Match system"
 }
