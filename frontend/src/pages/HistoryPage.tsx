@@ -174,7 +174,8 @@ export default function HistoryPage() {
   // 1. 人物条先只画前 FIRST_ROWS 行，空闲时补齐——一次画全 397 人，首次排版要 300–450 毫秒；
   // 2. 补齐之后再等一次空闲，才初始化侧栏地图（地图库、WebGL、底图约占主线程 1 秒）。
   const allRowsReady = useWhenIdle(!!data);
-  const sideMapReady = useWhenIdle(allRowsReady);
+  // 深链到某人、导览时人物条本来就一次画全（见人物条那里），地图不必再等一轮
+  const sideMapReady = useWhenIdle(allRowsReady || (!!data && (!!params.get("p") || !!params.get("tour"))));
 
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
   // 自动播放中（见下方「自动播放」一节）
