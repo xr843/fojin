@@ -2210,6 +2210,13 @@ export interface ChatReasoning {
   text?: string;
 }
 
+/** 详细回答准备阶段的一步检索（后端 search_step 帧，见 deep_retrieval）。 */
+export interface ChatSearchStep {
+  kind: "main" | "query" | "phrase" | "review";
+  q?: string;
+  n?: number;
+}
+
 export interface ChatMessageItem {
   id: number;
   role: string;
@@ -2220,6 +2227,8 @@ export interface ChatMessageItem {
   created_at: string;
   /** 仅存在于流式生成过程中；不持久化，历史消息读回来时为空。 */
   retrieval?: ChatRetrieval | null;
+  /** 详细回答的检索过程（同样只在流式生成中存在）。 */
+  searchSteps?: ChatSearchStep[] | null;
   /** 这条回答是「详细回答」生成的（不持久化；用于不再显示「详细回答」按钮） */
   detail?: boolean;
   /** 首个推理信号到达的时刻（epoch ms），用于渲染「已思考 N 秒」。同样不持久化。 */
@@ -2477,6 +2486,8 @@ export interface StreamCallbacks {
   onTrustStatus?: (trustStatus: ChatTrustStatus) => void;
   onSessionId: (sessionId: number) => void;
   onSearching?: (message: string) => void;
+  /** 详细回答的多轮检索每做一步触发一次。 */
+  onSearchStep?: (step: ChatSearchStep) => void;
   /** 检索完成、生成开始之前触发一次。用于把等待期的静态文案换成实际召回的经典。 */
   onRetrieved?: (retrieval: ChatRetrieval) => void;
   /** 答案被上游 max_tokens 截断（finish_reason=length / max_tokens）。流本身仍正常结束；
@@ -2742,6 +2753,9 @@ export function sendChatMessageStream(
               break;
             case "searching":
               callbacks?.onSearching?.(event.message);
+              break;
+            case "search_step":
+              callbacks?.onSearchStep?.({ kind: event.kind, q: event.q, n: event.n });
               break;
             case "citation_correction":
               callbacks?.onCitationCorrection?.(event.content);

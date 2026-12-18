@@ -2305,5 +2305,11 @@
   "theme.button": "Theme: {{mode}}",
   "theme.light": "Light",
   "theme.dark": "Dark",
-  "theme.system": "Match system"
+  "theme.system": "Match system",
+  "chat.step.main": "Searched the canon: {{n}} relevant passages",
+  "chat.step.query": "Searched \"{{q}}\": {{n}} fascicle(s)",
+  "chat.step.query_none": "Searched \"{{q}}\": nothing new",
+  "chat.step.phrase": "Exact-text lookup \"{{q}}\": {{n}} fascicle(s)",
+  "chat.step.phrase_none": "Exact-text lookup \"{{q}}\": not found",
+  "chat.step.review": "Checking whether the material is enough"
 }

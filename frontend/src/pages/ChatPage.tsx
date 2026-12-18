@@ -47,6 +47,7 @@ import {
 } from "../components/RailIcons";
 import DraggableModal from "../components/DraggableModal";
 import ReasoningExcerpt from "../components/ReasoningExcerpt";
+import ChatSearchSteps from "../components/ChatSearchSteps";
 import PassageLocateCard from "../components/PassageLocateCard";
 import AnswerSummaryBar from "../components/AnswerSummaryBar";
 import CitationSidebar, { type CitationPanelRequest } from "../components/CitationSidebar";
@@ -489,6 +490,7 @@ function MessageBubbleInner({
                   </span>
                   <span className="chat-thinking-dots"><span /><span /><span /></span>
                 </div>
+                {m.searchSteps && m.searchSteps.length > 0 && <ChatSearchSteps steps={m.searchSteps} />}
                 {/* 等待预期：本机最近几次首字耗时的中位数。首字要等 24-180 秒，不知道
                     该等多久的人等不及就手动停止再发（记成断流）。没有样本不显示 ——
                     宁可不说，也不编一个「通常 1-2 分钟」。 */}
@@ -1465,6 +1467,10 @@ export default function ChatPage() {
       },
       onSearching: (_searchMsg: string) => {
         // 搜索状态由初始占位符 "正在检索经文并生成回答..." 显示，不覆盖 content
+      },
+      onSearchStep: (step) => {
+        // 详细回答的多轮检索：逐步追加到独立字段（与 onRetrieved 同一条约束，绝不碰 content）。
+        patchLive((m) => ({ ...m, searchSteps: [...(m.searchSteps ?? []), step] }));
       },
       onReasoning: (r) => {
         // 计时（已思考 N 秒）+ 思考片段活窗。等待的 30-180 秒是买质量的钱

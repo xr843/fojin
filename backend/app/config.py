@@ -80,6 +80,10 @@ class Settings(BaseSettings):
     llm_fallback_model: str = ""
     # 阅读器「白话」所用模型，见 app/services/vernacular.py 与 eval/vernacular/GATE.md
     vernacular_model: str = "deepseek-v4-flash"
+    # 详细回答多轮检索里「看结果、决定再查什么」那几步所用的模型（deep_retrieval）。
+    # 空 = 与作答同一个模型。只在平台额度（非自带 Key）时生效：查资料不需要文笔，
+    # DILAbot 全程用 deepseek-v4.1-flash。是否换用以评测为准（eval 三臂对照）。
+    detail_loop_model: str = ""
     # /chat：用户贴了经文时，把那段原文所在的检索块放进上下文第 1 位（passage_locator）
     enable_paste_locate: bool = True
     # 研读记忆是否进入作答（services/study_memory.py）。2026-11-24 同窗配对评测 90 题

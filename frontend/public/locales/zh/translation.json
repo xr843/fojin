@@ -2305,5 +2305,11 @@
   "theme.button": "深浅色：{{mode}}",
   "theme.light": "浅色",
   "theme.dark": "深色",
-  "theme.system": "跟随系统"
+  "theme.system": "跟随系统",
+  "chat.step.main": "检索全藏，找到 {{n}} 段相关经文",
+  "chat.step.query": "检索「{{q}}」：找到 {{n}} 卷",
+  "chat.step.query_none": "检索「{{q}}」：没有新的",
+  "chat.step.phrase": "逐字查找原文「{{q}}」：找到 {{n}} 卷",
+  "chat.step.phrase_none": "逐字查找原文「{{q}}」：没有找到",
+  "chat.step.review": "看资料够不够，决定要不要再查"
 }

@@ -685,6 +685,12 @@ def _format_context_block(result: dict) -> str:
             f"\n[用户原文定位] 本段逐字包含用户消息中的「{result['located_quote']}」。"
             "若该句另有更早的原始出处（如儒、道典籍或诗文），本书只是引用，不要把本书说成它的出处。"
         )
+    if result.get("phrase_quote"):
+        # 精确检索命中的段：同一句话常被后世注疏、类书转引，含这句 ≠ 这句出自本书。
+        header += (
+            f"\n[原文精确检索] 本段逐字含「{result['phrase_quote']}」。"
+            "若本书是在转引别的经论，出处应写被引的那部，不要写本书。"
+        )
     body = result.get("context_text") or result["chunk_text"]
     parallels = result.get("parallel_chunks") or []
     mitra = result.get("mitra_parallels") or []
@@ -715,6 +721,119 @@ def _format_context_block(result: dict) -> str:
             parallel_block = "\n[跨藏对读 parallel_chunks]\n" + "\n".join(parallel_lines)
             return f"{header}\n{body}{parallel_block}"
     return f"{header}\n{body}"
+
+
+def _to_chat_sources(results: list[dict]) -> list[ChatSource]:
+    return [
+        ChatSource(
+            # mitra_parallels is an internal LLM-context-only field (inline
+            # foreign text, no chunk coords) — never sent to the frontend.
+            **{k: v for k, v in r.items() if k not in ("source_id", "cbeta_id", "mitra_parallels", "phrase_quote")}
+            | {
+                "source_id": r.get("source_id"),
+                # Portable cross-canon citation id, juan-level (line anchors
+                # aren't indexed yet). build_urn returns None on any id that
+                # wouldn't round-trip, so this never breaks assembly.
+                "urn": build_urn(r.get("cbeta_id"), r.get("juan_num")),
+            }
+        )
+        for r in results
+    ]
+
+
+# ── 原文精确检索（详细回答的多轮检索用，见 deep_retrieval）──────────────────────
+#
+# 向量检索擅长「意思相近」，不擅长「这句原文在哪」：问「五種不翻」，5 段、10 段都调不出
+# 《翻譯名義集》，而全文索引精确查「生善故不翻」前五条就有它（2026-12-18 生产只读实测）。
+# DILAbot 答这类题主要靠反复精确检索。这里用 content.nopunct（去标点与 CBETA 硬换行）
+# 做短语查询，命中的卷再到 text_embeddings 里取逐字含该短语的那一段。
+
+PHRASE_MIN_HAN = 3
+PHRASE_MAX_JUANS = 3
+_PHRASE_STRIP_RE = re.compile(r"[\s\W_]+")
+
+
+def bare_phrase(phrase: str) -> str:
+    """去掉标点与空白：content.nopunct 里没有它们，带着查必然落空。"""
+    return _PHRASE_STRIP_RE.sub("", phrase or "")
+
+
+def pick_phrase_chunk(chunks: list[dict], phrase: str) -> dict | None:
+    """一卷的检索块里，逐字含该短语的第一段（比对前去掉标点与换行）。"""
+    want = bare_phrase(phrase)
+    if not want:
+        return None
+    for c in sorted(chunks, key=lambda c: c.get("chunk_index", 0)):
+        if want in bare_phrase(c.get("chunk_text") or ""):
+            return c
+    return None
+
+
+async def retrieve_phrase_context(
+    db: AsyncSession,
+    phrase: str,
+    *,
+    exclude_juans: frozenset[tuple[int, int]] = frozenset(),
+    max_juans: int = PHRASE_MAX_JUANS,
+    expand_chars: int = 300,
+) -> tuple[list[ChatSource], str]:
+    """(sources, context) for the canon passages that carry ``phrase`` verbatim.
+
+    繁简两种写法都查（模型给的短语可能是简体）；经律论本身排在前面，其余按相关度。
+    任何失败都返回空，调用方照常作答。"""
+    from app.services.passage_locator import _fetch_chunks, is_root_canon
+
+    want = bare_phrase(phrase)
+    if len(re.findall(r"[\u3400-\u9fff]", want)) < PHRASE_MIN_HAN:
+        return [], ""
+    variants = [v for v in dict.fromkeys([_s2t.convert(want), want]) if v]
+    body = {
+        "query": {
+            "bool": {
+                "should": [{"match_phrase": {"content.nopunct": {"query": v}}} for v in variants],
+                "minimum_should_match": 1,
+                "filter": [{"term": {"lang": "lzh"}}],
+            }
+        },
+        "collapse": {"field": "text_id"},
+        "size": max_juans + len(exclude_juans) + 6,
+        "_source": ["text_id", "juan_num", "cbeta_id"],
+    }
+    try:
+        resp = await get_es().search(index="text_contents", body=body, timeout="5s")
+    except Exception:
+        logger.warning("phrase search failed (%r)", phrase, exc_info=True)
+        return [], ""
+    hits = []
+    for h in resp["hits"]["hits"]:
+        src = h.get("_source") or {}
+        key = (src.get("text_id"), src.get("juan_num"))
+        if isinstance(key[0], int) and isinstance(key[1], int) and key not in exclude_juans:
+            hits.append((not is_root_canon(src.get("cbeta_id")), key))
+    hits.sort(key=lambda x: x[0])  # 稳定排序：经律论在前，同组内保持相关度次序
+    juans = [k for _, k in hits][: max_juans * 2]
+    if not juans:
+        return [], ""
+    chunks = await _fetch_chunks(db, juans)
+    by_juan: dict[tuple[int, int], list[dict]] = {}
+    for c in chunks:
+        by_juan.setdefault((c["text_id"], c["juan_num"]), []).append(c)
+    results: list[dict] = []
+    for key in juans:
+        hit = next((pick_phrase_chunk(by_juan.get(key, []), v) for v in variants if pick_phrase_chunk(by_juan.get(key, []), v)), None)
+        if hit:
+            results.append({**hit, "phrase_quote": want})
+        if len(results) >= max_juans:
+            break
+    if not results:
+        return [], ""
+    if expand_chars > 0:
+        try:
+            await _expand_chunk_texts(db, results, expand_chars)
+        except Exception:
+            logger.warning("phrase context expansion failed; using bare chunks", exc_info=True)
+    context = "\n\n".join(_format_context_block(r) for r in results)
+    return _to_chat_sources(results), context
 
 
 def _keyword_rerank(query: str, results: list[dict]) -> list[dict]:
@@ -1314,21 +1433,7 @@ async def retrieve_rag_context(
             if ENABLE_MITRA_RAG_PARALLELS:
                 await _attach_mitra_parallels(db, search_results, query)
 
-        sources = [
-            ChatSource(
-                # mitra_parallels is an internal LLM-context-only field (inline
-                # foreign text, no chunk coords) — never sent to the frontend.
-                **{k: v for k, v in r.items() if k not in ("source_id", "cbeta_id", "mitra_parallels")}
-                | {
-                    "source_id": r.get("source_id"),
-                    # Portable cross-canon citation id, juan-level (line anchors
-                    # aren't indexed yet). build_urn returns None on any id that
-                    # wouldn't round-trip, so this never breaks assembly.
-                    "urn": build_urn(r.get("cbeta_id"), r.get("juan_num")),
-                }
-            )
-            for r in search_results
-        ]
+        sources = _to_chat_sources(search_results)
         if expand_chars > 0:
             try:
                 await _expand_chunk_texts(db, search_results, expand_chars)
