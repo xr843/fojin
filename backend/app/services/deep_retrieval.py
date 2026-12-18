@@ -17,6 +17,7 @@
 2. 每条子查询检索 3 段、每条短语精确检索至多 3 卷（跳过已有的卷，补读前后文；各用独立会话并行），
    合进 sources 与上下文。sources 一并下发：引文护栏按 sources 核对出处。
 3. 追查：至多 FOLLOW_ROUNDS 轮；某轮什么新东西都没找到、模型说够了、出错或超时就停。
+4. 追问（有上一问）只做第 1 步的语义子查询，与改动前相同。
 """
 
 from __future__ import annotations
@@ -225,6 +226,11 @@ async def retrieve_detail_context(
         raise
     report({"kind": "main", "n": len(sources)})
     plan = await plan_task if plan_task else Plan()
+    if prev_query:
+        # 追问只用语义子查询（同 12-18 之前），不做原文精确检索与追查。真实提问 123 题实测：
+        # 首问、贴原文用多轮后逐字 98.3% / 100%、卷号 97.4% / 100%；追问上多轮没有可测的好处，
+        # 而同一份现行代码跑两次，追问的数字本身就起伏 2–3 个点（见 eval/README「噪声」）。
+        plan.phrases = []
     if not plan.queries and not plan.phrases:
         return sources, context
 
@@ -272,7 +278,7 @@ async def retrieve_detail_context(
 
     await round_(plan.queries, plan.phrases)
 
-    follow_llm = loop_llm_call or llm_call
+    follow_llm = None if prev_query else (loop_llm_call or llm_call)
     for _ in range(FOLLOW_ROUNDS):
         if follow_llm is None or time.monotonic() - t0 > LOOP_BUDGET_S:
             break

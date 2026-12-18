@@ -185,3 +185,14 @@ async def test_progress_reports_each_search_step(monkeypatch):
     assert {"kind": "query", "q": "中論 二諦", "n": 2} in steps
     assert {"kind": "phrase", "q": "甲乙丙", "n": 1} in steps
     assert steps[-1] == {"kind": "review"} or {"kind": "review"} in steps
+
+
+@pytest.mark.anyio
+async def test_follow_up_questions_keep_the_old_single_round(monkeypatch):
+    # 真实提问实测：多轮只在首问、贴原文上有可测的好处；追问照旧（只做语义子查询）
+    calls = _patch_tools(monkeypatch, {"甲乙丙": [_src(5)]}, {"中論 二諦": [_src(6)]})
+    llm = _llm('{"queries": ["中論 二諦"], "phrases": ["甲乙丙"]}', '{"done": false, "phrases": ["又一個"]}')
+    sources, _ = await dr.retrieve_detail_context(None, "Q", llm_call=llm, prev_query="中观的二谛是什么")
+    assert [s.text_id for s in sources] == [1, 6]
+    assert calls["phrase"] == []  # 不做原文精确检索
+    assert len(llm.seen) == 1  # 不追查
