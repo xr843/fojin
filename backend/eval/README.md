@@ -189,6 +189,7 @@ PAIR_EVAL_DIR=/data/eval-real python -m eval.pair_judge r-old r-new   # 判官�
 - ⚠️ `eval.faithfulness` 只比检索片段，补读原文的臂会被误判逐字暴跌；以 `report` 里「线上口径逐字」为准。
 - DeepSeek 判官与 Sonnet / Gemini 一致率约 66–70%（90 手工题实测）——只看大方向。
 - 换判官：`python -m eval.pair_judge a b deepseek-flash` 结果另存 `judge-a-vs-b-deepseek-flash.jsonl`。12-13 Pro vs Flash：两位 DeepSeek 判官各偏自家，手写题另请 Sonnet 裁决。⚠️ 判官费用与生成答案相当（12-13 两套题两位判官约占总花费一半），预估要算进去；评测总并发 ≤ 8（每题检索开 4 个数据库会话，且与线上共用向量/重排接口的限流）。
+- ⚠️**噪声（2026-12-18 实测）**：同一份现行代码在真实题库上跑两次，整体逐字 96.3% vs 94.5%、卷号 94.0% vs 92.3%；**分题型差到 6 个点**（贴原文逐字 97.7% vs 91.8%，每类只有 23–77 题）。所以：对照臂**跑两次**、门槛对两次都比；分题型差距 < 约 6 个点不算真实效果；逐题配对检验（report 里的 p 值）> 0.2 的差异不下「变差 / 变好」的结论。
 - 每月 3 日到期表提醒刷新（`fojin-reminders` 的 real-set-*）：近 30 天新增 ≥500 条可用提问就换盐重抽一套留出集。
 
 ## 文件

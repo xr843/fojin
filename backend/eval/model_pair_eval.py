@@ -74,20 +74,30 @@ async def _run_one(q, tag, model, sem, lock, api_url, api_key):
 
             hist = [SimpleNamespace(**m) for m in q.get("history") or []]
             prev = next((m.content[:200] for m in reversed(hist) if m.role == "user"), None)
+            t_ret = time.monotonic()
             async with async_session() as db:
                 if mode == "detail_plan":
+                    from app.config import settings
                     from app.services.chat import _short_llm_call
                     from app.services.deep_retrieval import retrieve_detail_context
 
+                    # 12-18 多轮检索：DETAIL_LOOP_MODEL 给「看结果、决定再查什么」单独换模型（与生产同一个开关）
+                    loop_model = getattr(settings, "detail_loop_model", "")
+                    kw = {"loop_llm_call": _short_llm_call(api_url, api_key, loop_model, None)} if loop_model else {}
+                    steps: list[dict] = []
+                    if "progress" in retrieve_detail_context.__code__.co_varnames:
+                        kw["progress"] = steps.append
                     sources, ctx = await retrieve_detail_context(
-                        db, q["question"], prev_query=prev, llm_call=_short_llm_call(api_url, api_key, model, None)
+                        db, q["question"], prev_query=prev, llm_call=_short_llm_call(api_url, api_key, model, None), **kw
                     )
+                    row["search_steps"] = steps
                 elif detail:
                     sources, ctx = await retrieve_rag_context(
                         db, q["question"], prev_query=prev, max_chunks=10, expand_chars=300
                     )
                 else:
                     sources, ctx = await retrieve_rag_context(db, q["question"], prev_query=prev)
+            row["retrieve_s"] = round(time.monotonic() - t_ret, 2)
             msgs = _build_llm_messages(hist, ctx, q["question"], detail=detail)
             body = build_eval_llm_body(model, msgs, 0)
             from app.services.chat import _answer_token_cap, _with_reasoning_headroom

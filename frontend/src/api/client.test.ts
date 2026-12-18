@@ -671,6 +671,28 @@ describe("sendChatMessageStream", () => {
     expect(onReasoning).toHaveBeenCalledWith({ chars: 12, text: "先看《心經》這一段" });
   });
 
+  it("search_step 帧透传给 onSearchStep —— 详细回答等待区逐行显示「正在查什么」", async () => {
+    const { sendChatMessageStream } = await import("./client");
+    const onSearchStep = vi.fn();
+    const callbacks = {
+      onToken: vi.fn(), onSources: vi.fn(), onSessionId: vi.fn(),
+      onError: vi.fn(), onDone: vi.fn(), onSearchStep,
+    };
+
+    const promise = sendChatMessageStream("hello", undefined, null, callbacks);
+    const xhr = MockStreamXHR.instances[0];
+    xhr.responseText =
+      'data: {"type": "search_step", "kind": "phrase", "q": "生善故不翻", "n": 1}\n\n' +
+      ": keepalive\n\n" +
+      'data: {"type": "search_step", "kind": "review"}\n\n' +
+      'data: {"type": "done"}\n\n';
+    xhr.onprogress?.();
+    await promise;
+
+    expect(onSearchStep).toHaveBeenNthCalledWith(1, { kind: "phrase", q: "生善故不翻", n: 1 });
+    expect(onSearchStep).toHaveBeenNthCalledWith(2, { kind: "review", q: undefined, n: undefined });
+  });
+
   it("retrieved 帧的 refs 要透传给 onRetrieved —— 等待期可点原文 chip 的原料", async () => {
     // 同 reasoning.text：页面级测试全部 mock 掉 sendChatMessageStream，只有这里
     // 走真实 processChunk。旧后端不带 refs 时要落成 undefined 而不是抛错。

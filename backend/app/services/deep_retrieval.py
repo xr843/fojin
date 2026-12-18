@@ -1,15 +1,23 @@
-"""「详细回答」的多步检索：先让模型列出要查的子问题，再逐条检索、合并。
+"""「详细回答」的多轮检索：规划子问题与原文短语 → 检索 → 看过结果再按线索追查。
 
 为什么（2026-12-03 DILAbot 同题对比，异家判官两位）：佛津详细回答 17 题输 2:15 / 5:12。
 判官挑出的错多是**一次检索只用原问题**造成的：问玄奘西行背景，检索没调出《慈恩传》，
 模型凭记忆写「十一岁出家」；问中观与唯识，没调出《中论》，把天台三谛当成中观；问念佛
 只调出明清文献。DILAbot 是一个会多次调工具的 agent，它会分头去查人物、经论、辞典。
 
-做法（不引入 agent 循环，保持一次作答）：
-1. 规划：同一个模型、关思考、温度 0，给 2–4 条子查询（人名 / 经论名 / 术语 + 要查的事）。
-   与主检索并行，不增加串行等待；失败或超时就当没有子查询，照旧作答。
-2. 每条子查询检索 3 段（跳过主检索已有的卷，补读前后文；各用独立会话并行），合进 sources 与上下文。
-   sources 一并下发：引文护栏按 sources 核对出处，子查询调出的经也要能被正确引用。
+2026-12-18 再加两样（同样借鉴 DILAbot，它默认用的是更便宜的 DeepSeek V4.1 Flash，靠一题十来轮
+「精确检索 + 读原文」答得深）：
+- **原文短语精确检索**：问「五種不翻」，向量检索 5 段、10 段都调不出《翻譯名義集》，全文索引
+  精确查「生善故不翻」前五条就有它（生产只读实测）。规划时让模型同时给出可能逐字出现在经文里的短语。
+- **看过结果再追查**：第一轮之后把已找到的经名卷数与开头给模型看，它可以按线索再查至多
+  FOLLOW_ROUNDS 轮，资料够了就停。每一步经 progress 推给前端（也让连接不会 30 秒无数据被判断流）。
+
+做法：
+1. 规划：关思考、温度 0，给 2–4 条子查询 + 至多 3 条原文短语。与主检索并行；失败或超时就当没有。
+2. 每条子查询检索 3 段、每条短语精确检索至多 3 卷（跳过已有的卷，补读前后文；各用独立会话并行），
+   合进 sources 与上下文。sources 一并下发：引文护栏按 sources 核对出处。
+3. 追查：至多 FOLLOW_ROUNDS 轮；某轮什么新东西都没找到、模型说够了、出错或超时就停。
+4. 追问（有上一问）只做第 1 步的语义子查询，与改动前相同。
 """
 
 from __future__ import annotations
@@ -18,12 +26,14 @@ import asyncio
 import json
 import logging
 import re
+import time
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import async_session
-from app.services.rag_retrieval import retrieve_rag_context
+from app.services.rag_retrieval import retrieve_phrase_context, retrieve_rag_context
 
 logger = logging.getLogger(__name__)
 
@@ -31,53 +41,157 @@ MAIN_CHUNKS = 10
 EXPAND_CHARS = 300
 SUBQUERY_CHUNKS = 3
 MAX_SUBQUERIES = 4
-# 准备阶段不发数据，前端 30 秒无数据判断流（client.ts STREAM_STALL_MS）：规划 + 一轮并行子检索要留在这之内
+MAX_PHRASES = 3
+# 追查：规划之后至多再查几轮；每轮至多几次检索
+FOLLOW_ROUNDS = 2
+FOLLOW_MAX_SEARCHES = 3
+# 准备阶段前端 30 秒无数据会判断流（client.ts STREAM_STALL_MS）。现在每一步都推进度、空档有心跳，
+# 但单次调用仍要有上限；整个检索阶段也设总预算，超了就带着已找到的作答。
 PLAN_TIMEOUT_S = 12
 SUBQUERY_TIMEOUT_S = 12
+FOLLOW_TIMEOUT_S = 15
+LOOP_BUDGET_S = 60
+# 追查时给模型看的已找到资料：每卷开头若干字
+DIGEST_CHARS = 60
+PHRASE_MIN_HAN = 3
 
 PLAN_PROMPT = (
-    "你是佛学文献检索助手。为了全面、准确地回答用户的问题，列出 2–4 条要到汉文大藏经与佛学辞典里检索的子查询。\n"
-    "要求：每条是一个短句，含具体的人名、经论名、术语或事件，各条覆盖问题的不同方面；"
+    "你是佛学文献检索助手。为了全面、准确地回答用户的问题，规划要到汉文大藏经与佛学辞典里做的检索。\n"
+    "queries：2–4 条语义检索子查询。每条是一个短句，含具体的人名、经论名、术语或事件，各条覆盖问题的不同方面；"
     "优先指向根本经论（经、律、论本身）与一手史料（如僧传、行记），而不是后世通俗著作；"
     "问题涉及不同宗派或学说比较时，每一方各给一条。\n"
-    '只输出一个 JSON 数组，例如 ["玄奘 出家 年岁 大慈恩寺三藏法师传", "中论 二谛 世俗谛 第一义谛"]，不要解释。'
+    "phrases：0–3 条你有把握会**逐字**出现在相关经文里的原文短语（繁体，3–12 字，如术语全称、名句、经文原句片段），"
+    "用于全文精确检索；没有把握就留空，不要编造。\n"
+    '只输出一个 JSON 对象，例如 {"queries": ["玄奘 出家 年岁 大慈恩寺三藏法师传", "中论 二谛 世俗谛 第一义谛"], '
+    '"phrases": ["五種不翻", "生善故不翻"]}，不要解释。'
+)
+
+FOLLOW_PROMPT = (
+    "你是佛学文献检索助手。下面是用户的问题，以及目前已检索到的资料（经名、卷数与开头）。\n"
+    "判断资料是否足够准确、全面地回答：若还缺关键出处（如问题点名的经论、人物的一手史料、某句话的原始出处、"
+    "资料里提到但还没查到的经论），给出至多 3 条补充检索；够了就结束。\n"
+    "phrases 是会逐字出现在经文里的原文短语（繁体，3–12 字），queries 是语义检索短句。\n"
+    '只输出一个 JSON 对象：够了输出 {"done": true}；要补查输出 {"done": false, "phrases": [...], "queries": [...]}，不要解释。'
 )
 
 _JSON_ARRAY_RE = re.compile(r"\[.*\]", re.S)
+_JSON_OBJECT_RE = re.compile(r"\{.*\}", re.S)
+_HAN_RE = re.compile(r"[\u3400-\u9fff]")
 
 
-def parse_subqueries(raw: str, question: str) -> list[str]:
-    """Model output → up to MAX_SUBQUERIES distinct short queries (never the question itself)."""
-    m = _JSON_ARRAY_RE.search(raw or "")
-    if not m:
-        return []
-    try:
-        items = json.loads(m.group(0))
-    except ValueError:
-        return []
+@dataclass
+class Plan:
+    queries: list[str] = field(default_factory=list)
+    phrases: list[str] = field(default_factory=list)
+
+
+@dataclass
+class FollowUp:
+    done: bool = True
+    queries: list[str] = field(default_factory=list)
+    phrases: list[str] = field(default_factory=list)
+
+
+def _clean_queries(items, question: str, limit: int) -> list[str]:
     out: list[str] = []
     for it in items if isinstance(items, list) else []:
         q = str(it).strip()
         if 2 <= len(q) <= 60 and q != question.strip() and q not in out:
             out.append(q)
-    return out[:MAX_SUBQUERIES]
+    return out[:limit]
+
+
+def _clean_phrases(items, limit: int) -> list[str]:
+    out: list[str] = []
+    for it in items if isinstance(items, list) else []:
+        p = str(it).strip()
+        # 两字词（般若）全藏到处都是，精确检索没有区分度；太长的多半是模型自己组织的句子
+        if PHRASE_MIN_HAN <= len(_HAN_RE.findall(p)) <= 20 and p not in out:
+            out.append(p)
+    return out[:limit]
+
+
+def _load_json(raw: str, pattern: re.Pattern):
+    m = pattern.search(raw or "")
+    if not m:
+        return None
+    try:
+        return json.loads(m.group(0))
+    except ValueError:
+        return None
+
+
+def parse_subqueries(raw: str, question: str) -> list[str]:
+    """Model output (JSON array) → up to MAX_SUBQUERIES distinct short queries (never the question itself)."""
+    return _clean_queries(_load_json(raw, _JSON_ARRAY_RE), question, MAX_SUBQUERIES)
+
+
+def parse_plan(raw: str, question: str) -> Plan:
+    """新格式 {"queries": [...], "phrases": [...]}；旧格式（只有数组）仍认，当作 queries。"""
+    obj = _load_json(raw, _JSON_OBJECT_RE)
+    if isinstance(obj, dict):
+        return Plan(
+            queries=_clean_queries(obj.get("queries"), question, MAX_SUBQUERIES),
+            phrases=_clean_phrases(obj.get("phrases"), MAX_PHRASES),
+        )
+    return Plan(queries=parse_subqueries(raw, question))
+
+
+def parse_followup(raw: str) -> FollowUp:
+    """解析不了、或没给任何补查，都算「查完了」——宁可少查，不能卡住。"""
+    obj = _load_json(raw, _JSON_OBJECT_RE)
+    if not isinstance(obj, dict) or obj.get("done") is True:
+        return FollowUp(done=True)
+    phrases = _clean_phrases(obj.get("phrases"), FOLLOW_MAX_SEARCHES)
+    queries = _clean_queries(obj.get("queries"), "", FOLLOW_MAX_SEARCHES)
+    room = FOLLOW_MAX_SEARCHES - len(phrases)
+    queries = queries[: max(room, 0)]
+    if not phrases and not queries:
+        return FollowUp(done=True)
+    return FollowUp(done=False, queries=queries, phrases=phrases)
 
 
 LlmCall = Callable[[list[dict], int], Awaitable[str]]
+Progress = Callable[[dict], None]
 
 
-async def plan_subqueries(question: str, llm_call: LlmCall, prev_query: str | None = None) -> list[str]:
+async def plan_subqueries(question: str, llm_call: LlmCall, prev_query: str | None = None) -> Plan:
     # 追问（「他为什么要西行？」）要连上一问一起给，否则子查询不知道「他」是谁
     user = f"上一问：{prev_query[:200]}\n本问：{question[:500]}" if prev_query else question[:500]
     messages = [{"role": "system", "content": PLAN_PROMPT}, {"role": "user", "content": user}]
     try:
-        raw = await asyncio.wait_for(llm_call(messages, 300), timeout=PLAN_TIMEOUT_S)
+        raw = await asyncio.wait_for(llm_call(messages, 400), timeout=PLAN_TIMEOUT_S)
     except Exception:
         logger.warning("detail planner failed; answering with main retrieval only", exc_info=True)
-        return []
-    subs = parse_subqueries(raw, question)
-    logger.info("detail planner: %d subqueries %s", len(subs), subs)
-    return subs
+        return Plan()
+    plan = parse_plan(raw, question)
+    logger.info("detail planner: queries=%s phrases=%s", plan.queries, plan.phrases)
+    return plan
+
+
+def _digest(sources: list) -> str:
+    lines = []
+    for s in sources:
+        title = getattr(s, "title_zh", None) or "（无题）"
+        head = re.sub(r"\s+", "", getattr(s, "chunk_text", "") or "")[:DIGEST_CHARS]
+        lines.append(f"- 《{title}》第{s.juan_num}卷：{head}")
+    return "\n".join(lines)
+
+
+async def _follow_up(
+    question: str, prev_query: str | None, sources: list, llm_call: LlmCall
+) -> FollowUp:
+    asked = f"上一问：{prev_query[:200]}\n本问：{question[:500]}" if prev_query else question[:500]
+    user = f"{asked}\n\n已检索到的资料：\n{_digest(sources)}"
+    messages = [{"role": "system", "content": FOLLOW_PROMPT}, {"role": "user", "content": user}]
+    try:
+        raw = await asyncio.wait_for(llm_call(messages, 300), timeout=FOLLOW_TIMEOUT_S)
+    except Exception:
+        logger.warning("detail follow-up failed; answering with what was found", exc_info=True)
+        return FollowUp(done=True)
+    got = parse_followup(raw)
+    logger.info("detail follow-up: done=%s queries=%s phrases=%s", got.done, got.queries, got.phrases)
+    return got
 
 
 async def retrieve_detail_context(
@@ -87,8 +201,19 @@ async def retrieve_detail_context(
     llm_call: LlmCall | None,
     prev_query: str | None = None,
     named_works: list[str] | None = None,
+    loop_llm_call: LlmCall | None = None,
+    progress: Progress | None = None,
 ) -> tuple[list, str]:
-    """(sources, context_text) for a detailed answer: main retrieval + per-subquery retrieval."""
+    """(sources, context_text) for a detailed answer: main retrieval + planned searches + follow-ups."""
+    t0 = time.monotonic()
+
+    def report(step: dict) -> None:
+        if progress is not None:
+            try:
+                progress(step)
+            except Exception:  # 进度只是显示，绝不能拖垮作答
+                logger.debug("progress callback failed", exc_info=True)
+
     plan_task = asyncio.create_task(plan_subqueries(question, llm_call, prev_query)) if llm_call else None
     try:
         sources, context = await retrieve_rag_context(
@@ -99,43 +224,71 @@ async def retrieve_detail_context(
         if plan_task:
             plan_task.cancel()
         raise
-    subs = await plan_task if plan_task else []
-    if not subs:
+    report({"kind": "main", "n": len(sources)})
+    plan = await plan_task if plan_task else Plan()
+    if prev_query:
+        # 追问只用语义子查询（同 12-18 之前），不做原文精确检索与追查。真实提问 123 题实测：
+        # 首问、贴原文用多轮后逐字 98.3% / 100%、卷号 97.4% / 100%；追问上多轮没有可测的好处，
+        # 而同一份现行代码跑两次，追问的数字本身就起伏 2–3 个点（见 eval/README「噪声」）。
+        plan.phrases = []
+    if not plan.queries and not plan.phrases:
         return sources, context
-    seen = frozenset((s.text_id, s.juan_num) for s in sources)
 
-    # 每条子查询的全库检索自己还会开约 4 个会话；限 2 条同时跑，免得两个详细回答叠在一起挤满连接池
+    taken = {(x.text_id, x.juan_num) for x in sources}
+    extra_blocks: list[str] = []
+    # 每条检索自己还会开约 4 个会话；限 2 条同时跑，免得两个详细回答叠在一起挤满连接池
     gate = asyncio.Semaphore(2)
 
-    async def one(sq: str):
-        # 各用独立会话并行：串行 4 轮检索会让准备阶段超过前端 30 秒断流线；而且检索内部出错会
-        # rollback 它所在的会话——用主会话会连带回滚这次提问已 flush 未提交的额度扣减。
+    async def run(kind: str, q: str, exclude: frozenset):
+        # 各用独立会话：检索内部出错会 rollback 它所在的会话——用主会话会连带回滚这次提问
+        # 已 flush 未提交的额度扣减。
         try:
             async with gate, async_session() as sub_db:
-                return sq, await asyncio.wait_for(
-                    retrieve_rag_context(
-                        sub_db, sq, max_chunks=SUBQUERY_CHUNKS, expand_chars=EXPAND_CHARS,
-                        exclude_juans=seen, chunks_only=True,
-                    ),
-                    timeout=SUBQUERY_TIMEOUT_S,
-                )
+                if kind == "phrase":
+                    coro = retrieve_phrase_context(sub_db, q, exclude_juans=exclude, expand_chars=EXPAND_CHARS)
+                else:
+                    coro = retrieve_rag_context(
+                        sub_db, q, max_chunks=SUBQUERY_CHUNKS, expand_chars=EXPAND_CHARS,
+                        exclude_juans=exclude, chunks_only=True,
+                    )
+                return await asyncio.wait_for(coro, timeout=SUBQUERY_TIMEOUT_S)
         except Exception:
-            logger.warning("detail subquery retrieval failed (%r)", sq, exc_info=True)
-            return sq, None
+            logger.warning("detail %s retrieval failed (%r)", kind, q, exc_info=True)
+            return None
 
-    extra_blocks: list[str] = []
-    taken = set(seen)
-    for sq, got in await asyncio.gather(*(one(sq) for sq in subs)):
-        if not got:
-            continue
-        sub_sources, sub_ctx = got
-        # 并行的几条子查询之间可能撞同一卷：只留第一次出现的出处（上下文块重复一次无害）
-        new_sources = [x for x in sub_sources if (x.text_id, x.juan_num) not in taken]
-        if not new_sources:
-            continue
-        taken |= {(x.text_id, x.juan_num) for x in new_sources}
-        sources = [*sources, *new_sources]
-        extra_blocks.append(f"[检索子问题：{sq}]\n{sub_ctx}")
+    async def round_(queries: list[str], phrases: list[str]) -> int:
+        nonlocal sources
+        exclude = frozenset(taken)
+        jobs = [("query", q) for q in queries] + [("phrase", p) for p in phrases]
+        added = 0
+        for (kind, q), got in zip(jobs, await asyncio.gather(*(run(k, q, exclude) for k, q in jobs)), strict=True):
+            new_sources = []
+            if got:
+                sub_sources, sub_ctx = got
+                # 并行的几条之间可能撞同一卷：只留第一次出现的出处（上下文块重复一次无害）
+                new_sources = [x for x in sub_sources if (x.text_id, x.juan_num) not in taken]
+                if new_sources:
+                    taken.update((x.text_id, x.juan_num) for x in new_sources)
+                    sources = [*sources, *new_sources]
+                    label = "精确检索原文" if kind == "phrase" else "检索子问题"
+                    extra_blocks.append(f"[{label}：{q}]\n{sub_ctx}")
+            added += len(new_sources)
+            report({"kind": kind, "q": q, "n": len(new_sources)})
+        return added
+
+    await round_(plan.queries, plan.phrases)
+
+    follow_llm = None if prev_query else (loop_llm_call or llm_call)
+    for _ in range(FOLLOW_ROUNDS):
+        if follow_llm is None or time.monotonic() - t0 > LOOP_BUDGET_S:
+            break
+        report({"kind": "review"})
+        nxt = await _follow_up(question, prev_query, sources, follow_llm)
+        if nxt.done:
+            break
+        if await round_(nxt.queries, nxt.phrases) == 0:
+            break
+
     if extra_blocks:
         context = context + "\n\n" + "\n\n".join(extra_blocks)
     return sources, context

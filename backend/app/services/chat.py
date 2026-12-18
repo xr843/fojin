@@ -116,6 +116,14 @@ logger = logging.getLogger(__name__)
 # browsers per spec, so this is invisible to the frontend consumer.
 LLM_STREAM_HEARTBEAT_INTERVAL_S = 25.0
 
+# 详细回答准备阶段（多轮检索，见 deep_retrieval）的心跳：前端 30 秒收不到任何数据就判断流
+# （client.ts STREAM_STALL_MS），任何字节都会重置那个计时，所以 8 秒没有新的检索步骤就发一行注释。
+DETAIL_KEEPALIVE_S = 8.0
+
+
+def _sse(event: dict) -> str:
+    return f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
 # 推理进度事件的最小间隔。推理模型可产出数千 token 的 reasoning_content，逐块
 # 转发等于把 SSE 流量放大数倍；聚合后一帧带一段文本，量级与正文相当。
 # 0.25s（原 1.0s）：前端打字机以帧为节拍吐字，1 秒一帧的输入让追赶步进忽快
@@ -342,6 +350,12 @@ def _uses_detail_retrieval(detail: bool, master, scope_text_ids: list[int] | Non
     return bool(detail) and master is None and scope_text_ids is None
 
 
+def _detail_loop_model(is_byok: bool) -> str:
+    """详细回答追查那几步换用的模型；自带 Key 的读者一律用他自己选的模型——他的服务商未必有
+    平台这个模型名，而且他的提问本来就只该发给他自己选的服务商。"""
+    return "" if is_byok else settings.detail_loop_model
+
+
 def _short_llm_call(api_url: str, api_key: str, model: str, provider: str | None):
     """A ``(messages, max_tokens) -> text`` closure for short auxiliary calls
     (the detail-answer planner): same endpoint and transport as the answer,
@@ -543,6 +557,7 @@ async def _prepare_chat(
     attachment_ids: list[int] | None = None,
     regenerate: bool = False,
     detail: bool = False,
+    progress=None,
 ) -> tuple[ChatSession | None, str, str, str, bool, str, list[ChatSource], list[dict[str, str]], list[ChatAttachment]]:
     """Shared setup for send_message and send_message_stream.
 
@@ -617,9 +632,12 @@ async def _prepare_chat(
         # retrieve_detail_context 不传 scope，等于把它重新打开（2026-05-07 越界事故 msg 4437 的同类）
         if _uses_detail_retrieval(detail, master, scope_text_ids):
             # 详细回答：主检索 10 段 + 模型规划的子查询各 3 段，均补读前后文（见 deep_retrieval）
+            loop_model = _detail_loop_model(is_byok)
             sources, context_text = await retrieve_detail_context(
                 db, message, prev_query=prev_user_msg, named_works=card_named_works,
                 llm_call=_short_llm_call(api_url, api_key, model, provider),
+                loop_llm_call=_short_llm_call(api_url, api_key, loop_model, provider) if loop_model else None,
+                progress=progress,
             )
         else:
             sources, context_text = await retrieve_rag_context(
@@ -1056,14 +1074,43 @@ async def send_message_stream(
             # (preserves the old chat_stream behaviour of only passing the IP
             # when there is no authenticated user).
             effective_client_ip = client_ip if user is None else None
-            prep_result = await _prepare_chat(
-                db_prep, user_id, message, session_id, user,
+            prep_kwargs = dict(
                 client_ip=effective_client_ip, redis=redis, master_id=master_id,
                 text_id=text_id, juan_num=juan_num,
                 selected_text=selected_text, page_content=page_content,
                 hot_question_id=hot_question_id, model_id=model_id,
                 attachment_ids=attachment_ids, regenerate=regenerate, detail=detail,
             )
+            if not detail:
+                prep_result = await _prepare_chat(db_prep, user_id, message, session_id, user, **prep_kwargs)
+            else:
+                # 详细回答的多轮检索要几十秒：每一步推给前端（显示「正在查什么」），空档发心跳，
+                # 免得前端 30 秒收不到数据判断流（client.ts STREAM_STALL_MS）。
+                steps: asyncio.Queue = asyncio.Queue()
+                prep_task = asyncio.create_task(
+                    _prepare_chat(
+                        db_prep, user_id, message, session_id, user, progress=steps.put_nowait, **prep_kwargs
+                    )
+                )
+                try:
+                    while True:
+                        getter = asyncio.create_task(steps.get())
+                        done, _ = await asyncio.wait(
+                            {prep_task, getter}, timeout=DETAIL_KEEPALIVE_S, return_when=asyncio.FIRST_COMPLETED
+                        )
+                        if getter in done:
+                            yield _sse({"type": "search_step", **getter.result()})
+                            continue
+                        getter.cancel()
+                        if prep_task in done:
+                            break
+                        yield ": keepalive\n\n"
+                    while not steps.empty():
+                        yield _sse({"type": "search_step", **steps.get_nowait()})
+                finally:
+                    if not prep_task.done():
+                        prep_task.cancel()
+                prep_result = prep_task.result()
             # Capture the ORM rows' plain scalar values WHILE the instances
             # are still bound to db_prep. On block exit, close() rolls back the
             # still-open prep transaction (create_session's refresh() + quota
