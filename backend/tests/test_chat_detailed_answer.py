@@ -41,3 +41,12 @@ def test_detail_multistep_retrieval_is_full_canon_only():
     # 资料库为空的祖师：scope=[] 表示「一部经都不许」，不能当成没限定走全库
     assert _uses_detail_retrieval(True, object(), []) is False
     assert _uses_detail_retrieval(True, object(), [1, 2]) is False
+
+
+def test_detail_follow_up_model_only_switches_on_platform_quota(monkeypatch):
+    from app.services import chat
+
+    monkeypatch.setattr(chat.settings, "detail_loop_model", "deepseek-v4-flash")
+    assert chat._detail_loop_model(is_byok=False) == "deepseek-v4-flash"
+    # 自带 Key：不把提问发给他没选的模型（他的服务商也未必有这个模型名）
+    assert chat._detail_loop_model(is_byok=True) == ""

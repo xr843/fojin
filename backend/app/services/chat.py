@@ -350,6 +350,12 @@ def _uses_detail_retrieval(detail: bool, master, scope_text_ids: list[int] | Non
     return bool(detail) and master is None and scope_text_ids is None
 
 
+def _detail_loop_model(is_byok: bool) -> str:
+    """详细回答追查那几步换用的模型；自带 Key 的读者一律用他自己选的模型——他的服务商未必有
+    平台这个模型名，而且他的提问本来就只该发给他自己选的服务商。"""
+    return "" if is_byok else settings.detail_loop_model
+
+
 def _short_llm_call(api_url: str, api_key: str, model: str, provider: str | None):
     """A ``(messages, max_tokens) -> text`` closure for short auxiliary calls
     (the detail-answer planner): same endpoint and transport as the answer,
@@ -626,7 +632,7 @@ async def _prepare_chat(
         # retrieve_detail_context 不传 scope，等于把它重新打开（2026-05-07 越界事故 msg 4437 的同类）
         if _uses_detail_retrieval(detail, master, scope_text_ids):
             # 详细回答：主检索 10 段 + 模型规划的子查询各 3 段，均补读前后文（见 deep_retrieval）
-            loop_model = settings.detail_loop_model if not is_byok else ""
+            loop_model = _detail_loop_model(is_byok)
             sources, context_text = await retrieve_detail_context(
                 db, message, prev_query=prev_user_msg, named_works=card_named_works,
                 llm_call=_short_llm_call(api_url, api_key, model, provider),
