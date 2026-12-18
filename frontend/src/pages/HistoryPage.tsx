@@ -103,6 +103,8 @@ const EVENT_ROW_H = 17;
 const EVENT_ROWS = 3;
 const EVENT_H = EVENT_ROW_H * EVENT_ROWS + 4;
 const ROW_H = 24;
+/** 第一次只画前这么多行（约 960px，盖住常见屏幕的首屏），其余等浏览器空闲再补。见 allRowsReady */
+const FIRST_ROWS = 40;
 const TOP = AXIS_H + BAND_H * 2 + EVENT_H + RIVER_H + 10;
 const PAD = 24;
 const CHAR_PX = 13;
@@ -168,9 +170,11 @@ export default function HistoryPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const { data, isLoading, isError } = useQuery({ queryKey: ["history-people"], queryFn: fetchHistory, staleTime: Infinity });
-  // 侧栏地图等时间轴画出来、浏览器空闲了再初始化：地图库加载、建 WebGL、解析底图约占主线程 1 秒，
-  // 原先和时间轴同一刻做，第一次点进来要卡一下
-  const sideMapReady = useWhenIdle(!!data);
+  // 第一次点进来要卡一下（2026-12-18 真 Chrome 实测），分三步把活摊开：
+  // 1. 人物条先只画前 FIRST_ROWS 行，空闲时补齐——一次画全 397 人，首次排版要 300–450 毫秒；
+  // 2. 补齐之后再等一次空闲，才初始化侧栏地图（地图库、WebGL、底图约占主线程 1 秒）。
+  const allRowsReady = useWhenIdle(!!data);
+  const sideMapReady = useWhenIdle(allRowsReady);
 
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
   // 自动播放中（见下方「自动播放」一节）
@@ -1191,6 +1195,8 @@ export default function HistoryPage() {
               />
             )}
             {placed.map(({ person: p, span, row }) => {
+              // 深链到某人、导览时要滚到下面的行，一次画全
+              if (row >= FIRST_ROWS && !allRowsReady && !selectedId && !tour) return null;
               const left = xOf(span.start);
               const w = Math.max(3, (span.end - span.start) * px);
               const inside = w >= p.n.length * CHAR_PX + 10;

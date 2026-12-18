@@ -169,6 +169,37 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("佛教史长卷", () => {
+  describe("第一次只画眼前几十行，空闲后补齐：一次画全 397 人，首次排版在真 Chrome 里要 300–450 毫秒", () => {
+    // 120 个同时期的人，各占一行
+    const MANY: HistoryData = {
+      ...DATA,
+      people: Array.from({ length: 120 }, (_, i) =>
+        person({ id: `A9${String(i).padStart(4, "0")}`, n: `僧${i}`, dn: `僧${i}`, sc: "禅", b: [600, 600], d: [650, 650] }),
+      ),
+    };
+    beforeEach(() => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) => new Response(JSON.stringify(String(url).includes("people") ? MANY : String(url).includes("translations") ? TR : JR), { status: 200 })),
+      );
+    });
+
+    it("先画前几十行，随后补齐", async () => {
+      renderPage();
+      await screen.findByRole("button", { name: "僧0" });
+      const first = document.querySelectorAll(".history-bar").length;
+      expect(first).toBeGreaterThan(20);
+      expect(first).toBeLessThan(60);
+      await waitFor(() => expect(document.querySelectorAll(".history-bar")).toHaveLength(120));
+    });
+
+    it("深链到某人时一次画全：要滚到他那一行", async () => {
+      renderPage("/history?p=A90110");
+      await screen.findByRole("dialog");
+      expect(document.querySelectorAll(".history-bar")).toHaveLength(120);
+    });
+  });
+
   it("每个人画成一条，显示通称（DILA 正名「惠能」显示为「慧能」）", async () => {
     renderPage();
     expect(await screen.findByRole("button", { name: "玄奘" })).toBeInTheDocument();
@@ -570,7 +601,9 @@ describe("佛教史长卷：普通版面（非全屏）不受全屏模式影响"
       .replace(/rc_select_\d+/g, "rc_select_N")
       .replace(/«r[0-9a-z]+»|:r[0-9a-z]+:/g, "«rid»")
       // 抽屉进场动画的中间态类名（appear-start / appear-active）随机器快慢而变
-      .replace(/ [a-z-]+-motion-[a-z]+-appear(-start|-active)?/g, "");
+      .replace(/ [a-z-]+-motion-[a-z]+-appear(-start|-active)?/g, "")
+      // 动画进行中才有的 ant-drawer-panel-motion-right，同理
+      .replace(/ ant-drawer-panel-motion-[a-z]+(?=")/g, "");
   };
   const ready = async () => {
     await waitFor(() => expect(document.querySelectorAll(".history-bar")).toHaveLength(4));
