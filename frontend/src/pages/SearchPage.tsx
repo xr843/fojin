@@ -440,6 +440,7 @@ export default function SearchPage() {
           {tab !== "dictionary" && tab !== "parallel" && (
             <SearchFilterSidebar
               facets={shownFacets}
+              loading={tab === "all" ? unifiedLoading : primaryLoading}
               selection={facetSel}
               onToggle={toggleFacet}
               onClear={clearFacets}

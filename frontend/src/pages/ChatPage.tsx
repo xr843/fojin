@@ -2496,6 +2496,7 @@ export default function ChatPage() {
                     <Button
                       size="small"
                       type="text"
+                      className="tap-hit"
                       icon={<ReloadOutlined />}
                       loading={welcomeCardsLoading}
                       onClick={() => refetchWelcomeCards()}

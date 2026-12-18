@@ -58,6 +58,8 @@ function FilterScroll({ children }: { children: ReactNode }) {
 interface Props {
   /** 当前结果集的分面计数；旧后端 / 首次加载时为 undefined。 */
   facets: SearchFacets | null | undefined;
+  /** 结果还在加载：手机上先摆一个点不了的「筛选」按钮占住位置，结果到了不把整页往下推 */
+  loading?: boolean;
   selection: FacetSelection;
   onToggle: (group: FacetGroup, key: string) => void;
   onClear: () => void;
@@ -82,7 +84,7 @@ const GROUP_ICON: Record<FacetGroup, ReactNode> = {
  * 原地展开而不是 Drawer：勾选后下方结果即时刷新，Drawer 会把结果整个盖住、看不到效果；
  * 原地展开不抢焦点、不需要遮罩和关闭按钮；已选条件在 URL 里，收起、刷新、后退都保留。
  */
-export default function SearchFilterSidebar({ facets, selection, onToggle, onClear }: Props) {
+export default function SearchFilterSidebar({ facets, loading = false, selection, onToggle, onClear }: Props) {
   const { t, i18n } = useTranslation();
   const narrow = useNarrowViewport(SEARCH_NARROW_QUERY);
   const [open, setOpen] = useState(false);
@@ -131,8 +133,21 @@ export default function SearchFilterSidebar({ facets, selection, onToggle, onCle
 
   if (!narrow) return <aside className="s-sidebar">{groups}</aside>;
 
-  // 手机上没有任何可选项（旧后端 / 结果还没到）就不摆一个点开是空的按钮。
-  if (visible.length === 0 && selected === 0) return null;
+  // 手机上没有任何可选项（旧后端 / 结果为空）就不摆一个点开是空的按钮。
+  // 但结果还在加载时先摆一个点不了的占位：否则结果一到按钮插进来，整页往下推 64px
+  // （2026-12-18 手机实测这一下的布局跳动值 0.57，远超 0.1 的「差」线）。
+  if (visible.length === 0 && selected === 0) {
+    if (!loading) return null;
+    return (
+      <aside className="s-sidebar">
+        <button type="button" className="s-filter-toggle" aria-expanded={false} disabled>
+          <FilterOutlined />
+          <span>{t("search.filter_toggle")}</span>
+          <DownOutlined className="s-filter-toggle-caret" />
+        </button>
+      </aside>
+    );
+  }
 
   return (
     <aside className="s-sidebar">

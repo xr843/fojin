@@ -2033,3 +2033,45 @@ body:has(.chat-shell) .ant-layout-footer { display: none; }
 @media (max-width: 640px) {
   .chat-msg-actions .ant-btn.ant-btn.chat-msg-detail { width: auto; height: 32px; }
 }
+
+/* 手指点的小控件（2026-12-18 手机逐页实测低于 40px 的）：视觉不动，用透明伪元素把命中区
+   纵向撑到 40px；两颗圆钮（问答页发送、关闭提示）各向撑到 44×44。只扩纵向是因为它们横向
+   与邻居只隔 8–20px，横向扩会抢邻居的点击。 */
+@media (pointer: coarse) {
+  .tap-hit,
+  .chat-guest-note-cta,
+  .daily-actions .ant-btn,
+  .daily-source a,
+  .ant-layout-footer a,
+  .dict-filter-bar .ant-btn-link,
+  .sources-cap-chip,
+  .chat-guest-note-close,
+  .chat-input-toolbar .ant-btn-circle {
+    position: relative;
+  }
+  .tap-hit::after,
+  .chat-guest-note-cta::after,
+  .daily-actions .ant-btn::after,
+  .daily-source a::after,
+  .ant-layout-footer a::after,
+  .dict-filter-bar .ant-btn-link::after,
+  .sources-cap-chip::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: max(100%, 40px);
+    transform: translateY(-50%);
+  }
+  .chat-guest-note-close::after,
+  .chat-input-toolbar .ant-btn-circle::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
