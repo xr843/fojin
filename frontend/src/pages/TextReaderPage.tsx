@@ -57,7 +57,7 @@ import CitationGenerator from "../components/CitationGenerator";
 import SourceAttribution from "../components/SourceAttribution";
 import AnnotationPanel from "../components/AnnotationPanel";
 import { ReaderDictPopover } from "../components/ReaderDictPopover";
-import { DICT_POPOVER_INIT, MAX_WORD_LEN, dictPopoverAbove, type DictPopoverState, isTouchPhone, touchPopoverLayout } from "../components/ReaderDictPopover.types";
+import { DICT_POPOVER_INIT, MAX_WORD_LEN, dictPopoverAbove, type DictPopoverState, isTouchPhone } from "../components/ReaderDictPopover.types";
 import ReaderAIPanel from "../components/ReaderAIPanel";
 import { clearExcerptPaint, paintExcerpts } from "../utils/excerptHighlight";
 import { captureScrollAnchor, findScrollContainer, restoreScrollAnchor, type ScrollAnchor } from "../utils/scrollAnchor";
@@ -1598,6 +1598,87 @@ export default function TextReaderPage() {
     </Tooltip>
   );
 
+  // 引用按钮（复制引用 / 行首 / 链接 / SAT 原页）：电脑上浮在选区旁；手机上并进辞典浮层底部
+  // （2026-12-18 真机：单独一条与系统选字菜单、浮层、点按搜索四层叠在一起，选中的字几乎看不见）。
+  const touchPhone = isTouchPhone();
+  const citationButtons =
+    lineLocator && content ? (
+      <>
+      {/* 行号可靠的藏给 CBETA 行首（T08n0235_p0749a05）；其余只标经号与卷。 */}
+      <span className="cbeta-line-locator-ref">
+        {lineLevel && stem ? lineHead(stem, lineLocator.ref) : `${content.cbeta_id} · ${t("reader.toc.juan", { n: juanNum })}`}
+      </span>
+      <button
+        type="button"
+        onClick={() => {
+          const notes = lineLocator.markerNos
+            .map((no) => apparatusNumbered.find((m) => m.no === no))
+            .filter((m): m is ApparatusNumbered => !!m)
+            .map((m) => formatApparatusNote(m.no, m.entry));
+          navigator.clipboard?.writeText(
+            formatCbetaCitation({
+              title: content.title_zh,
+              juan: juanNum,
+              juanCount: content.total_juans ?? juanList?.total_juans ?? 1,
+              quote: lineLocator.quote,
+              cbetaId: content.cbeta_id,
+              stem,
+              startRef: lineLocator.ref,
+              endRef: lineLocator.endRef,
+              notes,
+            }),
+          );
+          message.success(t("reader.lineref.copied"));
+          if (typeof umami !== "undefined") umami.track("reader_cite_copy", { id: textId, line: lineLevel ? 1 : 0 });
+        }}
+      >
+        {t("reader.lineref.copy_citation")}
+      </button>
+      {lineLevel && stem && (
+        <button
+          type="button"
+          title={t("reader.lineref.copy_linehead_tip")}
+          onClick={() => {
+            navigator.clipboard?.writeText(lineHead(stem, lineLocator.ref));
+            message.success(t("reader.lineref.copied"));
+          }}
+        >
+          {t("reader.lineref.copy_linehead")}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => {
+          // 可以直接打开的网址：大正藏带到那一行，卍续藏带到那一卷。
+          const url = new URL(`/texts/${textId}/read`, window.location.origin);
+          url.searchParams.set("juan", String(juanNum));
+          if (lineLevel) url.searchParams.set("anchor", `p${lineLocator.ref}`);
+          navigator.clipboard?.writeText(url.toString());
+          message.success(t("reader.lineref.copied"));
+        }}
+      >
+        {t("reader.lineref.copy_link")}
+      </button>
+      {(() => {
+        const satUrl = satLineUrl(content.cbeta_id, lineLocator.ref, juanNum);
+        return satUrl ? (
+          <a
+            className="cbeta-line-locator-link"
+            href={satUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={t("reader.lineref.sat_page_tip")}
+            onClick={() => {
+              if (typeof umami !== "undefined") umami.track("reader_sat_open", { id: textId });
+            }}
+          >
+            {t("reader.lineref.sat_page")}
+          </a>
+        ) : null;
+      })()}
+      </>
+    ) : null;
+
   return (
     <div
       className={`reader-with-sidebar${!narrow && (aiPanelOpen || parallelPanelOpen) ? " reader-ai-active" : ""}${
@@ -1873,6 +1954,7 @@ export default function TextReaderPage() {
       )}
       <ReaderDictPopover
         state={dictPopover}
+        citation={touchPhone ? citationButtons : undefined}
         onClose={closeDictPopover}
         onAsk={handleAskXiaojin}
         loggedIn={!!user}
@@ -1890,104 +1972,20 @@ export default function TextReaderPage() {
             : undefined
         }
       />
-      {lineLocator && content && (
+      {lineLocator && content && !touchPhone && (
         <div
           className="cbeta-line-locator"
-          style={
-            isTouchPhone()
-              ? {
-                  // 触屏手机：横向铺满（以选区为中心会被推出屏幕左右缘，真机实测只露出「24」），
-                  // 纵向避开系统选字菜单与把手（touchPopoverLayout）
-                  position: "fixed",
-                  left: 8,
-                  right: 8,
-                  justifyContent: "center",
-                  flexWrap: "wrap",
-                  top: touchPopoverLayout(lineLocator.top, lineLocator.bottom, window.innerHeight).locatorTop,
-                }
-              : {
-                  position: "fixed",
-                  left: lineLocator.x,
-                  // 辞典浮层翻到选区上方时，浮条改到选区下方，两者不再叠在一起
-                  top: dictPopoverAbove(lineLocator.bottom, window.innerHeight)
-                    ? Math.min(lineLocator.bottom + 8, window.innerHeight - 40)
-                    : Math.max(lineLocator.top - 40, 8),
-                  transform: "translateX(-50%)",
-                }
-          }
+          style={{
+            position: "fixed",
+            left: lineLocator.x,
+            // 辞典浮层翻到选区上方时，浮条改到选区下方，两者不再叠在一起
+            top: dictPopoverAbove(lineLocator.bottom, window.innerHeight)
+              ? Math.min(lineLocator.bottom + 8, window.innerHeight - 40)
+              : Math.max(lineLocator.top - 40, 8),
+            transform: "translateX(-50%)",
+          }}
         >
-          {/* 行号可靠的藏给 CBETA 行首（T08n0235_p0749a05）；其余只标经号与卷。 */}
-          <span className="cbeta-line-locator-ref">
-            {lineLevel && stem ? lineHead(stem, lineLocator.ref) : `${content.cbeta_id} · ${t("reader.toc.juan", { n: juanNum })}`}
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              const notes = lineLocator.markerNos
-                .map((no) => apparatusNumbered.find((m) => m.no === no))
-                .filter((m): m is ApparatusNumbered => !!m)
-                .map((m) => formatApparatusNote(m.no, m.entry));
-              navigator.clipboard?.writeText(
-                formatCbetaCitation({
-                  title: content.title_zh,
-                  juan: juanNum,
-                  juanCount: content.total_juans ?? juanList?.total_juans ?? 1,
-                  quote: lineLocator.quote,
-                  cbetaId: content.cbeta_id,
-                  stem,
-                  startRef: lineLocator.ref,
-                  endRef: lineLocator.endRef,
-                  notes,
-                }),
-              );
-              message.success(t("reader.lineref.copied"));
-              if (typeof umami !== "undefined") umami.track("reader_cite_copy", { id: textId, line: lineLevel ? 1 : 0 });
-            }}
-          >
-            {t("reader.lineref.copy_citation")}
-          </button>
-          {lineLevel && stem && (
-            <button
-              type="button"
-              title={t("reader.lineref.copy_linehead_tip")}
-              onClick={() => {
-                navigator.clipboard?.writeText(lineHead(stem, lineLocator.ref));
-                message.success(t("reader.lineref.copied"));
-              }}
-            >
-              {t("reader.lineref.copy_linehead")}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              // 可以直接打开的网址：大正藏带到那一行，卍续藏带到那一卷。
-              const url = new URL(`/texts/${textId}/read`, window.location.origin);
-              url.searchParams.set("juan", String(juanNum));
-              if (lineLevel) url.searchParams.set("anchor", `p${lineLocator.ref}`);
-              navigator.clipboard?.writeText(url.toString());
-              message.success(t("reader.lineref.copied"));
-            }}
-          >
-            {t("reader.lineref.copy_link")}
-          </button>
-          {(() => {
-            const satUrl = satLineUrl(content.cbeta_id, lineLocator.ref, juanNum);
-            return satUrl ? (
-              <a
-                className="cbeta-line-locator-link"
-                href={satUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={t("reader.lineref.sat_page_tip")}
-                onClick={() => {
-                  if (typeof umami !== "undefined") umami.track("reader_sat_open", { id: textId });
-                }}
-              >
-                {t("reader.lineref.sat_page")}
-              </a>
-            ) : null;
-          })()}
+          {citationButtons}
         </div>
       )}
       </div>
