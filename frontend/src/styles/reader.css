@@ -336,7 +336,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   margin: 2px 0 8px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--fj-border, rgba(0, 0, 0, 0.08));
@@ -352,7 +352,7 @@
 .reader-dict-popover-cite .cbeta-line-locator-link,
 .reader-dict-popover-cite .cbeta-line-locator-link:visited {
   min-height: 36px;
-  padding: 0 12px;
+  padding: 0 9px;
   border: 1px solid var(--fj-border, rgba(0, 0, 0, 0.15));
   border-radius: 18px;
   background: transparent;
