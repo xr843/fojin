@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
+import { useIdleProgress } from "../hooks/useIdleProgress";
 import { Helmet } from "react-helmet-async";
 import { useTranslation } from "react-i18next";
 import { Empty, Input, Select, Skeleton } from "antd";
@@ -388,6 +389,11 @@ export default function SourcesPage() {
     return name;
   };
 
+  // 收起的组先不画卡片，空闲时每次补 4 组：生产 667 张卡片一次画完，手机打开要卡 0.9 秒，
+  // 而手机上各组默认收起、一张也看不见（2026-12-18 真机）。补齐后与原来一样全在 DOM 里，
+  // 搜索引擎和页内查找不受影响；点开的组不等，马上画。
+  const groupsPainted = useIdleProgress(grouped.length, !!sources, 4);
+
   if (isLoading) {
     return (
       <div className="sources-page">
@@ -667,7 +673,7 @@ export default function SourcesPage() {
                     <span className="sources-group-chevron" aria-hidden="true" />
                   </summary>
                   <div className="sources-grid">
-                    {items.map((s, idx) => (
+                    {(open || i < groupsPainted) && items.map((s, idx) => (
                       <SourceCard
                         key={s.code}
                         source={s}

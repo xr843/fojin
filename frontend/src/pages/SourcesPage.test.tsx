@@ -229,6 +229,36 @@ describe("SourcesPage 手机目录折叠", () => {
   });
 });
 
+describe("SourcesPage 手机首屏不卡：收起的组先不画卡片，空闲时补齐", () => {
+  afterEach(() => {
+    window.matchMedia = originalMatchMedia;
+  });
+
+  // 生产 667 张卡片一次画完，手机打开要卡 0.9 秒（2026-12-18 真机），而手机上各组默认收起、一张都看不见。
+  it("刚打开：收起的组里还没有卡片；稍后补齐，名称都在 DOM 里（SEO / 页内查找不受影响）", async () => {
+    mockPhone(true);
+    mockGetSources.mockResolvedValue(catalog());
+    const { container } = renderPage();
+    await waitFor(() => expect(container.querySelectorAll("details.sources-group").length).toBeGreaterThan(0));
+    const cardsInGroups = () => container.querySelectorAll("details.sources-group .sources-grid > *").length;
+    expect(cardsInGroups()).toBe(0);
+    await waitFor(() => expect(cardsInGroups()).toBe(catalog().length));
+    expect(screen.getByText("台湾源14")).toBeTruthy();
+  });
+
+  it("点开一个组：卡片马上就有，不用等空闲", async () => {
+    mockPhone(true);
+    mockGetSources.mockResolvedValue(catalog());
+    const { container } = renderPage();
+    await waitFor(() => expect(container.querySelectorAll(".sources-overview-chip").length).toBeGreaterThan(0));
+    const chip = [...container.querySelectorAll<HTMLButtonElement>(".sources-overview-chip")].find((b) =>
+      b.textContent?.includes("日本"),
+    )!;
+    fireEvent.click(chip);
+    expect(screen.getByText("SAT 大正藏数据库", { selector: "details *" })).toBeTruthy();
+  });
+});
+
 describe("SourcesPage 常用数据源", () => {
   afterEach(() => {
     window.matchMedia = originalMatchMedia;
