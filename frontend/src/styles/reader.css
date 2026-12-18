@@ -668,6 +668,13 @@
     flex-direction: column;
   }
 
+  /* 竖排 flex + 左右 margin:auto 会让容器缩到内容宽：加载中只有一个转圈时 208px 宽，
+     经文一到撑满 412px，整页跳一下（2026-12-18 手机实测跳动值 0.11–0.12）。固定撑满。 */
+  .reader-container {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
   .reader-sidebar-desktop {
     display: none;
   }

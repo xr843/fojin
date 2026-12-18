@@ -24,8 +24,25 @@
 
 .dict-subtitle {
   font-size: 14px;
+  line-height: 1.5;
   color: var(--fj-ink-muted);
   margin: 0 0 24px;
+}
+
+/* 加载中先占住结果区的高度：只有一个转圈时页脚紧贴在下面，结果一到又被推出屏幕，
+   整页跳一下（2026-12-18 手机实测）。 */
+.dict-loading {
+  text-align: center;
+  padding: 60px;
+  min-height: 70vh;
+}
+
+@media (max-width: 768px) {
+  /* 手机上「39 部权威辞典 · 747,539+ 词条 · …」折成两行，而加载前的默认文案只有一行：
+     先留两行，数字到了不把搜索框往下推。 */
+  .dict-subtitle {
+    min-height: 3em;
+  }
 }
 
 .dict-search-box {
