@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Spin } from "antd";
 import { useTranslation } from "react-i18next";
@@ -39,6 +39,7 @@ export function ReaderDictPopover({
   state,
   onClose,
   onAsk,
+  citation,
   context,
   endLineRef,
   loggedIn = false,
@@ -46,6 +47,8 @@ export function ReaderDictPopover({
   state: DictPopoverState;
   onClose: () => void;
   onAsk: (text: string) => void;
+  /** 手机上：引用（复制引用 / 行首 / 链接 / SAT）放进浮层底部，不再单独浮一条 */
+  citation?: ReactNode;
   /** 划词所在经文位置；给了才显示「全藏出处」「报错」 */
   context?: SelectionContext;
   /** 选区末行行号（摘录存起讫行） */
@@ -116,6 +119,7 @@ export function ReaderDictPopover({
           ✕
         </button>
       </div>
+      {citation && <div className="reader-dict-popover-cite">{citation}</div>}
 
       {mode === "vernacular" && context && (
         <div className="reader-dict-popover-body">

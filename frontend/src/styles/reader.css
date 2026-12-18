@@ -331,6 +331,39 @@
   padding: 2px 0;
 }
 
+/* 手机：引用（复制引用 / 行首 / 链接 / SAT）并进浮层标题下方，不再单独浮一条（2026-12-18 真机） */
+.reader-dict-popover-cite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--fj-border, rgba(0, 0, 0, 0.08));
+  font-size: 13px;
+}
+.reader-dict-popover-cite .cbeta-line-locator-ref {
+  width: 100%;
+  color: var(--fj-ink-muted, #6b5d4f);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+.reader-dict-popover-cite button,
+.reader-dict-popover-cite .cbeta-line-locator-link,
+.reader-dict-popover-cite .cbeta-line-locator-link:visited {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--fj-border, rgba(0, 0, 0, 0.15));
+  border-radius: 18px;
+  background: transparent;
+  color: var(--fj-accent, #8b6914);
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
 .reader-dict-popover-footer {
   margin-top: 6px;
   display: flex;
