@@ -69,10 +69,11 @@ function adoptRenewedToken(headers: unknown): void {
 // Cloudflare→大陆浏览器这一段（与 11-04 查清的 /chat 断流同源）。前一天有 8 个大陆 IP 出现过
 // 「1 分钟内同一会话被点 ≥3 次」，最多 12 次。GET 是幂等的，安静地再试两次即可。
 // 只重试：没有收到任何响应的网络错误（不含超时、不含主动取消），以及 502/503/504。
-// 超时默认不重试——15 秒再乘三，用户早就走了。个别请求可以声明 retryOnTimeout：自己把单次
-// 等待缩短，超时只再试一次（见 getChatSessionMessages）。
+// 超时默认不重试——15 秒再乘三，用户早就走了。个别请求可以声明 retryOnTimeout：第一次自己把
+// 等待调短，超时后只再试一次，那次恢复默认的 15 秒（线路卡住时多一次机会；慢但能下完的照样下完）。
+// 超时重试单独记，不因前面已有网络重试就放弃；总次数仍受 GET_RETRY_DELAYS_MS 限制。
 const GET_RETRY_DELAYS_MS = [600, 1500];
-type RetryConfig = InternalAxiosRequestConfig & { __retryCount?: number; retryOnTimeout?: boolean };
+type RetryConfig = InternalAxiosRequestConfig & { __retryCount?: number; __timeoutRetried?: boolean; retryOnTimeout?: boolean };
 
 declare module "axios" {
   interface AxiosRequestConfig {
@@ -81,12 +82,14 @@ declare module "axios" {
   }
 }
 
+const isTimeout = (error: AxiosError) => error.code === "ECONNABORTED" || error.code === "ETIMEDOUT";
+
 export function isRetryableGetError(error: AxiosError): boolean {
   const cfg = error.config as RetryConfig | undefined;
   if (!cfg || (cfg.method ?? "get").toLowerCase() !== "get") return false;
   if ((cfg.__retryCount ?? 0) >= GET_RETRY_DELAYS_MS.length) return false;
   if (axios.isCancel(error)) return false;
-  if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT") return !!cfg.retryOnTimeout && !cfg.__retryCount;
+  if (isTimeout(error)) return !!cfg.retryOnTimeout && !cfg.__timeoutRetried;
   if (!error.response) return true;
   return [502, 503, 504].includes(error.response.status);
 }
@@ -113,6 +116,10 @@ api.interceptors.response.use(
       const n = cfg.__retryCount ?? 0;
       await new Promise((r) => setTimeout(r, GET_RETRY_DELAYS_MS[n]));
       cfg.__retryCount = n + 1;
+      if (isTimeout(error)) {
+        cfg.__timeoutRetried = true;
+        cfg.timeout = api.defaults.timeout;
+      }
       return api.request(cfg);
     }
     trackRetry("api_get_retry_failed", error.config as RetryConfig, {
@@ -2401,7 +2408,7 @@ export async function getChatSessionMessages(
   size: number = 50,
 ): Promise<{ total: number; page: number; size: number; messages: ChatMessageItem[] }> {
   // 2026-12-18：近 30 天 90 次「加载会话超时」，全在大陆、集中在少数读者；数据库 15 毫秒、响应体压缩后
-  // 几十 KB，卡在线路上（同 11-25 的结论）。单次只等 7 秒、超时再试一次，最坏约 14.6 秒，不比原来 15 秒长。
+  // 几十 KB，卡在线路上（同 11-25 的结论）。第一次只等 7 秒，超时再试一次（那次等 15 秒）。
   const { data } = await api.get(`/chat/sessions/${sessionId}/messages`, { params: { page, size }, timeout: 7000, retryOnTimeout: true });
   return data;
 }

@@ -26,7 +26,9 @@ describe("超时：只有声明了 retryOnTimeout 的请求才重试，且只重
     expect(isRetryableGetError(new AxiosError("timeout", "ECONNABORTED", cfg("get")))).toBe(false);
     expect(isRetryableGetError(new AxiosError("timeout", "ECONNABORTED", cfg("get", { retryOnTimeout: true })))).toBe(true);
     expect(isRetryableGetError(new AxiosError("timeout", "ETIMEDOUT", cfg("get", { retryOnTimeout: true })))).toBe(true);
-    expect(isRetryableGetError(new AxiosError("timeout", "ECONNABORTED", cfg("get", { retryOnTimeout: true, __retryCount: 1 })))).toBe(false);
+    expect(isRetryableGetError(new AxiosError("timeout", "ECONNABORTED", cfg("get", { retryOnTimeout: true, __timeoutRetried: true, __retryCount: 1 })))).toBe(false);
+    // 前面是网络重试，超时这次仍可以
+    expect(isRetryableGetError(new AxiosError("timeout", "ECONNABORTED", cfg("get", { retryOnTimeout: true, __retryCount: 1 })))).toBe(true);
   });
 });
 
