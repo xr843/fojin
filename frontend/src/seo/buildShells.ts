@@ -142,7 +142,7 @@ function homeMeta(lang: SeoLang, zh: SeoPage): SeoPage {
     desc:
       "Ask the Buddhist canon and get answers you can check: every citation names the sutra and fascicle and opens the original text. Chinese, Pali and Tibetan parallels side by side, with public Buddhist texts and dictionaries from around the world. Free.",
     noscript:
-      "<h1>FoJin — Ask the Buddhist canon, check every citation</h1><p>XiaoJin answers from the original texts. Every citation names the sutra and fascicle and opens the source, so you can verify it yourself.</p><ul><li>AI Q&amp;A grounded in the canon</li><li>Chinese, Pali, Sanskrit and Tibetan parallels side by side</li><li>Buddhist dictionaries and public digital collections in one place</li></ul>",
+      "<h1>FoJin — a workspace for Buddhist study and research</h1><p>XiaoJin answers from the original texts. Every citation names the sutra and fascicle and opens the source, so you can verify it yourself.</p><ul><li>AI Q&amp;A grounded in the canon</li><li>Chinese, Pali, Sanskrit and Tibetan parallels side by side</li><li>Buddhist dictionaries and public digital collections in one place</li></ul>",
   };
 }
 

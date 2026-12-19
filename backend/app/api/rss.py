@@ -52,7 +52,7 @@ async def rss_feed() -> Response:
         "  <channel>\n"
         "    <title>佛津 FoJin — 最新收录</title>\n"
         f"    <link>{BASE_URL}</link>\n"
-        "    <description>全球佛教古籍数字资源聚合平台 — 最新收录的经典</description>\n"
+        "    <description>佛学研习与研究工作台 — 最新收录的经典</description>\n"
         "    <language>zh-CN</language>\n"
         f'    <atom:link href="{BASE_URL}/feed.xml" rel="self" type="application/rss+xml" />\n'
         + "\n".join(items)
