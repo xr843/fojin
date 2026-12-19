@@ -54,6 +54,10 @@ export function injectCitationLinks(
   content: string,
   sources: ChatSource[] | null,
   language: string = "zh",
+  /** Called for each explicit 【】 marker that resolved, in order, with the marker's
+   *  end offset in `content` — so 「复制」 can append to the raw text (copyWithLineHeads)
+   *  using the very same title/quote/fascicle resolution as the inline links. */
+  onExplicit?: (end: number, citation: ParsedCitation) => void,
 ): string {
   if (!sources || sources.length === 0) return content;
 
@@ -84,7 +88,7 @@ export function injectCitationLinks(
     simplifiedTitle: string,
     juanHint: number | null,
     quote: string | null,
-  ): { url: string; juan: number } => {
+  ): { url: string; juan: number; parsed: ParsedCitation } => {
     const candidates = titleSources.get(simplifiedTitle) ?? [];
     const picked = pickSourceForQuote(candidates, quote);
     // No quote to anchor on: take a retrieved chunk of the cited fascicle when
@@ -108,7 +112,10 @@ export function injectCitationLinks(
       source.juan_num === juan ? (source.chunk_index ?? -1) : -1;
     const tail = quote ? `/${encodeURIComponent(quote)}` : "";
     const url = `${CITATION_URL_SCHEME}://${source.text_id}/${juan}/${chunkIdx}/${encodeURIComponent(simplifiedTitle)}${tail}`;
-    return { url, juan };
+    const parsed: ParsedCitation = {
+      textId: source.text_id, juanNum: juan, chunkIndex: chunkIdx, titleZh: simplifiedTitle, quote: quote ?? undefined,
+    };
+    return { url, juan, parsed };
   };
 
   // Pass 1 — explicit 【《title》…】 markers. The replace callback receives the
@@ -127,7 +134,8 @@ export function injectCitationLinks(
       const juanMatch = tail.match(/第(\d+)卷/);
       const juanHint = juanMatch ? parseInt(juanMatch[1], 10) : null;
       const quote = extractPrecedingQuote(full.slice(0, offset));
-      const { url, juan } = buildCitation(source, simplifiedTitle, juanHint, quote);
+      const { url, juan, parsed } = buildCitation(source, simplifiedTitle, juanHint, quote);
+      onExplicit?.(offset + _match.length, parsed);
       // Rewrite the fascicle slot in the visible label to the resolved juan
       // so the label matches the link target — this also turns a literal
       // 第N卷 placeholder the LLM left unsubstituted into a real number.

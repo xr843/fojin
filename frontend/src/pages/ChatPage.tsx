@@ -94,6 +94,7 @@ import { useNarrowViewport } from "../hooks/useNarrowViewport";
 import { COMPOSER_SHORT_VIEWPORT_QUERY, composerAutoSize } from "./chatComposer";
 import { loadChatDraft, saveChatDraft } from "./chatDraft";
 import { MOD_KEY_LABEL, useChatShortcuts } from "../hooks/useChatShortcuts";
+import { findCopyCitations, prefetchLineHeads, textWithLineHeads } from "../utils/copyWithLineHeads";
 import { InlineCitation } from "../components/CitationPreview";
 import { CitationPreviewContext } from "../components/citationPreviewContext";
 
@@ -383,6 +384,12 @@ function MessageBubbleInner({
     [isAssistantText, cleanContent, m.sources, isStreaming, lang],
   );
 
+  // 复制时要补 CBETA 行首的引文。生成中没有 checked_quotes，自然是空的。
+  const copyCitations = useMemo(
+    () => (isAssistantText && !isStreaming ? findCopyCitations(cleanContent, m.sources, m.trust_status?.checked_quotes) : []),
+    [isAssistantText, isStreaming, cleanContent, m.sources, m.trust_status],
+  );
+
   // Distinct retrieved sources (deduped by text + fascicle) shown as a
   // persistent "参考经文" list under the answer. Inline 【…】 citations only
   // appear when the LLM names the sutra in prose; this surfaces EVERY retrieved
@@ -574,6 +581,8 @@ function MessageBubbleInner({
           <MessageActions
             m={m}
             copyText={isAssistantText ? cleanContent : m.content}
+            resolveCopyText={copyCitations.length > 0 ? () => textWithLineHeads(cleanContent, copyCitations) : undefined}
+            onCopyIntent={copyCitations.length > 0 ? () => prefetchLineHeads(copyCitations) : undefined}
             isLast={isLast}
             failed={m.content === REQUEST_FAILED_SENTINEL}
             sending={sending}

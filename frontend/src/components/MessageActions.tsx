@@ -16,12 +16,17 @@ import {
 import { useTranslation } from "react-i18next";
 import type { ChatMessageItem } from "../api/client";
 import type { ChatModelOption } from "../api/chatModels";
+import { writeClipboardLater } from "../utils/clipboard";
 import { formatResponseSeconds } from "../utils/responseTiming";
 
 export interface MessageActionsProps {
   m: ChatMessageItem;
   /** 复制的文本：助手回答是去掉 [追问] 行之后的正文，用户消息是原文。 */
   copyText: string;
+  /** 有已核验引文时给：复制时把 CBETA 行首补进文字（查询最多等一小会儿）。 */
+  resolveCopyText?: () => Promise<string>;
+  /** 鼠标移到复制按钮上：提前查行首。 */
+  onCopyIntent?: () => void;
   /** 是不是对话里的最后一条：只有它能重新生成，它的操作栏也常显。 */
   isLast: boolean;
   /** 失败哨兵：只给重试，不给分享/反馈/重新生成，也不显示耗时。 */
@@ -49,7 +54,7 @@ export interface MessageActionsProps {
  * 一直够得到这些按钮。
  */
 export default function MessageActions({
-  m, copyText, isLast, failed, sending, loggedIn, models, onShare, onRetry, onRegenerate, onDetail, onFeedback,
+  m, copyText, resolveCopyText, onCopyIntent, isLast, failed, sending, loggedIn, models, onShare, onRetry, onRegenerate, onDetail, onFeedback,
 }: MessageActionsProps) {
   const { t } = useTranslation();
   const isAssistant = m.role === "assistant";
@@ -92,9 +97,12 @@ export default function MessageActions({
         <Button
           type="text" size="small" icon={<CopyOutlined />}
           aria-label={t("chat.copy")}
+          onPointerEnter={onCopyIntent}
           onClick={() => {
-            navigator.clipboard.writeText(copyText);
-            message.success(t("chat.copied"));
+            (resolveCopyText ? writeClipboardLater(resolveCopyText()) : navigator.clipboard.writeText(copyText)).then(
+              () => message.success(t("chat.copied")),
+              () => message.error(t("reader.citation_generator.copy_failed")),
+            );
             // Behavioural quality signal: copying an answer = found it useful.
             if (isAssistant && typeof umami !== "undefined") umami.track("chat_copy");
           }}
