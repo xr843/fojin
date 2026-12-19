@@ -22,3 +22,27 @@ async def test_note_fragments_follow_content_fragments_in_brackets():
     assert r["matched_juans"][0]["highlight"] == ["（<em>上戶皆反</em>）"]
     body = es.search.await_args.kwargs["body"]
     assert "notes" in body["highlight"]["fields"]
+
+
+async def test_preface_fragments_are_labelled_and_never_outrank_the_body():
+    hit = {
+        "_source": {"text_id": 12547, "cbeta_id": "X0614", "title_zh": "法華經大窾", "juan_num": 1},
+        "_score": 0.0,
+        "highlight": {"prefaces": ["故以二經大義合解，<em>命名大窾</em>。"]},
+        "inner_hits": {"matched_juans": {"hits": {"total": {"value": 1}, "hits": []}}},
+    }
+    es = AsyncMock()
+    es.search.return_value = {"hits": {"hits": [hit]}, "aggregations": {"total_works": {"value": 1}}}
+    out = await search_content(es, "命名大窾")
+    assert out["results"][0]["highlight"] == ["〔序〕故以二經大義合解，<em>命名大窾</em>。"]
+    should = es.search.await_args.kwargs["body"]["query"]["bool"]["should"]
+    side = [c["constant_score"] for c in should if "constant_score" in c]
+    assert {next(iter(c["filter"]["match_phrase"])) for c in side} == {"notes", "prefaces"}
+    assert all(c["boost"] == 0.0 for c in side)
+
+
+async def test_short_queries_do_not_search_prefaces():
+    es = AsyncMock()
+    es.search.return_value = {"hits": {"hits": []}, "aggregations": {"total_works": {"value": 0}}}
+    await search_content(es, "般若")
+    assert "constant_score" not in str(es.search.await_args.kwargs["body"]["query"])

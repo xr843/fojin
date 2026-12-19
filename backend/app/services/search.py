@@ -595,16 +595,16 @@ async def search_content(
             }
         }
     }
-    # 夹注（双行小注）只补漏、不改排序：4 字以上的查询，夹注里逐字出现的卷也算命中，但计 0 分——
+    # 夹注（双行小注）与序只补漏、不改排序：4 字以上的查询，夹注或序里逐字出现的卷也算命中，但计 0 分——
     # 正文命中的排序与没有夹注时完全一样，只靠夹注命中的排在最后。
     # （#1568 曾按词给夹注加权，常用词「如是我聞」「般若」的前五名被注疏、经录挤掉，2026-11-27 回滚。）
-    notes_clause = _notes_recall_clause(query)
+    side_clauses = _side_recall_clauses(query)
 
     gaiji_clauses = _gaiji_should_clauses(query, gaiji_normalizer)
     if gaiji_clauses:
         content_query: dict = {
             "bool": {
-                "should": [primary_clause, *gaiji_clauses, *([notes_clause] if notes_clause else [])],
+                "should": [primary_clause, *gaiji_clauses, *side_clauses],
                 "minimum_should_match": 1,
             }
         }
@@ -613,8 +613,8 @@ async def search_content(
             query,
             len(gaiji_clauses),
         )
-    elif notes_clause:
-        content_query = {"bool": {"should": [primary_clause, notes_clause], "minimum_should_match": 1}}
+    elif side_clauses:
+        content_query = {"bool": {"should": [primary_clause, *side_clauses], "minimum_should_match": 1}}
     else:
         content_query = primary_clause
 
@@ -623,27 +623,35 @@ async def search_content(
     )
 
 
+PREFACE_LABEL = "〔序〕"  # 前端 highlightToQuote 认得它，带去阅读页定位时会去掉
 NOTES_MIN_HAN = 4  # 短于此的查询（般若、心经）不搜夹注：夹注里到处都有，只会带进噪声
 _HAN_RE = re.compile(r"[\u3400-\u9fff]")
 
 
-def _notes_recall_clause(query: str) -> dict | None:
-    """夹注逐字含整句的卷也算命中，计 0 分（constant_score boost 0），不影响正文命中的排序。
-    2026-11-27 生产索引实测：16 个常用查询前 100 名与不搜夹注时完全相同；「上許斤反」多出一切经音义。"""
+def _side_recall_clauses(query: str) -> list[dict]:
+    """夹注、序里逐字含整句的卷也算命中，各计 0 分（constant_score boost 0），不影响正文命中的排序。
+    2026-11-27 生产索引实测：16 个常用查询前 100 名与不搜夹注时完全相同；「上許斤反」多出一切经音义。
+    2026-12-19 加序：「命名大窾」只见于通潤自敘，正文里没有。"""
     if len(_HAN_RE.findall(query)) < NOTES_MIN_HAN:
-        return None
-    return {
-        "constant_score": {
-            "filter": {"match_phrase": {"notes": {"query": query, "analyzer": "cjk_content"}}},
-            "boost": 0.0,
+        return []
+    return [
+        {
+            "constant_score": {
+                "filter": {"match_phrase": {field: {"query": query, "analyzer": "cjk_content"}}},
+                "boost": 0.0,
+            }
         }
-    }
-
+        for field in ("notes", "prefaces")
+    ]
 
 
 def _with_note_fragments(hl: dict) -> list[str]:
-    """正文片段在前；夹注片段加括号接在后面（阅读页里夹注也是括号小字），读者一眼分得清。"""
-    return list(hl.get("content", [])) + [f"（{f}）" for f in hl.get("notes", [])]
+    """正文片段在前；夹注片段加括号接在后面（阅读页里夹注也是括号小字），序的片段标「〔序〕」，读者一眼分得清。"""
+    return (
+        list(hl.get("content", []))
+        + [f"（{f}）" for f in hl.get("notes", [])]
+        + [f"{PREFACE_LABEL}{f}" for f in hl.get("prefaces", [])]
+    )
 
 
 async def _run_content_search(
@@ -689,6 +697,12 @@ async def _run_content_search(
                 "post_tags": ["</em>"],
             },
             "notes": {
+                "fragment_size": 120,
+                "number_of_fragments": 2,
+                "pre_tags": ["<em>"],
+                "post_tags": ["</em>"],
+            },
+            "prefaces": {
                 "fragment_size": 120,
                 "number_of_fragments": 2,
                 "pre_tags": ["<em>"],

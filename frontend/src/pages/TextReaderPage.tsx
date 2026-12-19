@@ -1903,6 +1903,7 @@ export default function TextReaderPage() {
           textId={Number(textId)}
           juanNum={juanNum}
           fontSize={fontSize}
+          quote={quoteParam}
           renderTitle={(s) => shownText(s, "head", bodyScript)}
           renderBody={(s) => reflowText(s).map((seg, i) => renderSegment(seg, i, undefined, bodyScript))}
         />

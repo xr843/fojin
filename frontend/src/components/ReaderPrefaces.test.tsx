@@ -8,10 +8,10 @@ vi.mock("../api/client", () => ({ getJuanPrefaces: vi.fn() }));
 import { getJuanPrefaces } from "../api/client";
 import ReaderPrefaces from "./ReaderPrefaces";
 
-const show = (client = new QueryClient()) =>
+const show = (client = new QueryClient(), quote?: string) =>
   render(
     <QueryClientProvider client={client}>
-      <ReaderPrefaces textId={12547} juanNum={1} fontSize={18} renderTitle={(s) => s} renderBody={(s) => <p>{s}</p>} />
+      <ReaderPrefaces textId={12547} juanNum={1} fontSize={18} quote={quote} renderTitle={(s) => s} renderBody={(s) => <p>{s}</p>} />
     </QueryClientProvider>,
   );
 
@@ -34,6 +34,18 @@ describe("ReaderPrefaces", () => {
     expect(items[0]).toHaveTextContent("命名大窾");
     expect(items[0].querySelector(".reader-preface-tag")).toHaveTextContent("序");
     expect(items[1].querySelector("summary")).toHaveTextContent("无题序");
+  });
+
+  it("从检索结果点进来：只展开含那句话的序（不计标点、繁简）", async () => {
+    vi.mocked(getJuanPrefaces).mockResolvedValue({
+      prefaces: [
+        { title: "法華大窾自敘", content: "涵泳日久，而後灼見二經一\n貫之旨。故以二經大義合解，命名大窾。", line_ref: null },
+        { title: "蓮華大窾敘", content: "妙法蓮華有窾耶？", line_ref: null },
+      ],
+    });
+    const { container } = show(new QueryClient(), "灼见二经一贯之旨 故以二經");
+    await screen.findByText(/蓮華大窾敘/);
+    expect([...container.querySelectorAll("details")].map((d) => d.open)).toEqual([true, false]);
   });
 
   it("没有序：不占位置", async () => {
