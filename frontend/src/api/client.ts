@@ -819,6 +819,18 @@ export async function getJuanInlineNotes(textId: number, juanNum: number): Promi
   return data;
 }
 
+/** 书前（或本卷前）的序、敘：不是经文，单独取、单独显示。line_ref 是序的起始行（如 0674a03）。 */
+export interface PrefaceItem {
+  title: string;
+  content: string;
+  line_ref: string | null;
+}
+
+export async function getJuanPrefaces(textId: number, juanNum: number): Promise<{ prefaces: PrefaceItem[] }> {
+  const { data } = await api.get<{ prefaces: PrefaceItem[] }>(`/texts/${textId}/juans/${juanNum}/prefaces`);
+  return data;
+}
+
 export async function getJuanLineAnchors(textId: number, juanNum: number): Promise<JuanLineAnchorsResponse> {
   const { data } = await api.get<JuanLineAnchorsResponse>(`/texts/${textId}/juans/${juanNum}/line-anchors`);
   return data;

@@ -6,6 +6,7 @@ import { Helmet } from "react-helmet-async";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Typography, Spin, Button, Select, Breadcrumb, Row, Col, message, Tooltip, Tag, Popover, Dropdown, Drawer, type MenuProps } from "antd";
 import { getLastPosition, recordReading } from "../utils/readingHistory";
+import ReaderPrefaces from "../components/ReaderPrefaces";
 import { localizeTitle, toSimplifiedBody } from "../utils/hanScript";
 import { SIMP_SPAN_CLASS, originalSelectionText, readBodyScript, writeBodyScript, type BodyScript } from "../utils/readerScript";
 import {
@@ -1895,6 +1896,16 @@ export default function TextReaderPage() {
         </div>
       </div>
       </>
+      )}
+
+      {content && (
+        <ReaderPrefaces
+          textId={Number(textId)}
+          juanNum={juanNum}
+          fontSize={fontSize}
+          renderTitle={(s) => shownText(s, "head", bodyScript)}
+          renderBody={(s) => reflowText(s).map((seg, i) => renderSegment(seg, i, undefined, bodyScript))}
+        />
       )}
 
       {/* Content */}

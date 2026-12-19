@@ -2,7 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.text import BuddhistText, TextApparatus, TextContent, TextInlineNote, TextLineAnchor
+from app.models.text import BuddhistText, TextApparatus, TextContent, TextInlineNote, TextLineAnchor, TextPreface
 from app.schemas.text import JuanContentResponse, JuanInfo, JuanLanguagesResponse, JuanListResponse
 
 
@@ -176,3 +176,13 @@ async def get_juan_inline_notes(session: AsyncSession, text_id: int, juan_num: i
         .order_by(TextInlineNote.seq)
     )
     return [{"char_offset": off, "content": c} for off, c in result.all()]
+
+
+async def get_juan_prefaces(session: AsyncSession, text_id: int, juan_num: int) -> list[dict]:
+    """序 / 敘 placed before this juan, in source order (see TextPreface). Not part of the body."""
+    rows = await session.execute(
+        select(TextPreface.title, TextPreface.content, TextPreface.line_ref)
+        .where(TextPreface.text_id == text_id, TextPreface.juan_num == juan_num)
+        .order_by(TextPreface.seq)
+    )
+    return [{"title": t, "content": c, "line_ref": ref} for t, c, ref in rows.all()]

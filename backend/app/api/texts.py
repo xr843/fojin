@@ -22,6 +22,7 @@ from app.services.content import (
     get_juan_languages,
     get_juan_line_anchors,
     get_juan_list,
+    get_juan_prefaces,
 )
 from app.services.text import (
     TAISHO_MAX_NO,
@@ -142,6 +143,18 @@ class JuanInlineNotesResponse(BaseModel):
     text_id: int
     juan_num: int
     notes: list[InlineNoteItem] = []
+
+
+class PrefaceItem(BaseModel):
+    title: str
+    content: str
+    line_ref: str | None = None
+
+
+class JuanPrefacesResponse(BaseModel):
+    text_id: int
+    juan_num: int
+    prefaces: list[PrefaceItem] = []
 
 
 class AudioCueItem(BaseModel):
@@ -317,6 +330,15 @@ async def read_juan_inline_notes(
     contains notes, so all other offsets are unaffected. Empty for works without notes."""
     notes = await get_juan_inline_notes(db, text_id, juan_num)
     return JuanInlineNotesResponse(text_id=text_id, juan_num=juan_num, notes=notes)
+
+
+@router.get("/texts/{text_id}/juans/{juan_num}/prefaces", response_model=JuanPrefacesResponse)
+async def read_juan_prefaces(text_id: int, juan_num: int, db: AsyncSession = Depends(get_db)):
+    """The 序 / 敘 that stand before this juan in the printed book. They are not scripture and
+    never part of the juan's content; empty for most juans."""
+    return JuanPrefacesResponse(
+        text_id=text_id, juan_num=juan_num, prefaces=await get_juan_prefaces(db, text_id, juan_num)
+    )
 
 
 @router.get("/texts/{text_id}/juans/{juan_num}/audio", response_model=TextAudioResponse)

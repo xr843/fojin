@@ -138,3 +138,21 @@ class TextInlineNote(Base):
     content: Mapped[str] = mapped_column(Text)
 
     __table_args__ = (Index("ix_text_inline_notes_text_juan", "text_id", "juan_num", "seq"),)
+
+
+class TextPreface(Base):
+    """书前（或某卷前）的序、敘（CBETA <cb:div type="xu">）：不混进 TextContent.content——《心經》前面的
+    御製序曾经让检索把皇帝的话当成经文——另存一处，阅读页与分卷页放在该卷正文前面，标明是序。"""
+
+    __tablename__ = "text_prefaces"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    text_id: Mapped[int] = mapped_column(Integer, ForeignKey("buddhist_texts.id", ondelete="CASCADE"))
+    juan_num: Mapped[int] = mapped_column(Integer)
+    seq: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(String(200))
+    content: Mapped[str] = mapped_column(Text)
+    char_count: Mapped[int] = mapped_column(Integer)
+    line_ref: Mapped[str | None] = mapped_column(String(20))
+
+    __table_args__ = (Index("ix_text_prefaces_text_juan", "text_id", "juan_num", "seq"),)
