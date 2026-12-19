@@ -9,6 +9,8 @@ import { getSources, type DataSource } from "../api/client";
 
 beforeAll(() => {
   i18n.changeLanguage("zh");
+  // jsdom 不实现 scrollIntoView；点目录后它在下一帧才执行，偶尔赶在测试结束前报错（CI 随机变红）
+  if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
   if (!window.matchMedia) {
     window.matchMedia = (query: string) =>
       ({
