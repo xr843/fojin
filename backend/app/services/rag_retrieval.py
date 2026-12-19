@@ -980,6 +980,54 @@ def apply_canonical_prior(results: list[dict], *, scoped: bool = False) -> list[
     )
 
 
+ROOT_SUPPLEMENT_K = 3
+
+
+async def _root_canon_search(query_embedding: list[float]) -> list[dict]:
+    """只在经、律、论（T0001–T1692）里做向量检索。自带会话；任何失败返回空，不影响主检索。"""
+    try:
+        async with async_session() as s:
+            conn = await s.connection()
+            await conn.exec_driver_sql("SET LOCAL hnsw.ef_search = 100")
+            # 这个条件挡掉七成的块：近邻全是注疏的问题，不开迭代扫描会一行不剩
+            await conn.exec_driver_sql("SET LOCAL hnsw.iterative_scan = relaxed_order")
+            rows = (
+                await conn.exec_driver_sql(
+                    "SELECT te.text_id, te.juan_num, te.chunk_index, te.chunk_text, "
+                    "1 - (te.embedding <=> $1::vector) AS score, COALESCE(bt.title_zh, '') AS title_zh, "
+                    "bt.lang, bt.source_id, bt.cbeta_id "
+                    "FROM text_embeddings te JOIN buddhist_texts bt ON bt.id = te.text_id "
+                    "WHERE te.embedding IS NOT NULL AND bt.cbeta_id ~ '^T[0-9]{4}' "
+                    "AND substr(bt.cbeta_id, 2, 4) <= '1692' "
+                    "ORDER BY te.embedding <=> $1::vector LIMIT $2",
+                    ("[" + ",".join(str(x) for x in query_embedding) + "]", ROOT_SUPPLEMENT_K),
+                )
+            ).mappings().all()
+        return [dict(r) for r in rows]
+    except Exception:
+        logger.warning("root canon search failed; answering without a supplement", exc_info=True)
+        return []
+
+
+def add_root_passage(selected: list[dict], ranked: list[dict]) -> list[dict]:
+    """已选段落里没有经、律、论时，在末尾另加一段最相关的——够切题才加，已选的一段不动。
+
+    ``ranked`` 是重排后的全部候选（含专门从经律论里查来的），分数与 ``selected`` 同一把尺子。"""
+    from app.services.passage_locator import is_root_canon
+
+    if not selected or any(is_root_canon(r.get("cbeta_id")) for r in selected):
+        return selected
+    floor = min(r["score"] for r in selected) * settings.root_supplement_ratio
+    have = {(r["text_id"], r["juan_num"]) for r in selected}
+    best = next(
+        (r for r in ranked if is_root_canon(r.get("cbeta_id")) and (r["text_id"], r["juan_num"]) not in have), None
+    )
+    if best is None or best["score"] < floor:
+        return selected
+    logger.info("root supplement: +《%s》#%s (%.3f, floor %.3f)", best.get("title_zh"), best["juan_num"], best["score"], floor)
+    return [*selected, best]
+
+
 def _has_cjk(text: str) -> bool:
     """Whether the string contains a CJK ideograph (same range as _cjk_overlap)."""
     return any("一" <= c <= "鿿" for c in text or "")
@@ -1318,11 +1366,17 @@ async def retrieve_rag_context(
                         s, query_embedding, limit=3, min_score=0.5
                     )
 
-            lzh_hits, pi_hits, bo_hits, source_results = await asyncio.gather(
+            async def _rsearch():
+                if not settings.enable_root_supplement or chunks_only or not _has_cjk(search_query):
+                    return []
+                return await _root_canon_search(query_embedding)
+
+            lzh_hits, pi_hits, bo_hits, source_results, root_hits = await asyncio.gather(
                 _vsearch(PARALLEL_LZH_K, ["lzh"]),
                 _vsearch(PARALLEL_PI_K, ["pi"]),
                 _vsearch(PARALLEL_BO_K, ["bo"]),
                 _ssearch(),
+                _rsearch(),
             )
             # 根因埋点：汉文提问而 lzh 臂一行都没返回 —— 这不是「语料里没有」，而是
             # HNSW 图对这条 query 够不到汉文区域（2026-09-22 实测：ef_search 从 100
@@ -1340,6 +1394,7 @@ async def retrieve_rag_context(
                     lzh_hits = await _lzh_empty_fallback(query, query_embedding)
             text_results = _merge_with_alignment_sync(lzh_hits, pi_hits, bo_hits)
         else:
+            root_hits = []  # 祖师模式的语料是刻意圈定的，不补
             text_results = await similarity_search(
                 db, query_embedding, limit=pgvector_limit, scope_text_ids=scope_text_ids
             )
@@ -1359,8 +1414,17 @@ async def retrieve_rag_context(
             seen.add(key)
             filtered.append(r)
 
+        # 专门从经律论里查来的候选：与主检索一起打分（同一次重排请求，分数才可比），打完再分开——
+        # 主检索的名次不受它们影响，只给下面的 add_root_passage 用。
+        extra_roots = [
+            {**r, "_root_extra": True}
+            for r in root_hits
+            if r["score"] >= MIN_RELEVANCE_SCORE and (r["text_id"], r["juan_num"]) not in seen
+        ]
+
         # Rerank filtered results
-        reranked = await _rerank(query, filtered)
+        ranked_all = await _rerank(query, [*filtered, *extra_roots])
+        reranked = [r for r in ranked_all if not r.get("_root_extra")]
 
         # Canonical-tier prior — must run BEFORE the cut, since its whole job is
         # to let a root sutra sitting at rank 6-15 take a served slot from the
@@ -1401,6 +1465,9 @@ async def retrieve_rag_context(
                 except Exception:
                     logger.warning("named_works injection failed; using un-injected results", exc_info=True)
 
+        if root_hits:
+            search_results = add_root_passage(search_results, ranked_all)
+
         # 贴原文定位放在最后：它是用户亲手给出的原文，排第 1 位，压过上面所有排序。
         if locate_task is not None:
             located = await locate_task
@@ -1416,7 +1483,7 @@ async def retrieve_rag_context(
                     "located_window": card_window,
                     "located_texts": located.texts_with_window,
                 }
-                search_results = inject_located(chunk, search_results, cap)
+                search_results = inject_located(chunk, search_results, max(cap, len(search_results)))
 
         if exclude_juans:
             # 本经保底 / 点名保底可能把已排除的卷又塞回来（子查询常点名根本经论）

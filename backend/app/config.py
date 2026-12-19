@@ -94,6 +94,11 @@ class Settings(BaseSettings):
     study_memory_inject: bool = True
     # /chat：会话首问的中文检索臂被 HNSW 漏空时改扫二值量化旁路表（迁移 0186）
     enable_lzh_empty_fallback: bool = True
+    # /chat 普通回答：选出的参考段落里一部经、律、论都没有时，另外补一段切题的（rag_retrieval.add_root_passage）。
+    # 2026-12-19：近 30 天 42% 的普通回答如此。只加不减——10-09 试过压低注疏的排名，答案卷号准确率反而降
+    # 4～6 点（见 enable_canonical_prior）。ratio：补来的段相关分至少要有已选最低一段的几成。评测过门槛前关着。
+    enable_root_supplement: bool = False
+    root_supplement_ratio: float = 0.85
     # /chat 多轮上下文窗口（prompt_builder._build_llm_messages）。
     # chat_max_input_tokens 是「系统提示 + 检索片段 + 本轮提问 + 历史」的总预算；
     # 本轮提问/附件钳制与检索片段截断仍按固定的 6000 基础预算算（行为不随窗口变），
