@@ -673,6 +673,7 @@ class _BlockCitation:
     title: str
     juan: int | None
     lines: tuple[int, int]
+    cite_end: int
 
 
 def _iter_block_citations(answer: str) -> list[_BlockCitation]:
@@ -731,9 +732,14 @@ def _iter_block_citations(answer: str) -> list[_BlockCitation]:
             continue
         out.append(_BlockCitation(
             quote=quote, title=m.group("title"),
-            juan=int(m.group("juan")) if m.group("juan") else None, lines=(first, last),
+            juan=int(m.group("juan")) if m.group("juan") else None, lines=(first, last), cite_end=m.end(),
         ))
     return out
+
+
+def block_citation_ends(answer: str) -> set[int]:
+    """End offsets of the citations that carry a blockquote passage (citation_health_report)."""
+    return {bc.cite_end for bc in _iter_block_citations(answer)}
 
 
 _LEAD_IN_RE = re.compile(r"^[^：:]{1,20}[：:]\s*")
