@@ -15,7 +15,9 @@ const show = (client = new QueryClient()) =>
     </QueryClientProvider>,
   );
 
-beforeEach(() => vi.mocked(getJuanPrefaces).mockReset());
+beforeEach(() => {
+  vi.mocked(getJuanPrefaces).mockReset();
+});
 
 describe("ReaderPrefaces", () => {
   it("逐篇列出序题，默认收起，正文在里面", async () => {
