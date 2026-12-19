@@ -333,6 +333,22 @@ DETAIL_ANSWER_SUFFIX = (
     "说明本回答依据了哪些资料、哪些地方资料不足或尚有异说。不要为凑篇幅重复或离题。"
 )
 
+# 第二版详细回答（资料带提纲时追加）。不再要求「多引」：12-19 #1663 实测，叫模型多引，引错的也多。
+DETAIL_TOOLS_SUFFIX = (
+    "资料开头有【作答提纲】：按提纲逐项作答，每项先讲清楚意思，再引切题的原典；提纲里没有资料支撑的，直说没有查到。"
+    "教义的定义、宗派的主张，以经、律、论本身为据；后世注疏只作补充，并写明是哪一家的讲法，不把一家之说当成通说。"
+    "问怎么修、怎么做时，给出能照着做的具体步骤（时间、姿势、方法、遇到问题怎么办）；问有哪些时，尽量列全并分类。"
+    "人名、年代、卷数、先后次序，资料里没有的就不要写得很肯定。"
+    "引文必须逐字照抄所标出处的那一段；提纲和目录、辞典释义都不是经文，不要加引号当引文。"
+)
+DETAIL_TOOLS_CONTEXT_MAX_CHARS = 32000
+
+
+def _has_outline(context_text: str) -> bool:
+    from app.services.deep_retrieval import OUTLINE_MARK
+
+    return OUTLINE_MARK in (context_text or "")
+
 
 def _build_llm_messages(
     history: list[ChatMessage], context_text: str, message: str,
@@ -396,6 +412,8 @@ def _build_llm_messages(
     if detail:
         # 放在系统提示最末，与实验时的拼法一致
         enhanced_prompt += "\n\n" + DETAIL_ANSWER_SUFFIX
+        if _has_outline(context_text):
+            enhanced_prompt += DETAIL_TOOLS_SUFFIX
     llm_messages: list[dict[str, str]] = [{"role": "system", "content": enhanced_prompt}]
     budget = (
         _MAX_INPUT_TOKENS
@@ -415,7 +433,7 @@ def _build_llm_messages(
 
     # RAG context gets priority over history
     if context_text and detail:
-        context_text = context_text[:DETAIL_CONTEXT_MAX_CHARS]
+        context_text = context_text[:DETAIL_TOOLS_CONTEXT_MAX_CHARS if _has_outline(context_text) else DETAIL_CONTEXT_MAX_CHARS]
         # 多出来的资料不挤占历史：只按普通回答的份额（剩余预算的 60%）扣，追问时前文照样在
         # （12-03 审查：全扣时资料 ≥2.1 万字历史被整段丢掉，「他为什么要西行」不知道「他」是谁）
         budget -= min(_estimate_tokens(context_text), max(0, int(budget * 0.6)))

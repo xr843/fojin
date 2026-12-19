@@ -85,6 +85,9 @@ class Settings(BaseSettings):
     # 2026-12-18 三臂同窗 90 题：追查用 flash 比全程 pro 逐字 96.4% vs 93.3%、卷号 94.4% vs 91.5%、
     # 首字快 3 秒；对现行盲评 Sonnet 49:33、DeepSeek 55:27。规划仍用作答模型。
     detail_loop_model: str = "deepseek-v4-flash"
+    # 详细回答第二版：模型自己挑工具查（只查经律论 / 打开某部书读一段 / 原文精确查 / 译著目录 / 辞典），
+    # 见 services/detail_tools.py。评测过门槛前关着。
+    detail_tools: bool = False
     # /chat：用户贴了经文时，把那段原文所在的检索块放进上下文第 1 位（passage_locator）
     enable_paste_locate: bool = True
     # 研读记忆是否进入作答（services/study_memory.py）。2026-11-24 同窗配对评测 90 题
