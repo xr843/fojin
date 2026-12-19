@@ -1208,6 +1208,7 @@
   margin: 8px auto 16px;
 }
 .reader-preface {
+  scroll-margin-top: 96px;
   border-bottom: 1px solid var(--fj-border, rgba(120, 100, 80, 0.18));
 }
 .reader-preface > summary {

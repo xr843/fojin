@@ -152,6 +152,14 @@ CONTENT_INDEX_SETTINGS = {
             # 本卷全部夹注（CBETA 双行小注），按原文顺序以「　」相连。正文 content 不含夹注（见
             # models.text.TextInlineNote）；检索时与正文一起搜、权重较低。由 scripts/index_inline_notes.py 写入。
             "notes": {"type": "text", "analyzer": "cjk_content", "term_vector": "with_positions_offsets"},
+            # 本卷前的序、敘（models.text.TextPreface）：序题与正文，各篇以「　」相连。与夹注一样不进 content；
+            # 由 scripts/index_prefaces.py 写入。nopunct 供逐字查原文（不计标点与换行）。
+            "prefaces": {
+                "type": "text",
+                "analyzer": "cjk_content",
+                "term_vector": "with_positions_offsets",
+                "fields": {"nopunct": {"type": "text", "analyzer": "cjk_nopunct"}},
+            },
             "char_count": {"type": "integer"},
             "lang": {"type": "keyword"},
             "source_code": {"type": "keyword"},

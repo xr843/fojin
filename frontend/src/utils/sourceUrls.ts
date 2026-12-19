@@ -65,7 +65,8 @@ export function highlightToQuote(html: string): string {
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&amp;/g, "&")
-    .trim();
+    .trim()
+    .replace(/^〔序〕/, ""); // i18n-exempt — 后端给序文片段加的标记（search.py PREFACE_LABEL），不是原文
 }
 
 const SOURCE_LABEL_KEYS: Record<string, string> = {
