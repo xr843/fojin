@@ -57,8 +57,8 @@ from sqlalchemy.pool import NullPool
 from app.config import settings
 from app.services.citation_guard import _norm_title
 from app.services.quote_verifier import (
-    _BLOCKQUOTE_CITATION_RE,
     _QUOTE_CITATION_RE,
+    block_citation_ends,
     iter_quote_citations,
     normalise_for_match,
 )
@@ -153,7 +153,7 @@ async def _report(conn, days: int, limit: int) -> dict:
 
         # 引号覆盖率：带引号的引用位置（含引用块）对全部引用取比。
         anchored_ends = {m.end() for m in _QUOTE_CITATION_RE.finditer(content)}
-        anchored_ends |= {m.end() for m in _BLOCKQUOTE_CITATION_RE.finditer(content)}
+        anchored_ends |= block_citation_ends(content)
         for m in _ANY_CITATION_RE.finditer(content):
             if not m.group("juan"):
                 continue
