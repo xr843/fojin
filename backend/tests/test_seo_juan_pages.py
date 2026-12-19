@@ -32,6 +32,10 @@ def _text(**kw):
     return SimpleNamespace(**{**base, **kw})
 
 
+async def no_prefaces(db, text_id, juan):
+    return []
+
+
 @pytest.fixture
 def page(monkeypatch):
     async def shell(suffix=""):
@@ -56,6 +60,7 @@ def page(monkeypatch):
 
         monkeypatch.setattr(seo, "get_text_by_id", by_id)
         monkeypatch.setattr(seo, "_fetch_juan", juan_of)
+        monkeypatch.setattr(seo, "get_juan_prefaces", no_prefaces)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://fojin.app") as c:
             return (await c.get(path)).text
 

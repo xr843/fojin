@@ -10,6 +10,7 @@ so the stored body and every offset into it stay exactly as before.
 Resolves gaiji (缺字) via cbeta_gaiji.json for PUA characters.
 """
 
+import copy
 import json
 import logging
 import re
@@ -320,7 +321,86 @@ def parse_tei_xml(xml_path: str | Path) -> list[dict]:
     body = root.find(f".//{{{TEI_NS}}}body")
     if body is None:
         return []
+    return _parse_body(body)
 
+
+def parse_prefaces(xml_path: str | Path) -> list[dict]:
+    """The 序 / 敘 (<cb:div type="xu">) that ``parse_tei_xml`` keeps out of the scripture body.
+
+    [{"juan_num", "title", "content", "char_count", "line_ref"}] in source order. They are the
+    author's own or a contemporary's introduction — why the book was written, what its title
+    means — and 1,494 CBETA files carry one (~2.9M characters, measured 2026-12-19): 通潤 explains
+    the name 「大窾」 only in his preface. Kept apart from the body for the reason given in
+    ``_parse_body``; the reader shows them above juan text, labelled as prefaces.
+
+    Works whose *only* text is a preface already have it as their body → returns [].
+    Inline notes are written into the text in （）.
+    """
+    try:
+        root = etree.parse(str(xml_path)).getroot()
+    except (OSError, etree.XMLSyntaxError):
+        return []
+    body = root.find(f".//{{{TEI_NS}}}body")
+    if body is None:
+        return []
+    out: list[dict] = []
+    juan = 1
+    inside: set = set()
+    for elem in body.iter():
+        if not isinstance(elem.tag, str):
+            continue
+        if elem.tag == f"{{{TEI_NS}}}milestone" and elem.get("unit") == "juan":
+            juan = int(n) if (n := elem.get("n") or "").isdigit() else juan + 1
+        if elem.tag != f"{{{CB_NS}}}div" or elem.get("type") != "xu" or elem.getparent() in inside:
+            if elem.getparent() in inside:
+                inside.add(elem)
+            continue
+        inside.add(elem)
+        div = copy.deepcopy(elem)
+        div.tail = None
+        div.set("type", "other")  # 让正文那一套规则（段落、偈颂、行号、夹注）来读它
+        for nested in div.iter(f"{{{CB_NS}}}div"):
+            if nested.get("type") == "xu":
+                nested.set("type", "other")
+        wrapper = etree.Element(f"{{{TEI_NS}}}body")
+        wrapper.append(div)
+        parts = _parse_body(wrapper)
+        text = "\n".join(_with_notes(p["content"], p["inline_notes"]) for p in parts).strip()
+        if not text:
+            continue
+        # CBETA 在卍续藏的序题前面加了自己的编号「No. 614-A」，不是书里的字
+        text = re.sub(r"^No\.\s*\d+[a-z]?(?:-[A-Z])?\s*", "", text)
+        head = next(elem.iter(f"{{{TEI_NS}}}head"), None)
+        first, _, rest = text.partition("\n")
+        # 有 <head> 时第一行就是序题，单独存，正文里不重复
+        title, text = (first.strip(), rest.strip()) if head is not None and rest.strip() and len(first) <= 60 else ("", text)
+        anchors = next((p["line_anchors"] for p in parts if p["line_anchors"]), [])
+        out.append({
+            "juan_num": juan,
+            "title": title or "序",
+            "content": text,
+            "char_count": len(re.sub(r"\s", "", text)),
+            "line_ref": anchors[0]["line"] if anchors else None,
+        })
+    # 全书只有序：parse_tei_xml 已把它当正文收了，不再重复
+    return [] if out and _only_prefaces(body) else out
+
+
+def _with_notes(text: str, notes: list[dict]) -> str:
+    for n in sorted(notes, key=lambda n: -n["offset"]):
+        text = f"{text[:n['offset']]}（{n['text']}）{text[n['offset']:]}"
+    return text
+
+
+def _only_prefaces(body) -> bool:
+    probe = copy.deepcopy(body)
+    for div in list(probe.iter(f"{{{CB_NS}}}div")):
+        if div.get("type") == "xu" and div.getparent() is not None:
+            div.getparent().remove(div)
+    return not _parse_body(probe)
+
+
+def _parse_body(body) -> list[dict]:
     juans: list[dict] = []
     current_juan = 1
     current_lines: list[str] = []

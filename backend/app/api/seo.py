@@ -32,6 +32,7 @@ from app.core.xml_parser import is_front_matter
 from app.database import get_db
 from app.models.chat import SharedQA
 from app.models.text import TextContent
+from app.services.content import get_juan_prefaces
 from app.services.seo_lang import (
     LANG_SHELL_SUFFIX,
     SeoLang,
@@ -559,7 +560,9 @@ def _unwrap(content: str) -> list[str]:
     return [s.text.strip() for s in reflow(content) if s.text.strip()]
 
 
-def _render_juan_body(text, juan: int, content: str, juans: list[int], *, base_url: str) -> str:
+def _render_juan_body(
+    text, juan: int, content: str, juans: list[int], *, base_url: str, prefaces: list[dict] | None = None
+) -> str:
     esc = _escape_meta_value
     title = localize_title((text.title_zh or "佛典").strip(), "zh")
     translator = (text.translator or "").strip()
@@ -567,6 +570,12 @@ def _render_juan_body(text, juan: int, content: str, juans: list[int], *, base_u
     meta = [b for b in (text.dynasty, _byline(translator, "zh") if translator else "", f"CBETA {cbeta_id}" if cbeta_id else "") if b]
     head = f"《{title}》" + (f"卷{juan}" if len(juans) > 1 else "")
     parts = [_SEO_HIDE_STYLE, '<main id="seo-content">', f"<h1>{esc(head)}</h1>", f"<p>{esc(' · '.join(meta))}</p>"]
+    for pf in prefaces or []:
+        parts.append(f"<section><h2>序：{esc(pf['title'] or '序')}</h2>")
+        parts.extend(f"<p>{esc(p)}</p>" for p in _unwrap(pf["content"]))
+        parts.append("</section>")
+    if prefaces:
+        parts.append(f"<h2>正文{f' 卷{juan}' if len(juans) > 1 else ''}</h2>")
     size = 0
     for p in _unwrap(content):
         size += len(p)
@@ -679,7 +688,9 @@ async def text_detail_seo_html(text_id: int, request: Request, db: AsyncSession 
     return await _serve_text_seo_html(text_id, request, db, route="detail")
 
 
-def _juan_page(html: str, text, juan: int, content: str, juans: list[int], *, request: Request) -> str:
+def _juan_page(
+    html: str, text, juan: int, content: str, juans: list[int], *, request: Request, prefaces: list[dict] | None = None
+) -> str:
     base = public_base_url(request)
     canonical = f"{base}/texts/{text.id}/read?juan={juan}"
     title_zh = localize_title(text.title_zh or "佛典", "zh")
@@ -697,7 +708,7 @@ def _juan_page(html: str, text, juan: int, content: str, juans: list[int], *, re
             "isPartOf": {"@type": "Book", "name": text.title_zh, "url": f"{base}/texts/{text.id}"},
         }
     patched = _inject_text_jsonld(patched, ld)
-    body = _render_juan_body(text, juan, content, juans, base_url=base)
+    body = _render_juan_body(text, juan, content, juans, base_url=base, prefaces=prefaces)
     if _ROOT_DIV_RE.search(patched):
         return _sub_literal(_ROOT_DIV_RE, f'<div id="root"></div>\n{body}', patched)
     return patched.replace("</body>", f"{body}\n</body>", 1)
@@ -722,11 +733,12 @@ async def text_reader_seo_html(
         try:
             got = await _fetch_juan(db, text_id, n)
             html = await _fetch_index_html("") if got else None
+            prefaces = await get_juan_prefaces(db, text_id, got[0]) if got else []
         except Exception as e:  # 正文取不到就退回旧的空壳，读者照样能打开
             logger.warning("SEO juan body failed for text %s: %s", text_id, e)
             got = html = None
         if got and html:
-            return HTMLResponse(content=_juan_page(html, text, *got, request=request))
+            return HTMLResponse(content=_juan_page(html, text, *got, request=request, prefaces=prefaces))
     return await _serve_text_seo_html(text_id, request, db, route="read", robots="noindex, follow")
 
 
