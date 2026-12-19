@@ -343,7 +343,9 @@ write_deploy_version_file "$NEW_REV"
 if $frontend_changed; then
   log "Frontend changed — building image + recreating container ..."
   docker compose build frontend
-  docker compose up -d frontend
+  # --no-deps：不带它，compose 会把依赖的 backend 一起重建，并在等 backend 变健康期间让前端容器停着
+  # （2026-12-19 实测约 14 秒 502）。后端由下面第 4 步逐个滚动重启。
+  docker compose up -d --no-deps frontend
   echo "$NEW_REV" > "$FRONTEND_BUILD_MARKER"
 else
   log "Frontend unchanged — skip."
@@ -353,7 +355,7 @@ fi
 if $mcp_changed; then
   log "MCP changed — building image + recreating container ..."
   docker compose build mcp
-  docker compose up -d mcp
+  docker compose up -d --no-deps mcp
   echo "$NEW_REV" > "$MCP_BUILD_MARKER"
 else
   log "MCP unchanged — skip."

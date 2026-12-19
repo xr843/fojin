@@ -253,6 +253,13 @@ services:
       timeout: 5s
       retries: 10
       start_period: 15s
+    # 也应答 backend 这个名字：前端容器里的 nginx 把典籍页、辞典页、人物页（给搜索引擎看的服务端页面）
+    # 转给 http://backend:8000，以前只解析到第一个副本，它滚动重启的十几秒里这些页面全是 502。
+    # 两个地址都在时，nginx 连不上一个会自动试另一个。
+    networks:
+      default:
+        aliases:
+          - backend
     depends_on:
       postgres:
         condition: service_healthy
