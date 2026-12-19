@@ -84,6 +84,7 @@ jobs:
           node scripts/precompress.mjs dist
           bash scripts/nginx-assets-check.sh
           bash scripts/nginx-lang-check.sh
+          bash scripts/nginx-realip-check.sh
 
   frontend-tests:
     name: Frontend tests (${{ matrix.shard }}/3)
