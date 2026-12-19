@@ -205,30 +205,6 @@ def _matched_quote(m: re.Match[str]) -> str:
             return q
     raise AssertionError("no quote branch matched")  # pragma: no cover
 
-# Match a contiguous Markdown blockquote block followed (within the
-# usual gap window of subsequent non-blockquote text) by a
-# ``【《X》第N卷】`` citation. The blockquote body is captured in full so
-# we can strip the per-line ``> `` markers before substring testing.
-#
-# Two citation positions are both LLM-natural and both supported:
-#   1. inline on the final ``> `` line:
-#         > 引文内容
-#         > ——【《心經》第1卷】
-#   2. as a sibling paragraph after the block:
-#         > 引文内容
-#
-#         【《心經》第1卷】
-#
-# A multi-paragraph gap (commentary in between) is intentionally too
-# long to match — same under-verification stance as the inline path.
-_BLOCKQUOTE_CITATION_RE = re.compile(
-    r"(?P<block>(?:^>[^\n]*(?:\n|$))+)"
-    r"(?P<gap>(?:[^\n]*\n){0,2}[^\n]{0," + str(MAX_QUOTE_CITATION_GAP_CHARS) + r"}?)"
-    r"【《(?P<title>[^》]+)》(?:第(?P<juan>\d+)卷)?】",
-    re.MULTILINE,
-)
-
-
 # Punctuation we strip from both sides of the substring test. Includes
 # CJK and ASCII forms of every mark that might survive the LLM's
 # tokeniser without surviving CBETA's. Whitespace handled separately.
@@ -293,15 +269,37 @@ _PRECEDING_QUOTE_RE = re.compile(
 )
 
 
-# A Markdown blockquote block sitting just before a citation. The LLM uses this
-# form as readily as 「…」 — the 2026-07-29 prod report was a blockquote — and a
-# quote-aware fascicle pass that only understood 「…」 would leave exactly the
-# reported shape uncorrected.
-_PRECEDING_BLOCKQUOTE_RE = re.compile(
-    r"(?P<block>(?:^>[^\n]*(?:\n|$))+)"
-    r"(?:(?:[^\n]*\n){0,2}[^\n]{0," + str(MAX_QUOTE_CITATION_GAP_CHARS) + r"}?)$",
-    re.MULTILINE,
-)
+def _split_block_line(line: str) -> str | None:
+    """``> text`` → ``text``; None when the line isn't part of a blockquote."""
+    s = line.lstrip()
+    return s[1:].lstrip("> ").rstrip() if s.startswith(">") else None
+
+
+def _after_last_citation(body: str) -> str:
+    """One block may hold several ``passage【出处】`` in a row — keep what follows the last marker."""
+    return body.rsplit("】", 1)[-1].strip()
+
+
+def _blockquote_before(text_before: str) -> str | None:
+    """The blockquote nearest to the end of ``text_before`` (the marker may sit on its
+    last line, or up to two lines / MAX_QUOTE_CITATION_GAP_CHARS below it).
+
+    Line-based on purpose: the regex this replaces used ``$`` under MULTILINE, which
+    matches at *any* line end, so in an answer with several blockquotes it returned the
+    first one — somebody else's passage. Mirrors the frontend's precedingBlockquote."""
+    lines = text_before.split("\n")
+    end = len(lines) - 1
+    while end > len(lines) - 4 and end >= 0 and _split_block_line(lines[end]) is None:
+        end -= 1
+    if end < 0 or _split_block_line(lines[end]) is None:
+        return None
+    if len("".join(lines[end + 1:])) > MAX_QUOTE_CITATION_GAP_CHARS:
+        return None
+    start = end
+    while start > 0 and _split_block_line(lines[start - 1]) is not None:
+        start -= 1
+    body = " ".join(x for x in (_split_block_line(ln) for ln in lines[start:end + 1]) if x)
+    return _after_last_citation(body) or None
 
 
 def preceding_quote(text_before: str) -> str | None:
@@ -315,11 +313,7 @@ def preceding_quote(text_before: str) -> str | None:
     m = _PRECEDING_QUOTE_RE.search(text_before)
     if m:
         return m.group(1).strip()
-    m = _PRECEDING_BLOCKQUOTE_RE.search(text_before)
-    if m:
-        body = _strip_blockquote_markers(m.group("block")).strip()
-        return body or None
-    return None
+    return _blockquote_before(text_before)
 
 
 def normalise_for_match(s: str) -> str:
@@ -492,6 +486,11 @@ def juans_to_recheck(answer: str, sources: list[ChatSource]) -> list[tuple[int, 
             continue
         for c in _find_sources(sources, m.group("title"), juan):
             keys.setdefault((c.text_id, juan), None)
+    for bc in _iter_block_citations(answer):
+        if bc.juan is None or _block_failure_reason(bc.quote, bc.title, bc.juan, sources) is None:
+            continue
+        for c in _find_sources(sources, bc.title, bc.juan):
+            keys.setdefault((c.text_id, bc.juan), None)
     return list(keys)
 
 
@@ -597,7 +596,7 @@ def verify_quoted_content(
         return _matched_quote(m) + m.group("gap") + m.group("cite")
 
     corrected = _QUOTE_CITATION_RE.sub(_downgrade_inline, answer)
-    corrected = _downgrade_blockquotes(corrected, sources, mutations)
+    corrected = _downgrade_blockquotes(corrected, sources, mutations, full_juan_check)
     if mutations:
         near_miss = sum(1 for m in mutations if m.bucket == "near_miss")
         absent = len(mutations) - near_miss
@@ -641,14 +640,7 @@ def iter_quote_citations(answer: str) -> list[QuoteCitation]:
                 title=m.group("title"),
                 juan=int(m.group("juan")) if m.group("juan") else None,
             ))
-    for m in _BLOCKQUOTE_CITATION_RE.finditer(answer):
-        block = _strip_blockquote_markers(m.group("block"))
-        if len(block) >= MIN_QUOTE_CHARS:
-            out.append(QuoteCitation(
-                quote=block.strip(),
-                title=m.group("title"),
-                juan=int(m.group("juan")) if m.group("juan") else None,
-            ))
+    out.extend(QuoteCitation(quote=bc.quote, title=bc.title, juan=bc.juan) for bc in _iter_block_citations(answer))
     return out
 
 
@@ -669,60 +661,144 @@ def count_checked_quotes(answer: str, sources: list[ChatSource]) -> int:
     return len(iter_quote_citations(answer))
 
 
-def _strip_blockquote_markers(block: str) -> str:
-    """Strip the per-line ``> `` Markdown prefix from a blockquote so we
-    can hand the joined body to the substring test.
+_CITE_RE = re.compile(r"【《(?P<title>[^》\n]+)》(?:第(?P<juan>\d+)卷)?】")
 
-    Blank ``>`` lines (used by LLMs as paragraph breaks inside a single
-    quotation) are dropped — they carry no content and otherwise leave
-    stray ``\\n\\n`` runs that survive normalisation noise checks.
-    """
-    out_lines: list[str] = []
-    for raw in block.splitlines():
-        # Tolerate up to one leading whitespace before ``>`` and the
-        # standard ``> `` / ``>`` (no space) forms.
-        s = raw.lstrip()
-        if not s.startswith(">"):
-            # Defensive — _BLOCKQUOTE_CITATION_RE only captures `>`-led
-            # lines, so this branch shouldn't fire in normal use.
+
+@dataclass(frozen=True)
+class _BlockCitation:
+    """A blockquote passage and the citation it carries. ``lines`` = (first, last)
+    line index of the passage in the answer — what a downgrade un-quotes."""
+
+    quote: str
+    title: str
+    juan: int | None
+    lines: tuple[int, int]
+
+
+def _iter_block_citations(answer: str) -> list[_BlockCitation]:
+    """Every ``> …`` passage paired with the citation next to it. The marker may sit
+
+    1. at the end of the passage's own line — ``> 引文【《心經》第1卷】``
+       (until 2026-12-19 this shape was never verified: 412 in 30 days, and 1 in 6
+       of a sample was not verbatim at the cited place);
+    2. alone on the block's final line — ``> ——【《心經》第1卷】``;
+    3. below the block, within two lines and MAX_QUOTE_CITATION_GAP_CHARS.
+
+    A passage is only ever paired with the *first* citation after it, and one wrapped
+    in 「」 right before its marker is left to the inline scanner."""
+    if ">" not in answer:
+        return []
+    lines = answer.split("\n")
+    starts = [0]
+    for ln in lines[:-1]:
+        starts.append(starts[-1] + len(ln) + 1)
+    out: list[_BlockCitation] = []
+    line_no = 0
+    prev_end = 0
+    for m in _CITE_RE.finditer(answer):
+        while line_no + 1 < len(starts) and starts[line_no + 1] <= m.start():
+            line_no += 1
+        floor, prev_end = prev_end, m.end()  # nothing before the previous citation belongs to this one
+        if _PRECEDING_QUOTE_RE.search(answer[max(floor, m.start() - 520):m.start()]):
             continue
-        s = s[1:].lstrip(" ")
-        if s:
-            out_lines.append(s)
-    return " ".join(out_lines).strip()
+        last = line_no
+        own = _split_block_line(answer[max(starts[last], floor):m.start()] if floor <= starts[last] else "")
+        if floor > starts[last]:  # an earlier citation on this very line
+            own = answer[floor:m.start()].strip() if _split_block_line(lines[last]) is not None else None
+        if own is None:  # marker below the block
+            gap_from = last
+            while last > gap_from - 3 and last >= 0 and _split_block_line(lines[last]) is None:
+                last -= 1
+            if last < 0 or _split_block_line(lines[last]) is None:
+                continue
+            if starts[last] + len(lines[last]) < floor:
+                continue
+            if len(answer[starts[last] + len(lines[last]):m.start()].replace("\n", "")) > MAX_QUOTE_CITATION_GAP_CHARS:
+                continue
+            parts = [answer[max(starts[last], floor):starts[last] + len(lines[last])]]
+        else:
+            parts = [answer[max(starts[last], floor):m.start()]]
+        first = last
+        while first > 0 and starts[first] > floor and _split_block_line(lines[first - 1]) is not None:
+            first -= 1
+            parts.insert(0, answer[max(starts[first], floor):starts[first] + len(lines[first])])
+        texts = [x if (x := _split_block_line(p)) is not None else p.strip() for p in parts]
+        while first < last and not texts[0]:
+            texts.pop(0)
+            first += 1
+        quote = " ".join(x for x in texts if x).strip().rstrip("—-– ").strip()
+        if len(quote) < MIN_QUOTE_CHARS:
+            continue
+        out.append(_BlockCitation(
+            quote=quote, title=m.group("title"),
+            juan=int(m.group("juan")) if m.group("juan") else None, lines=(first, last),
+        ))
+    return out
+
+
+_LEAD_IN_RE = re.compile(r"^[^：:]{1,20}[：:]\s*")
+
+
+def _block_failure_reason(
+    quote: str, title: str, juan: int | None, sources: list[ChatSource],
+    full_juan_check: FullJuanCheck | None = None,
+) -> str | None:
+    """Like ``_quote_failure_reason`` for a blockquote body. A block may open with the
+    model's own lead-in (``> 六祖云：…``); the passage after it is what must be verbatim."""
+    reason = _quote_failure_reason(quote, title, juan, sources, blockquote=True, full_juan_check=full_juan_check)
+    if reason is None:
+        return None
+    body = _LEAD_IN_RE.sub("", quote, count=1)
+    if body != quote and len(body) >= MIN_QUOTE_CHARS and _quote_failure_reason(
+        body, title, juan, sources, blockquote=True, full_juan_check=full_juan_check
+    ) is None:
+        return None
+    return reason
 
 
 def _downgrade_blockquotes(
-    answer: str, sources: list[ChatSource], mutations: list[QuoteMutation]
+    answer: str, sources: list[ChatSource], mutations: list[QuoteMutation],
+    full_juan_check: FullJuanCheck | None = None,
 ) -> str:
-    """Downgrade ``> …`` blockquote / ``【《X》第N卷】`` pairs whose quote isn't
-    verbatim in the cited source: strip the per-line ``> `` markers so the block
-    becomes an ordinary paragraph (still followed by its citation). Appends a
-    QuoteMutation per downgrade to ``mutations``.
+    """Downgrade blockquote passages that aren't verbatim in the cited source: drop the
+    ``>`` of their lines so they read as the model's own paragraph (citation kept).
+    Appends a QuoteMutation per downgrade to ``mutations``.
 
-    Same substring detection as the inline path. A verifying blockquote is left
-    untouched. Idempotent: a downgraded block no longer starts with ``>``, so a
-    second pass doesn't match it."""
-    def _sub(m: re.Match[str]) -> str:
-        block = m.group("block")
-        quote = _strip_blockquote_markers(block)
-        if len(quote) < MIN_QUOTE_CHARS:
-            return m.group(0)
-        title = m.group("title")
-        juan = int(m.group("juan")) if m.group("juan") else None
-        reason = _quote_failure_reason(quote, title, juan, sources, blockquote=True)
+    A verifying passage is left untouched. Idempotent: a downgraded passage no longer
+    starts with ``>``, so a second pass doesn't see it."""
+    unquote: set[int] = set()
+    for bc in _iter_block_citations(answer):
+        reason = _block_failure_reason(bc.quote, bc.title, bc.juan, sources, full_juan_check)
         if reason is None:
-            return m.group(0)
-        similarity, bucket = _classify_failure(quote, title, juan, sources)
+            continue
+        similarity, bucket = _classify_failure(bc.quote, bc.title, bc.juan, sources)
         mutations.append(QuoteMutation(
-            quote=quote, title=title, juan=juan, reason=reason,
+            quote=bc.quote, title=bc.title, juan=bc.juan, reason=reason,
             similarity=similarity, bucket=bucket,
         ))
-        # Replace the blockquote body with its unmarked prose; keep everything
-        # after the block (gap + citation) exactly as matched.
-        return quote + "\n\n" + m.group(0)[len(block):]
-
-    return _BLOCKQUOTE_CITATION_RE.sub(_sub, answer)
+        unquote.update(range(bc.lines[0], bc.lines[1] + 1))
+    if not unquote:
+        return answer
+    lines = answer.split("\n")
+    # ``> ——【…】`` on its own line goes with the passage it cites.
+    for i in sorted(unquote):
+        if i + 1 < len(lines) and i + 1 not in unquote:
+            nxt = _split_block_line(lines[i + 1])
+            if nxt and _CITE_RE.search(nxt) and not _CITE_RE.sub("", nxt).strip("—-– 。"):
+                unquote.add(i + 1)
+    out: list[str] = []
+    for i, ln in enumerate(lines):
+        if i in unquote:
+            # Blank line at each edge: Markdown would otherwise fold the paragraph
+            # back into a neighbouring blockquote ("lazy continuation").
+            if i - 1 not in unquote and out and out[-1].strip():
+                out.append("")
+            out.append(_split_block_line(ln) or "")
+            if i + 1 not in unquote and i + 1 < len(lines) and lines[i + 1].strip():
+                out.append("")
+        else:
+            out.append(ln)
+    return "\n".join(out)
 
 
 def log_quote_mutations(

@@ -11,6 +11,9 @@ from app.schemas.chat import ChatSource, ParallelChunk
 from app.services.quote_verifier import (
     QuoteMutation,
     _normalise,
+    iter_quote_citations,
+    juans_to_recheck,
+    preceding_quote,
     verify_quoted_content,
 )
 
@@ -635,3 +638,71 @@ def test_quote_in_split_work_finds_its_suffixed_source():
     src = _src(822, "成唯識論證義(第1卷-第3卷)", 2, "異因居過去，熟果即現在，故名異熟。")
     found = _find_sources([src], "成唯識論證義", 2)
     assert [s.text_id for s in found] == [822]
+
+
+# ── 出处写在引用块里面的引文（2026-12-19：30 天 412 处从没被核验过）──────────────
+
+_TAN = "善知識！我此法門，以定慧為本。大眾！勿迷，言定慧別。"
+_SINKYO = "色不異空，空不異色，色即是空，空即是色。"
+
+
+def _two_sources():
+    return [
+        ChatSource(text_id=1, juan_num=1, chunk_index=0, chunk_text=_TAN, score=0.9, title_zh="六祖大師法寶壇經"),
+        ChatSource(text_id=2, juan_num=1, chunk_index=0, chunk_text=_SINKYO, score=0.8, title_zh="心經"),
+    ]
+
+
+def test_block_with_marker_on_its_own_text_line_is_checked():
+    ok = f"六祖说：\n\n> {_TAN}【《六祖大師法寶壇經》第1卷】\n\n完"
+    assert [c.quote for c in iter_quote_citations(ok)] == [_TAN]
+    assert verify_quoted_content(ok, _two_sources()) == (ok, [])
+
+
+def test_forged_block_with_inline_marker_is_downgraded_once():
+    bad = "六祖说：\n\n> 定就是慧的身体，慧就是定的作用啊。【《六祖大師法寶壇經》第1卷】\n\n完"
+    out, muts = verify_quoted_content(bad, _two_sources())
+    assert out == "六祖说：\n\n定就是慧的身体，慧就是定的作用啊。【《六祖大師法寶壇經》第1卷】\n\n完"
+    assert [m.reason for m in muts] == ["blockquote_not_in_source"]
+    assert verify_quoted_content(out, _two_sources()) == (out, [])
+
+
+def test_several_passages_in_one_block_are_judged_separately():
+    ans = f"> {_TAN}【《六祖大師法寶壇經》第1卷】\n> 空就是色色就是空没有差别。【《心經》第1卷】\n> {_SINKYO}【《心經》第1卷】"
+    out, muts = verify_quoted_content(ans, _two_sources())
+    assert [m.title for m in muts] == ["心經"]
+    assert out.split("\n") == [
+        f"> {_TAN}【《六祖大師法寶壇經》第1卷】", "", "空就是色色就是空没有差别。【《心經》第1卷】", "",
+        f"> {_SINKYO}【《心經》第1卷】",
+    ]
+
+
+def test_block_already_cited_is_not_paired_with_a_later_citation():
+    """旧正则会把第一段经文配给下一段正文里的出处，误判成假引文。"""
+    ans = f"> {_TAN}【《六祖大師法寶壇經》第1卷】\n\n《心经》也讲空【《心經》第1卷】。"
+    assert [(c.quote, c.title) for c in iter_quote_citations(ans)] == [(_TAN, "六祖大師法寶壇經")]
+    assert verify_quoted_content(ans, _two_sources()) == (ans, [])
+
+
+def test_block_may_open_with_the_models_own_lead_in():
+    ans = f"> 六祖云：{_TAN}【《六祖大師法寶壇經》第1卷】"
+    assert verify_quoted_content(ans, _two_sources()) == (ans, [])
+
+
+def test_quoted_passage_inside_a_block_is_left_to_the_inline_scanner():
+    ans = f"> 「{_TAN}」【《六祖大師法寶壇經》第1卷】"
+    assert len(iter_quote_citations(ans)) == 1
+    assert verify_quoted_content(ans, _two_sources()) == (ans, [])
+
+
+def test_block_failure_gets_the_full_fascicle_recheck():
+    """检索片段里没有、但所引那一卷全文里有：引用块与行内引文同样不该误降。"""
+    ans = "> 何期自性本自清淨何期自性本不生滅。【《六祖大師法寶壇經》第1卷】"
+    assert juans_to_recheck(ans, _two_sources()) == [(1, 1)]
+    assert verify_quoted_content(ans, _two_sources(), full_juan_check=lambda *_: True) == (ans, [])
+
+
+def test_preceding_quote_takes_the_nearest_block():
+    before = f"> {_TAN}【《六祖大師法寶壇經》第1卷】\n\n又：\n\n> {_SINKYO}"
+    assert preceding_quote(before) == _SINKYO
+    assert preceding_quote(f"> {_TAN}\n\n一\n\n二\n\n三\n\n四") is None
