@@ -13,7 +13,7 @@ from app.api.seo_dict import count_distinct_headwords, get_distinct_headwords
 from app.database import async_session
 from app.models.knowledge_graph import KGEntity
 from app.services.seo_lang import lang_url
-from app.services.text import get_all_text_ids_with_dates
+from app.services.text import get_all_juan_pages, get_all_text_ids_with_dates
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["sitemap"])
@@ -124,6 +124,7 @@ async def sitemap_index() -> Response:
     sitemaps.append(f"  <sitemap><loc>{BASE_URL}/sitemap-static.xml</loc></sitemap>")
     for i in range(text_batches):
         sitemaps.append(f"  <sitemap><loc>{BASE_URL}/sitemap-texts-{i}.xml</loc></sitemap>")
+    sitemaps.append(f"  <sitemap><loc>{BASE_URL}/sitemap-juans.xml</loc></sitemap>")
     for i in range(person_batches):
         sitemaps.append(f"  <sitemap><loc>{BASE_URL}/sitemap-persons-{i}.xml</loc></sitemap>")
     for i in range(dict_batches):
@@ -285,4 +286,17 @@ async def sitemap_texts(batch: int) -> FastAPIResponse:
         lines.append("  </url>")
     lines.append("</urlset>")
 
+    return _xml_response("\n".join(lines))
+
+
+@router.api_route("/sitemap-juans.xml", methods=["GET", "HEAD"])
+async def sitemap_juans() -> FastAPIResponse:
+    """One reader page per Chinese fascicle (~20k; a sitemap file may hold 50k)."""
+    async with async_session() as session:
+        pages = await get_all_juan_pages(session)
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    lines.extend(
+        f"  <url><loc>{BASE_URL}/texts/{tid}/read?juan={juan}</loc><lastmod>{day}</lastmod></url>" for tid, juan, day in pages
+    )
+    lines.append("</urlset>")
     return _xml_response("\n".join(lines))

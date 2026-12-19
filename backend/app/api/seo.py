@@ -28,6 +28,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.xml_parser import is_front_matter
 from app.database import get_db
 from app.models.chat import SharedQA
 from app.models.text import TextContent
@@ -42,6 +43,7 @@ from app.services.seo_lang import (
     resolve_lang,
 )
 from app.services.text import get_text_by_id
+from app.services.text_reflow import reflow
 
 logger = logging.getLogger(__name__)
 
@@ -86,9 +88,10 @@ _TW_DESCRIPTION_RE = re.compile(r'<meta\s+name="twitter:description"\s+content="
 # Cap on how much text we inject into the SEO HTML body. Googlebot weighs the
 # *first* ~2000 chars heaviest; injecting much more than this hits diminishing
 # returns and inflates page weight for real users (the SEO block is rendered
-# inside <noscript>, which Googlebot indexes but real browsers ignore).
+# next to #root, hidden by CSS from browsers that run the app).
 _SEO_BODY_CHAR_LIMIT = 1200
-_SEO_JUAN_LIST_LIMIT = 50
+# 分卷页可收录后，书名页要链到每一卷（《大般若經》一册 200 卷）
+_SEO_JUAN_LIST_LIMIT = 300
 
 
 def _escape_meta_value(value: str) -> str:
@@ -293,6 +296,23 @@ _TEXT_COPY: dict[str, dict[str, str]] = {
 }
 
 
+# 题署末字已经说明了这个人做了什么（「通潤箋」「智旭述」），再接一个「译」就错了。
+_ROLE_TAIL_RE = re.compile(r"[譯译撰述編编集錄录著輯辑註注記记解說说釋释纂造疏訂订校箋笺頌颂作鈔钞閱阅序刊）)]$")
+_TRANSLATED_TAIL_RE = re.compile(r"[譯译]$")
+
+
+def _byline(translator: str, lang: SeoLang) -> str:
+    """题署 → 页面上的一句。「鳩摩羅什」→「鳩摩羅什译」；「通潤箋」原样。"""
+    if lang == "en":
+        return _TEXT_COPY["en"]["by"].format(t=translator) if not _is_authored(translator) else translator
+    return translator if _ROLE_TAIL_RE.search(translator) else _TEXT_COPY[lang]["by"].format(t=translator)
+
+
+def _is_authored(translator: str) -> bool:
+    """题署写明是著述、注疏、编集，而不是翻译。"""
+    return bool(_ROLE_TAIL_RE.search(translator)) and not _TRANSLATED_TAIL_RE.search(translator)
+
+
 def _build_text_meta(text, request: Request, *, route: str, lang: SeoLang = "zh") -> tuple[str, str, str]:
     """Compose the per-text title, description, and canonical URL.
 
@@ -312,7 +332,7 @@ def _build_text_meta(text, request: Request, *, route: str, lang: SeoLang = "zh"
 
     title_parts = [f"《{title_zh}》"]
     if translator:
-        title_parts.append(" " + copy["by"].format(t=translator))
+        title_parts.append(" " + _byline(translator, lang))
     if route == "read":
         title_parts.append(" — 在线全文阅读 | 佛津 FoJin")
     else:
@@ -324,7 +344,7 @@ def _build_text_meta(text, request: Request, *, route: str, lang: SeoLang = "zh"
     if dynasty:
         meta_bits.append(dynasty)
     if translator:
-        meta_bits.append(copy["by"].format(t=translator))
+        meta_bits.append(_byline(translator, lang))
     if cbeta_id:
         meta_bits.append(f"CBETA {cbeta_id}")
     if meta_bits:
@@ -436,7 +456,7 @@ def _build_text_jsonld(text, *, canonical_url: str) -> dict:
         "isAccessibleForFree": True,
     }
     if translator:
-        payload["translator"] = {"@type": "Person", "name": translator}
+        payload["author" if _is_authored(translator) else "translator"] = {"@type": "Person", "name": translator}
     if dynasty:
         # ``datePublished`` is meant to be ISO-8601, but a free-form era
         # string ("唐"/"宋"/...) is what we have and is what Google's
@@ -495,12 +515,82 @@ def _build_breadcrumb_jsonld(text, *, canonical_url: str, base_url: str, lang: S
     }
 
 
+# ── 分卷阅读页：把这一卷的正文放进初始 HTML ───────────────────────────────────
+#
+# 2026-12-19 在 ChatGPT 里问《法華經大窾》，它引的是 Deer Park 的分卷页：那边卷一的 HTML 里有
+# 五万多字经文，佛津的 /read?juan=1 只有网站通用介绍、还标了 noindex，搜索工具无从知道我们有这部书。
+#
+# 正文放在 #root 之外、用 CSS 隐藏（<noscript> 里再打开），而不是放进 <noscript>：不少抓取器把
+# <noscript> 整块丢掉。带 JS 的浏览器照旧只看到 React 阅读器，两边是同一份经文。
+# 只限汉文（CBETA）：84000 的许可不许改编，SuttaCentral 的创始人请求不要用于 AI。
+_JUAN_BODY_MAX_CHARS = 200_000
+_SEO_HIDE_STYLE = "<style>#seo-content{display:none}</style><noscript><style>#seo-content{display:block}</style></noscript>"
+_CBETA_CREDIT = (
+    "本卷經文據中華電子佛典協會（CBETA）電子佛典集成，授權：CC BY-NC-SA 3.0 TW。"
+    "引用請註明 CBETA 經號與卷次。"
+)
+
+
+async def _fetch_juan(db: AsyncSession, text_id: int, juan: int | None) -> tuple[int, str, list[int]] | None:
+    """(卷号, 正文, 全部卷号)。juan 为 None 取第一卷；没有这一卷返回 None。"""
+    nums = sorted(
+        (
+            await db.execute(
+                select(TextContent.juan_num).where(TextContent.text_id == text_id, TextContent.lang == "lzh").distinct()
+            )
+        ).scalars()
+    )
+    if not nums or (juan is not None and juan not in nums):
+        return None
+    n = nums[0] if juan is None else juan
+    content = (
+        await db.execute(
+            select(TextContent.content).where(
+                TextContent.text_id == text_id, TextContent.juan_num == n, TextContent.lang == "lzh"
+            )
+        )
+    ).scalar_one_or_none()
+    return (n, content, nums) if (content or "").strip() else None
+
+
+def _unwrap(content: str) -> list[str]:
+    """正文 → 段落。CBETA 正文带每行 17 字的硬换行，直接输出会把「一貫之旨」断成两截，
+    整句搜不到；按导出用的同一套规则（text_reflow）接起来。"""
+    return [s.text.strip() for s in reflow(content) if s.text.strip()]
+
+
+def _render_juan_body(text, juan: int, content: str, juans: list[int], *, base_url: str) -> str:
+    esc = _escape_meta_value
+    title = localize_title((text.title_zh or "佛典").strip(), "zh")
+    translator = (text.translator or "").strip()
+    cbeta_id = (text.cbeta_id or "").strip()
+    meta = [b for b in (text.dynasty, _byline(translator, "zh") if translator else "", f"CBETA {cbeta_id}" if cbeta_id else "") if b]
+    head = f"《{title}》" + (f"卷{juan}" if len(juans) > 1 else "")
+    parts = [_SEO_HIDE_STYLE, '<main id="seo-content">', f"<h1>{esc(head)}</h1>", f"<p>{esc(' · '.join(meta))}</p>"]
+    size = 0
+    for p in _unwrap(content):
+        size += len(p)
+        if size > _JUAN_BODY_MAX_CHARS:
+            parts.append("<p>…</p>")
+            break
+        parts.append(f"<p>{esc(p)}</p>")
+    url = f"{base_url}/texts/{text.id}"
+    i = juans.index(juan)
+    links = [f'<a href="{url}">《{esc(title)}》</a>']
+    if i > 0:
+        links.append(f'<a href="{url}/read?juan={juans[i - 1]}">上一卷</a>')
+    if i + 1 < len(juans):
+        links.append(f'<a href="{url}/read?juan={juans[i + 1]}">下一卷</a>')
+    parts.append(f"<nav>{' · '.join(links)}</nav><p>{_CBETA_CREDIT}</p></main>")
+    return "".join(parts)
+
+
 async def _fetch_text_seo_body(db: AsyncSession, text_id: int) -> dict:
     """Pull the first chunk of canonical text + juan TOC for SEO body injection.
 
     Returns a dict with ``excerpt`` (first ~1200 chars of juan 1, lightly
     cleaned) and ``juan_count`` (how many juan exist). The excerpt is what
-    Googlebot will see inside <noscript>; real users see the React-rendered
+    crawlers see; real users see the React-rendered
     reader instead.
     """
     excerpt_row = await db.execute(
@@ -520,13 +610,11 @@ async def _fetch_text_seo_body(db: AsyncSession, text_id: int) -> dict:
 
 
 def _render_text_seo_body(text, body: dict, *, base_url: str, lang: SeoLang = "zh") -> str:
-    """Render the <noscript> SEO block inserted just after <body>.
+    """Render the crawler-facing block inserted next to #root.
 
     The block contains: title, basic metadata, an excerpt of the canonical
-    text, juan TOC, and breadcrumb links. ``<noscript>`` is the cleanest
-    container because Googlebot indexes its content (per JS-disabled
-    fallback semantics) while real browsers with JS enabled ignore it
-    entirely — no flicker, no double-rendering, no cloaking.
+    text, juan TOC, and breadcrumb links. Hidden by CSS from browsers that run the app
+    (see _SEO_HIDE_STYLE); same content the app shows, so no cloaking.
 
     Links carry ``lang`` for non-zh variants so a reader arriving from the
     English / traditional page stays in that UI language.
@@ -538,13 +626,13 @@ def _render_text_seo_body(text, body: dict, *, base_url: str, lang: SeoLang = "z
     dynasty = (text.dynasty or "").strip()
     cbeta_id = (text.cbeta_id or "").strip()
 
-    parts = ['<noscript><div id="seo-content">']
+    parts = [_SEO_HIDE_STYLE, '<main id="seo-content">']
     parts.append(f"<h1>《{_escape_meta_value(title_zh)}》</h1>")
     meta_bits = []
     if dynasty:
         meta_bits.append(_escape_meta_value(dynasty))
     if translator:
-        meta_bits.append(_escape_meta_value(copy["by"].format(t=translator)))
+        meta_bits.append(_escape_meta_value(_byline(translator, lang)))
     if cbeta_id:
         meta_bits.append(f"CBETA {_escape_meta_value(cbeta_id)}")
     if meta_bits:
@@ -569,7 +657,7 @@ def _render_text_seo_body(text, body: dict, *, base_url: str, lang: SeoLang = "z
         f'<p><a href="{read_href}">{copy["read"]}</a> · '
         f'<a href="{lang_url(base_url, "/sources", lang)}">{copy["browse"]}</a></p>'
     )
-    parts.append("</div></noscript>")
+    parts.append("</main>")
     return "".join(parts)
 
 
@@ -591,16 +679,54 @@ async def text_detail_seo_html(text_id: int, request: Request, db: AsyncSession 
     return await _serve_text_seo_html(text_id, request, db, route="detail")
 
 
-@router.get("/texts/{text_id}/read", response_class=HTMLResponse, include_in_schema=False)
-async def text_reader_seo_html(text_id: int, request: Request, db: AsyncSession = Depends(get_db)):
-    """SEO-friendly HTML for the full-text reader page.
+def _juan_page(html: str, text, juan: int, content: str, juans: list[int], *, request: Request) -> str:
+    base = public_base_url(request)
+    canonical = f"{base}/texts/{text.id}/read?juan={juan}"
+    title_zh = localize_title(text.title_zh or "佛典", "zh")
+    translator = (text.translator or "").strip()
+    part = f"卷{juan}" if len(juans) > 1 else ""
+    title = f"《{title_zh}》{part} {_byline(translator, 'zh') if translator else ''}".rstrip() + " — 在线全文 | 佛津 FoJin"
+    opening = "".join(_unwrap(content[:600]))[:110]
+    desc = f"《{title_zh}》{part}全文，{'，'.join(b for b in (text.dynasty, _byline(translator, 'zh') if translator else '', f'CBETA {text.cbeta_id}' if text.cbeta_id else '') if b)}。{opening}…"
+    patched = _inject_meta(html, title, desc, canonical, robots="index, follow")
+    ld = _build_text_jsonld(text, canonical_url=canonical)
+    if part:
+        ld = {
+            **{k: v for k, v in ld.items() if k not in ("name", "@type")},
+            "@type": "Chapter", "name": f"{text.title_zh} 卷{juan}", "position": juan,
+            "isPartOf": {"@type": "Book", "name": text.title_zh, "url": f"{base}/texts/{text.id}"},
+        }
+    patched = _inject_text_jsonld(patched, ld)
+    body = _render_juan_body(text, juan, content, juans, base_url=base)
+    if _ROOT_DIV_RE.search(patched):
+        return _sub_literal(_ROOT_DIV_RE, f'<div id="root"></div>\n{body}', patched)
+    return patched.replace("</body>", f"{body}\n</body>", 1)
 
-    Marked ``noindex, follow``: the reader page Googlebot sees is just the
-    SPA shell (the actual text content only renders after the React bundle
-    runs), so it duplicates the content-richer ``/texts/{id}`` detail page
-    rendered by the Cloudflare prerender Worker. ``follow`` keeps internal
-    link equity flowing back to the detail page.
+
+@router.get("/texts/{text_id}/read", response_class=HTMLResponse, include_in_schema=False)
+async def text_reader_seo_html(
+    text_id: int, request: Request, juan: str | None = None, db: AsyncSession = Depends(get_db)
+):
+    """SEO-friendly HTML for the reader: one indexable page per fascicle (``?juan=N``).
+
+    The fascicle's text is in the initial HTML (see ``_render_juan_body``). ``/read``
+    without ``juan`` shows the first fascicle and canonicalises to it. Anything we can't
+    serve in full — no Chinese text, unknown fascicle, CBETA's modern front matter —
+    stays ``noindex`` as the whole route was before 2026-12-19.
     """
+    text = await get_text_by_id(db, text_id)
+    if text is None:
+        raise HTTPException(status_code=404, detail="text not found")
+    if not is_front_matter(text.cbeta_id):
+        n = int(juan) if juan and juan.isascii() and juan.isdigit() and len(juan) <= 4 else None
+        try:
+            got = await _fetch_juan(db, text_id, n)
+            html = await _fetch_index_html("") if got else None
+        except Exception as e:  # 正文取不到就退回旧的空壳，读者照样能打开
+            logger.warning("SEO juan body failed for text %s: %s", text_id, e)
+            got = html = None
+        if got and html:
+            return HTMLResponse(content=_juan_page(html, text, *got, request=request))
     return await _serve_text_seo_html(text_id, request, db, route="read", robots="noindex, follow")
 
 
