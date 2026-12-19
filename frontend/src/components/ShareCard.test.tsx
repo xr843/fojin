@@ -79,7 +79,7 @@ describe("ShareCard", () => {
     expect(screen.getByText("Question")).toBeInTheDocument();
     expect(screen.getByText("Answer")).toBeInTheDocument();
     expect(screen.getByText("Sources Cited")).toBeInTheDocument();
-    expect(screen.getByText(/Global Buddhist Classics Digital Resource Platform/)).toBeInTheDocument();
+    expect(screen.getByText(/A Workspace for Buddhist Study and Research/)).toBeInTheDocument();
     expect(screen.getByText("Download image")).toBeInTheDocument();
     expect(screen.getByText("Copy image")).toBeInTheDocument();
     expect(screen.getByText("Copy link")).toBeInTheDocument();

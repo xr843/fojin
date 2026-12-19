@@ -298,7 +298,7 @@ def _render_dict_html(
     )
     parts.append(
         '<footer>数据来源：佛光大辞典、佛学大辞典、Soothill 佛学英汉词典、CBETA 异体字字典等。'
-        '佛津 FoJin 是开源佛教数字人文聚合平台。</footer>'
+        '佛津 FoJin 是开源的佛学研习与研究工作台，引文可核对原典。</footer>'
     )
     parts.append("</body></html>")
     return "".join(parts)
