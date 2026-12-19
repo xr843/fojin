@@ -2312,6 +2312,8 @@
   "chat.step.main": "Searched the canon: {{n}} relevant passages",
   "chat.step.query": "Searched \"{{q}}\": {{n}} fascicle(s)",
   "chat.step.query_none": "Searched \"{{q}}\": nothing new",
+  "chat.step.parallel": "Comparing translations of “{{q}}”: {{n}}",
+  "chat.step.parallel_none": "Comparing translations of “{{q}}”: none matched",
   "chat.step.phrase": "Exact-text lookup \"{{q}}\": {{n}} fascicle(s)",
   "chat.step.phrase_none": "Exact-text lookup \"{{q}}\": not found",
   "chat.step.root": "Searched sutras, vinaya and treatises for \"{{q}}\": {{n}} fascicle(s)",

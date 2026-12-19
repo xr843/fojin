@@ -10,6 +10,7 @@ import pytest
 import app.services.deep_retrieval as dr
 import app.services.detail_tools as dt
 import app.services.embedding as emb
+import app.services.passage_align as pa
 from app.services import prompt_builder as pb
 from app.services.detail_tools import Action, Found, parse_actions
 
@@ -168,3 +169,63 @@ async def test_prime_embeddings_sends_one_request(monkeypatch):
     await emb.prime_embeddings(["甲", "乙", "甲"])
     batch.assert_awaited_once_with(["甲", "乙"])
     assert await emb.generate_embedding("乙") == [2.0]
+
+
+# ── 异译对段与说话人（2026-12-20，passage_align）────────────────────
+
+LUOSHI = (
+    "如是我聞：一時，佛在舍衛國。「須菩提！於意云何？菩薩莊嚴佛土不？」「不也，世尊！何以故？莊嚴佛土者，則非莊嚴，是名莊嚴。」"
+    "「是故須菩提，諸菩薩摩訶薩應如是生清淨心，不應住色生心，不應住聲、香、味、觸、法生心，應無所住而生其心。"
+    "須菩提！譬如有人，身如須彌山王，於意云何？是身為大不？」" + "佛告須菩提，受持讀誦。" * 60
+)
+LIUZHI = (
+    "如是我聞：一時，婆伽婆在舍婆提城。「若菩薩作是言：『我莊嚴佛國土。』彼菩薩不實語。如來所說莊嚴佛土者，則非莊嚴，是名莊嚴佛土。"
+    "是故須菩提！諸菩薩摩訶薩，應如是生清淨心，而無所住，不住色生心，不住聲、香、味、觸、法生心，應無所住而生其心。「須菩提！譬如有人，身如須彌山王。」"
+    + "佛告須菩提，受持讀誦。" * 20
+    + "若心有住，則為非住。不應住色生心，不應住聲、香、味、觸、法生心，應生無所住心。是故佛說：菩薩心不住色布施。"
+    + "佛告須菩提，受持讀誦。" * 35
+)
+
+
+def test_translations_are_aligned_to_the_matching_passage_not_a_lookalike():
+    win, rel = pa.window_around(LUOSHI, "應無所住而生其心")
+    score, _, seg = pa.best_window(LIUZHI, win, "應無所住而生其心", rel)
+    assert "應無所住而生其心" in seg and "應生無所住心" not in seg and score > dt.PARALLEL_MIN
+    other = "所謂愛清淨位是菩薩位，見清淨位是菩薩位。" * 40
+    assert pa.best_window(other, win, "應無所住而生其心", rel)[0] < dt.PARALLEL_MIN
+    assert pa.window_around(LUOSHI, "色即是空") == ("", 0.0)
+
+
+def test_treatise_passage_reaches_back_to_who_is_speaking():
+    said = "相應論師有作是說：汝就真性立有為空，" + "依他起自性有，遍計所執自性無。" * 28
+    text = "一切有為皆空，所立義成。" * 30 + said + "若此義言依他起性亦無所有故立為空，汝便墮落如上所說過失深坑。"
+    pos = text.index("若此義言")
+    start = pa.treatise_start(text, pos, 300)
+    assert text[start:].startswith("相應論師有作是說")
+    assert "相應論師有作是說" in pa.speaker_note(text[start:])
+    assert pa.speaker_note("一切有為法皆空，自性不可得。") == ""
+    # 附近没有标记就只按常规往前读
+    plain = "一切有為皆空。" * 200
+    assert pa.treatise_start(plain, 1000, 300) == 700
+    assert dt._is_treatise("T1578 唐 玄奘譯") and not dt._is_treatise("T0235 姚秦 鳩摩羅什")
+
+
+@pytest.mark.anyio
+async def test_parallel_tool_returns_matched_translations_only(monkeypatch):
+    texts = {1: LUOSHI, 2: LIUZHI, 3: "所謂愛清淨位是菩薩位，見清淨位是菩薩位。" * 40}
+
+    async def juans(db, tid, nums=None):
+        return {1: texts[tid]}
+
+    cand = [
+        {"id": i, "title_zh": "金剛般若波羅蜜經", "lang": "lzh", "source_id": 1, "cbeta_id": c, "dynasty": d, "translator": t}
+        for i, c, d, t in ((1, "T0235", "姚秦", "鳩摩羅什"), (2, "T0236a", "魏", "菩提流支"), (3, "T0240", "唐", "菩提流志"))
+    ]
+    db = SimpleNamespace(execute=AsyncMock(return_value=SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: cand))))
+    monkeypatch.setattr(dt, "resolve_title", AsyncMock(return_value=[1]))
+    monkeypatch.setattr(dt, "_juans", juans)
+    got = await dt.run_action(db, Action("parallel", "應無所住而生其心", "金剛般若波羅蜜經"), frozenset())
+    assert [s.text_id for s in got.sources] == [1, 2] and got.n == 1
+    assert "[本经: T0235 姚秦 鳩摩羅什]" in got.context and "[异译: T0236a 魏 菩提流支]" in got.context
+    miss = await dt.run_action(db, Action("parallel", "色即是空空即是色", "金剛般若波羅蜜經"), frozenset())
+    assert miss.n == 0 and "没有逐字找到" in miss.note

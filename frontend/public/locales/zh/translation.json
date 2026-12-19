@@ -2312,6 +2312,8 @@
   "chat.step.main": "检索全藏，找到 {{n}} 段相关经文",
   "chat.step.query": "检索「{{q}}」：找到 {{n}} 卷",
   "chat.step.query_none": "检索「{{q}}」：没有新的",
+  "chat.step.parallel": "对照异译「{{q}}」：{{n}} 种",
+  "chat.step.parallel_none": "对照异译「{{q}}」：没有对上",
   "chat.step.phrase": "逐字查找原文「{{q}}」：找到 {{n}} 卷",
   "chat.step.phrase_none": "逐字查找原文「{{q}}」：没有找到",
   "chat.step.root": "只在经律论里查「{{q}}」：找到 {{n}} 卷",

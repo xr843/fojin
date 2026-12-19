@@ -3,11 +3,12 @@
 为什么：同 DILAbot 比 15 题，两位异家评委都判佛津输的 8 题，输因集中在三处——教义问题拿后世
 注疏当依据（讲中观与唯识，引的是性相判教）、漏要点（罗什译典漏《小品》《思益》）、查不到根本原典。
 原来的追查只有「语义检索」和「原文短语」两招，前者几乎总被注疏占满（近 30 天 42% 的普通回答
-参考经文里没有一部经律论）。这里给模型五样工具：
+参考经文里没有一部经律论）。这里给模型六样工具：
 
 - root   只在经、律、论（T0001–T1692）里做语义检索
 - read   打开指定的一部书，在书里找讲某事的段落，读一整段
 - phrase 全藏精确查一句原文
+- parallel 给一部经里的一句，把各异译本的**对应段落**一起找出来（对不上的译本明说，不许拿来比）
 - works  按译者/作者列出著述目录（事实清单，不是经文，不进 sources）
 - dict   查佛学辞典（释义参考，不进 sources）
 
@@ -17,6 +18,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from dataclasses import dataclass, field
@@ -28,6 +30,7 @@ from app.schemas.chat import ChatSource
 from app.services.dictionary_related import _RANK, CARD_SOURCES
 from app.services.embedding import generate_embedding, similarity_search
 from app.services.named_works import _to_traditional, resolve_named_work
+from app.services.passage_align import best_window, flatten, speaker_note, treatise_start, window_around
 from app.services.rag_retrieval import (
     _expand_chunk_texts,
     _format_context_block,
@@ -45,7 +48,8 @@ WORKS_MAX = 60
 DICT_MAX = 3
 DICT_CHARS = 500
 _WS_RE = re.compile(r"\s+")
-TOOLS = ("root", "read", "phrase", "works", "dict")
+TOOLS = ("root", "read", "phrase", "parallel", "works", "dict")
+_TITLED = ("read", "parallel")
 
 # 经、律、论本身（不含经疏以下）；同 passage_locator.is_root_canon 的口径
 _ROOT_SQL = "b.cbeta_id ~ '^T[0-9]{4}' AND substr(b.cbeta_id, 2, 4) <= '1692'"
@@ -78,8 +82,8 @@ def parse_actions(items, limit: int) -> list[Action]:
             continue
         tool = str(it.get("tool") or "").strip()
         q = str(it.get("q") or "").strip()[:60]
-        title = str(it.get("title") or "").strip().strip("《》")[:40] if tool == "read" else ""
-        if tool not in TOOLS or len(q) < 2 or (tool == "read" and len(title) < 2):
+        title = str(it.get("title") or "").strip().strip("《》")[:40] if tool in _TITLED else ""
+        if tool not in TOOLS or len(q) < 2 or (tool in _TITLED and len(title) < 2):
             continue
         a = Action(tool, q, title)
         if a not in out:
@@ -125,8 +129,49 @@ async def _pack(db: AsyncSession, rows: list[dict], expand: int) -> Found:
         logger.warning("detail tool: context expansion failed", exc_info=True)
     srcs = _to_chat_sources(rows)
     who = await _editions(db, {r["text_id"] for r in rows})
-    blocks = [f"[版本: {who[r['text_id']]}]\n{_format_context_block(r)}" if who.get(r["text_id"]) else _format_context_block(r) for r in rows]
+    notes = await _speaker_notes(db, rows, who, expand)
+    blocks = [
+        "\n".join(x for x in (f"[版本: {who[r['text_id']]}]" if who.get(r["text_id"]) else "", notes[i], _format_context_block(r)) if x)
+        for i, r in enumerate(rows)
+    ]
     return Found(sources=srcs, context="\n\n".join(blocks), n=len(srcs))
+
+
+def _is_treatise(edition: str) -> bool:
+    """釋經論、毘曇、中觀、瑜伽、論集（T1505–T1692）：一段话里常有论敌与论主往复。"""
+    m = re.match(r"T(\d{4})", edition or "")
+    return bool(m) and 1505 <= int(m.group(1)) <= 1692
+
+
+async def _speaker_notes(db: AsyncSession, rows: list[dict], who: dict[int, str], expand: int) -> list[str]:
+    """论书的段落往前读到最近的说话人标记（并改写 ``context_text``），返回给模型看的提示。"""
+    notes = [""] * len(rows)
+    for i, r in enumerate(rows):
+        if not _is_treatise(who.get(r["text_id"], "")):
+            continue
+        try:
+            flat = flatten((await _juans(db, r["text_id"], [r["juan_num"]])).get(r["juan_num"], ""))
+            chunk = flatten(r.get("chunk_text") or "")
+            pos = flat.find(chunk[:24]) if len(chunk) >= 20 else -1
+            if pos < 0:
+                continue
+            passage = flat[treatise_start(flat, pos, expand) : pos + len(chunk) + expand]
+            r["context_text"] = passage
+            notes[i] = speaker_note(passage)
+        except Exception:
+            logger.warning("detail tool: speaker lookup failed", exc_info=True)
+    return notes
+
+
+async def _juans(db: AsyncSession, text_id: int, juans: list[int] | None = None) -> dict[int, str]:
+    rows = await db.execute(
+        sql_text(
+            "SELECT juan_num, content FROM text_contents WHERE text_id = :t AND lang = 'lzh' "
+            "AND (CAST(:j AS int[]) IS NULL OR juan_num = ANY(:j)) ORDER BY juan_num"
+        ),
+        {"t": text_id, "j": juans},
+    )
+    return {r[0]: r[1] or "" for r in rows}
 
 
 async def _editions(db: AsyncSession, ids: set[int]) -> dict[int, str]:
@@ -173,7 +218,93 @@ async def _read(db: AsyncSession, a: Action, exclude: frozenset, read: frozenset
 
 async def _phrase(db: AsyncSession, a: Action, exclude: frozenset, read: frozenset) -> Found:
     sources, context = await retrieve_phrase_context(db, a.q, exclude_juans=exclude, expand_chars=ROOT_EXPAND)
+    if sources:
+        who = await _editions(db, {s.text_id for s in sources})
+        rows = [{"text_id": s.text_id, "juan_num": s.juan_num, "chunk_text": s.chunk_text} for s in sources]
+        for s, note in zip(sources, await _speaker_notes(db, rows, who, ROOT_EXPAND), strict=True):
+            if note:
+                context += f"\n《{s.title_zh}》第{s.juan_num}卷这段{note}"
     return Found(sources=sources, context=context, n=len(sources), note="" if sources else "全藏没有这句原文")
+
+
+# 大正藏把同一部经的各译本编号排在一起（T0235–T0239 五译《金剛經》、T0474–T0476 三译《維摩》），
+# 故在前后这么多号里找；对不对得上由 best_window 的得分定，邻号的别的经得分不到 0.15（2026-12-20 实测）。
+PARALLEL_SPAN = 6
+PARALLEL_MIN = 0.22
+PARALLEL_MAX = 6
+PARALLEL_MAX_JUANS = 12
+
+
+async def _parallel(db: AsyncSession, a: Action, exclude: frozenset, read: frozenset) -> Found:
+    """``a.title`` 里的一句 ``a.q`` → 本经与各异译本的对应段落，一起给模型。"""
+    quote = _to_traditional(a.q)
+    base = None
+    for tid in await resolve_title(db, a.title):
+        for juan, body in (await _juans(db, tid)).items():
+            win, _ = window_around(body, quote)
+            if win:
+                base = (tid, juan, win)
+                break
+        if base:
+            break
+    if not base:
+        return Found(note=f"《{a.title}》里没有逐字找到这一句，无法对照异译")
+    tid, juan, win = base
+    bodies = await _juans(db, tid)
+    total = sum(len(flatten(b)) for b in bodies.values()) or 1
+    before = sum(len(flatten(b)) for j, b in bodies.items() if j < juan)
+    rel = (before + max(0, flatten(bodies[juan]).find(win))) / total
+    cand = (
+        await db.execute(
+            sql_text(
+                "SELECT o.id, o.title_zh, o.lang, o.source_id, o.cbeta_id, o.dynasty, o.translator FROM buddhist_texts b "
+                "JOIN buddhist_texts o ON o.lang = 'lzh' AND o.has_content AND o.cbeta_id ~ '^T[0-9]{4}' "
+                "AND abs(CAST(substr(o.cbeta_id, 2, 4) AS int) - CAST(substr(b.cbeta_id, 2, 4) AS int)) <= :n "
+                "WHERE b.id = :t AND b.cbeta_id ~ '^T[0-9]{4}' ORDER BY (o.id <> b.id), o.cbeta_id"
+            ),
+            {"t": tid, "n": PARALLEL_SPAN},
+        )
+    ).mappings().all()
+    hits: list[tuple[dict, int, str]] = []
+    for c in cand:
+        if c["id"] == tid:
+            hits.insert(0, (dict(c), juan, win))
+            continue
+        parts = await _juans(db, c["id"])
+        nums = list(parts)
+        if len(nums) > PARALLEL_MAX_JUANS:  # 大部头只看相对位置附近几卷
+            mid = int(rel * len(nums))
+            nums = nums[max(0, mid - PARALLEL_MAX_JUANS // 2) : mid + PARALLEL_MAX_JUANS // 2]
+            here = None
+        else:
+            here = rel
+        flats = {j: flatten(parts[j]) for j in nums}
+        score, pos, _ = await asyncio.to_thread(best_window, "".join(flats.values()), win, quote, here)
+        if score < PARALLEL_MIN:
+            continue
+        for j, f in flats.items():
+            if pos < len(f):
+                hits.append((dict(c), j, f[max(0, pos - 40) : pos + len(win) + 120]))
+                break
+            pos -= len(f)
+    if len(hits) < 2:
+        return Found(note=f"没有找到《{a.title}》这一句的异译对应段落，不要比较异译")
+    hits = hits[: PARALLEL_MAX + 1]
+    rows = [
+        {"text_id": c["id"], "juan_num": j, "chunk_index": 0, "chunk_text": seg, "score": 1.0, "title_zh": c["title_zh"] or "",
+         "lang": c["lang"], "source_id": c["source_id"], "cbeta_id": c["cbeta_id"]}
+        for c, j, seg in hits
+    ]
+    blocks = [
+        f"[{'本经' if i == 0 else '异译'}: {' '.join(x.strip() for x in (c['cbeta_id'], c['dynasty'], c['translator']) if x and x.strip())}]\n"
+        + _format_context_block(r)
+        for i, ((c, _, _), r) in enumerate(zip(hits, rows, strict=True))
+    ]
+    head = (
+        f"[异译对照：「{quote}」在各译本里的对应段落。比较译文只用下面这几段；没列出的译本就是没对上，不要拿它来比。"
+        "说哪一译多了什么、少了什么之前，先把两边逐项列出来数清楚]"
+    )
+    return Found(sources=_to_chat_sources(rows), context=head + "\n" + "\n\n".join(blocks), n=len(hits) - 1)
 
 
 async def _works(db: AsyncSession, a: Action, exclude: frozenset, read: frozenset) -> Found:
@@ -218,7 +349,7 @@ async def _dict(db: AsyncSession, a: Action, exclude: frozenset, read: frozenset
     return Found(context="[佛学辞典释义，供理解与核对事实；引经文仍须用上面的原典资料]\n" + "\n".join(lines), note=lines[0][:160], n=len(rows))
 
 
-_RUN = {"root": _root, "read": _read, "phrase": _phrase, "works": _works, "dict": _dict}
+_RUN = {"root": _root, "read": _read, "phrase": _phrase, "parallel": _parallel, "works": _works, "dict": _dict}
 
 
 async def run_action(db: AsyncSession, action: Action, exclude: frozenset, read: frozenset = frozenset()) -> Found:
