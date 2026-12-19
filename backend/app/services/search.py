@@ -595,10 +595,13 @@ async def search_content(
             }
         }
     }
-    # 夹注（双行小注）与序只补漏、不改排序：4 字以上的查询，夹注或序里逐字出现的卷也算命中，但计 0 分——
+    # 夹注（双行小注）与序只补漏、不改排序：4 字以上的查询，夹注或序里逐字出现的卷也算命中，但计 0 分（全藏正文都没有这句时例外，见 _side_recall_clauses）——
     # 正文命中的排序与没有夹注时完全一样，只靠夹注命中的排在最后。
     # （#1568 曾按词给夹注加权，常用词「如是我聞」「般若」的前五名被注疏、经录挤掉，2026-11-27 回滚。）
     side_clauses = _side_recall_clauses(query)
+    side_first = bool(side_clauses) and not await _body_has_verbatim(es, query)
+    if side_first:
+        side_clauses = _side_recall_clauses(query, SIDE_ONLY_BOOST)
 
     gaiji_clauses = _gaiji_should_clauses(query, gaiji_normalizer)
     if gaiji_clauses:
@@ -619,7 +622,8 @@ async def search_content(
         content_query = primary_clause
 
     return await _run_content_search(
-        es, content_query, page, size, sources, lang, dynasty=dynasty, canon=canon, section=section, facets=facets
+        es, content_query, page, size, sources, lang, dynasty=dynasty, canon=canon, section=section, facets=facets,
+        side_first=side_first,
     )
 
 
@@ -628,30 +632,45 @@ NOTES_MIN_HAN = 4  # 短于此的查询（般若、心经）不搜夹注：夹�
 _HAN_RE = re.compile(r"[\u3400-\u9fff]")
 
 
-def _side_recall_clauses(query: str) -> list[dict]:
-    """夹注、序里逐字含整句的卷也算命中，各计 0 分（constant_score boost 0），不影响正文命中的排序。
+SIDE_ONLY_BOOST = 1000.0
+
+
+async def _body_has_verbatim(es: AsyncElasticsearch, query: str) -> bool:
+    """全藏正文里有没有逐字出现这句（不计标点与换行）。查不了就当作有——排序保持原样。"""
+    try:
+        resp = await es.count(
+            index=CONTENT_INDEX_NAME, query={"match_phrase": {"content.nopunct": {"query": query}}}, terminate_after=1
+        )
+        return resp["count"] != 0
+    except Exception:
+        logger.warning("verbatim count failed; keeping default ranking", exc_info=True)
+        return True
+
+
+def _side_recall_clauses(query: str, boost: float = 0.0) -> list[dict]:
+    """夹注、序里逐字含整句的卷也算命中，默认各计 0 分（constant_score boost 0），不影响正文命中的排序。
     2026-11-27 生产索引实测：16 个常用查询前 100 名与不搜夹注时完全相同；「上許斤反」多出一切经音义。
-    2026-12-19 加序：「命名大窾」只见于通潤自敘，正文里没有。"""
+    2026-12-19 加序：「有窾則不妙」只见于《法華經大窾》的序，正文按字词匹配出两千多部，0 分的序排在百名之外
+    等于搜不到——所以全藏正文都没有逐字这句时，调用方给 SIDE_ONLY_BOOST，逐字含它的序 / 夹注排最前。"""
     if len(_HAN_RE.findall(query)) < NOTES_MIN_HAN:
         return []
     return [
         {
             "constant_score": {
                 "filter": {"match_phrase": {field: {"query": query, "analyzer": "cjk_content"}}},
-                "boost": 0.0,
+                "boost": boost,
             }
         }
         for field in ("notes", "prefaces")
     ]
 
 
-def _with_note_fragments(hl: dict) -> list[str]:
+def _with_note_fragments(hl: dict, side_first: bool = False) -> list[str]:
     """正文片段在前；夹注片段加括号接在后面（阅读页里夹注也是括号小字），序的片段标「〔序〕」，读者一眼分得清。"""
-    return (
-        list(hl.get("content", []))
-        + [f"（{f}）" for f in hl.get("notes", [])]
-        + [f"{PREFACE_LABEL}{f}" for f in hl.get("prefaces", [])]
-    )
+    body = list(hl.get("content", []))
+    side = [f"（{f}）" for f in hl.get("notes", [])] + [f"{PREFACE_LABEL}{f}" for f in hl.get("prefaces", [])]
+    # side_first：全藏正文都没有这句，真正命中的是序 / 夹注；正文片段只是零散字词，放后面
+    return side + body if side_first else body + side
 
 
 async def _run_content_search(
@@ -667,6 +686,7 @@ async def _run_content_search(
     section: str | None = None,
     facets: bool = False,
     canon_order: bool = False,
+    side_first: bool = False,
 ) -> dict:
     active = facet_clauses(canon=canon, lang=lang, dynasty=dynasty, section=section)
     inline = {} if facets else active
@@ -767,7 +787,7 @@ async def _run_content_search(
             ih_src = ih["_source"]
             matched_juans.append({
                 "juan_num": ih_src.get("juan_num", 1),
-                "highlight": _with_note_fragments(ih.get("highlight", {})),
+                "highlight": _with_note_fragments(ih.get("highlight", {}), side_first),
                 "score": ih["_score"],
             })
 
@@ -780,7 +800,7 @@ async def _run_content_search(
             "juan_num": src.get("juan_num", 1),
             "lang": src.get("lang", "lzh"),
             "source_code": src.get("source_code"),
-            "highlight": _with_note_fragments(hit.get("highlight", {})),
+            "highlight": _with_note_fragments(hit.get("highlight", {}), side_first),
             "score": hit["_score"],
             "matched_juan_count": inner_total,
             "matched_juans": matched_juans,
