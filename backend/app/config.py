@@ -96,8 +96,15 @@ class Settings(BaseSettings):
     enable_lzh_empty_fallback: bool = True
     # /chat 普通回答：选出的参考段落里一部经、律、论都没有时，另外补一段切题的（rag_retrieval.add_root_passage）。
     # 2026-12-19：近 30 天 42% 的普通回答如此。只加不减——10-09 试过压低注疏的排名，答案卷号准确率反而降
-    # 4～6 点（见 enable_canonical_prior）。ratio：补来的段相关分至少要有已选最低一段的几成。评测过门槛前关着。
-    enable_root_supplement: bool = False
+    # 4～6 点（见 enable_canonical_prior）。ratio：补来的段相关分至少要有已选最低一段的几成。
+    #
+    # 同窗评测（只取会补到原典的题；现行各跑两遍）：
+    #   自拟首问 30 题：逐字 100% vs 98.6/100%，卷号 97.4% vs 94.4/98.7%；盲评（Claude）17:12、20:10
+    #   真实提问 39 题：逐字 100% vs 95.2/100%，卷号 93.9% vs 93.4/92.6%；盲评（DeepSeek）21:16、18:14
+    #     其中追问 29 题 19:9、16:7；首问 8 题 2:6、1:6——与自拟首问相反，题少，定不了
+    # 所以先只给追问用；首问要放开，先补测首问。详细回答（max_chunks 有值）没测过，不启用。
+    enable_root_supplement: bool = True
+    root_supplement_followups_only: bool = True
     root_supplement_ratio: float = 0.85
     # /chat 多轮上下文窗口（prompt_builder._build_llm_messages）。
     # chat_max_input_tokens 是「系统提示 + 检索片段 + 本轮提问 + 历史」的总预算；

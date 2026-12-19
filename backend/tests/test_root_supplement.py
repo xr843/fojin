@@ -39,7 +39,7 @@ def test_no_selection_stays_empty():
     assert rr.add_root_passage([], [_r(44, "T1585", 0.9)]) == []
 
 
-async def _retrieve(monkeypatch, enabled: bool, **kw):
+async def _retrieve(monkeypatch, enabled: bool, followups_only: bool = False, **kw):
     calls = []
 
     async def vsearch(session, emb, limit=5, scope_text_ids=None, lang_list=None):
@@ -80,6 +80,7 @@ async def _retrieve(monkeypatch, enabled: bool, **kw):
         monkeypatch.setattr(rr, name, fn)
     monkeypatch.setattr(rr, "_lookup_dictionary_terms", lambda *a: _text(""))
     monkeypatch.setattr(settings, "enable_root_supplement", enabled)
+    monkeypatch.setattr(settings, "root_supplement_followups_only", followups_only)
     for c in COMMENTARIES:
         c.setdefault("chunk_index", 0)
     sources, _ = await rr.retrieve_rag_context(None, "唯识三性是什么意思", **kw)
@@ -93,6 +94,23 @@ async def _text(s):
 async def test_switch_controls_the_extra_search(monkeypatch):
     assert await _retrieve(monkeypatch, False) == ([1, 2, 3], 0)
     assert await _retrieve(monkeypatch, True) == ([1, 2, 3, 44], 1)
+
+
+async def test_followups_only(monkeypatch):
+    """真实提问盲评：追问明显变好，首问没有——先只给追问用。"""
+    assert await _retrieve(monkeypatch, True, followups_only=True) == ([1, 2, 3], 0)
+    assert await _retrieve(monkeypatch, True, followups_only=True, prev_query="唯识三性") == ([1, 2, 3, 44], 1)
+
+
+async def test_detailed_answers_are_untouched(monkeypatch):
+    assert await _retrieve(monkeypatch, True, prev_query="唯识三性", max_chunks=10) == ([1, 2, 3], 0)
+
+
+def test_shipped_defaults():
+    from app.config import Settings
+
+    f = Settings.model_fields
+    assert f["enable_root_supplement"].default is True and f["root_supplement_followups_only"].default is True
 
 
 async def test_persona_scope_is_never_widened(monkeypatch):

@@ -1367,7 +1367,9 @@ async def retrieve_rag_context(
                     )
 
             async def _rsearch():
-                if not settings.enable_root_supplement or chunks_only or not _has_cjk(search_query):
+                if not settings.enable_root_supplement or chunks_only or max_chunks or not _has_cjk(search_query):
+                    return []
+                if settings.root_supplement_followups_only and not prev_query:
                     return []
                 return await _root_canon_search(query_embedding)
 
