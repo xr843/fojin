@@ -186,6 +186,29 @@ async def _editions(db: AsyncSession, ids: set[int]) -> dict[int, str]:
         return {}
 
 
+async def same_title_note(db: AsyncSession, sources: list[ChatSource]) -> str:
+    """资料里有同名的不同译本时，逐段写明各是哪一本。首轮检索的段落只标书名，模型会把广本《心經》
+    舍利子发问的情节说成玄奘略本的上下文（2026-12-20 评测，两位评委都指出）。没有同名的返回空串。"""
+    by_title: dict[str, dict[int, list[ChatSource]]] = {}
+    for s in sources:
+        if s.title_zh:
+            by_title.setdefault(s.title_zh, {}).setdefault(s.text_id, []).append(s)
+    dup = {t: g for t, g in by_title.items() if len(g) > 1}
+    if not dup:
+        return ""
+    who = await _editions(db, {tid for g in dup.values() for tid in g})
+    lines = []
+    for title, group in dup.items():
+        lines.append(f"《{title}》有 {len(group)} 个不同的本子：")
+        for tid, items in group.items():
+            heads = "」「".join(flatten(x.chunk_text)[:24] for x in items[:3])
+            lines.append(f"- {who.get(tid) or '译者不详'}：以「{heads}」开头的段落")
+    return (
+        "[同名不同本：下列同名经典是不同的译本，情节、问答、字句各有出入。讲某一本的上下文，只能用那一本的段落；"
+        "别的本子里才有的情节，要写明是哪一本的]\n" + "\n".join(lines) + "\n\n"
+    )
+
+
 async def _root(db: AsyncSession, a: Action, exclude: frozenset, read: frozenset) -> Found:
     emb = await generate_embedding(a.q)
     conn = await db.connection()

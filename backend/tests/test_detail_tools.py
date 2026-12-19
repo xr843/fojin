@@ -229,3 +229,14 @@ async def test_parallel_tool_returns_matched_translations_only(monkeypatch):
     assert "[本经: T0235 姚秦 鳩摩羅什]" in got.context and "[异译: T0236a 魏 菩提流支]" in got.context
     miss = await dt.run_action(db, Action("parallel", "色即是空空即是色", "金剛般若波羅蜜經"), frozenset())
     assert miss.n == 0 and "没有逐字找到" in miss.note
+
+
+@pytest.mark.anyio
+async def test_same_titled_translations_are_told_apart(monkeypatch):
+    monkeypatch.setattr(dt, "_editions", AsyncMock(return_value={1: "T0251 唐 玄奘", 2: "T0253 唐 般若共利言等"}))
+    a, b, c = _src(1, title="般若波羅蜜多心經"), _src(2, title="般若波羅蜜多心經"), _src(3, title="中論")
+    note = await dt.same_title_note(None, [a, b, c])
+    assert "T0251 唐 玄奘" in note and "T0253 唐 般若共利言等" in note and "中論" not in note
+    assert await dt.same_title_note(None, [a, c]) == ""
+    (_, ctx), *_ = await _run('{"aspects": ["出处"], "actions": []}', [], {}, main=[a, b])
+    assert ctx.index(dr.OUTLINE_MARK) < ctx.index("同名不同本") < ctx.index("主检索")

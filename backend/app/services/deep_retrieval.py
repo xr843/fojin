@@ -34,7 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import async_session
-from app.services.detail_tools import Action, Found, parse_actions, run_action
+from app.services.detail_tools import Action, Found, parse_actions, run_action, same_title_note
 from app.services.embedding import prime_embeddings
 from app.services.rag_retrieval import retrieve_phrase_context, retrieve_rag_context
 
@@ -468,4 +468,4 @@ async def retrieve_with_tools(
             + "\n".join(f"{i + 1}. {a}" for i, a in enumerate(aspects)) + "\n\n"
         )
     # 有针对性查来的在前：总长超限时从尾部截断，先丢泛检索的
-    return sources, outline + "\n\n".join([*blocks, main_context])
+    return sources, outline + await same_title_note(db, sources) + "\n\n".join([*blocks, main_context])
