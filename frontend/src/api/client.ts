@@ -2224,7 +2224,7 @@ export interface ChatReasoning {
 
 /** 详细回答准备阶段的一步检索（后端 search_step 帧，见 deep_retrieval）。 */
 export interface ChatSearchStep {
-  kind: "main" | "query" | "phrase" | "review";
+  kind: "main" | "query" | "phrase" | "root" | "read" | "works" | "dict" | "review";
   q?: string;
   n?: number;
 }

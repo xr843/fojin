@@ -2314,5 +2314,13 @@
   "chat.step.query_none": "檢索「{{q}}」：沒有新的",
   "chat.step.phrase": "逐字查找原文「{{q}}」：找到 {{n}} 卷",
   "chat.step.phrase_none": "逐字查找原文「{{q}}」：沒有找到",
+  "chat.step.root": "只在經律論裡查「{{q}}」：找到 {{n}} 卷",
+  "chat.step.root_none": "只在經律論裡查「{{q}}」：沒有新的",
+  "chat.step.read": "翻開{{q}}：讀了 {{n}} 段",
+  "chat.step.read_none": "翻開{{q}}：沒有找到",
+  "chat.step.works": "列出「{{q}}」的著述：{{n}} 部",
+  "chat.step.works_none": "列出「{{q}}」的著述：目錄裡沒有",
+  "chat.step.dict": "查辭典「{{q}}」：{{n}} 部有此條",
+  "chat.step.dict_none": "查辭典「{{q}}」：沒有此條",
   "chat.step.review": "看資料夠不夠，決定要不要再查"
 }

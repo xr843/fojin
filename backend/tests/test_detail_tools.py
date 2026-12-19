@@ -1,0 +1,170 @@
+"""详细回答第二版：模型自己挑工具查（detail_tools + deep_retrieval.retrieve_with_tools）。"""
+
+import contextlib
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+import httpx
+import pytest
+
+import app.services.deep_retrieval as dr
+import app.services.detail_tools as dt
+import app.services.embedding as emb
+from app.services import prompt_builder as pb
+from app.services.detail_tools import Action, Found, parse_actions
+
+
+@contextlib.asynccontextmanager
+async def _fake_session():
+    yield object()
+
+
+def _src(text_id: int, juan: int = 1, chunk: int = 0, title: str = "某經"):
+    return SimpleNamespace(text_id=text_id, juan_num=juan, chunk_index=chunk, title_zh=title, chunk_text="如是我聞")
+
+
+def test_parse_actions_keeps_only_usable_ones():
+    got = parse_actions(
+        [
+            {"tool": "read", "title": "《中論》", "q": "二諦"},
+            {"tool": "read", "title": "《中論》", "q": "二諦"},  # 重复
+            {"tool": "read", "q": "没有书名"},
+            {"tool": "rm", "q": "不认识的工具"},
+            {"tool": "root", "q": ""},
+            "不是对象",
+            {"tool": "works", "q": "鳩摩羅什", "title": "书名对别的工具没意义"},
+        ],
+        5,
+    )
+    assert got == [Action("read", "二諦", "中論"), Action("works", "鳩摩羅什")]
+    assert parse_actions(None, 5) == []
+
+
+def test_agent_replies_that_cannot_be_parsed_end_the_loop():
+    assert dr.parse_agent_next("我觉得够了") == []
+    assert dr.parse_agent_next('{"done": true, "actions": [{"tool":"root","q":"三性"}]}') == []
+    assert dr.parse_agent_next('{"done": false, "actions": [{"tool":"root","q":"三性"}]}') == [Action("root", "三性")]
+    assert dr.parse_agent_plan("乱码") == ([], [])
+
+
+async def _run(plan: str, nexts: list[str], results: dict, main=None):
+    calls: list[tuple] = []
+
+    async def fake_action(db, action, exclude, read=frozenset()):
+        calls.append((action, exclude, read))
+        r = results.get(action.q)
+        if isinstance(r, Exception):
+            raise r
+        return r or Found(note="没有找到")
+
+    steps: list[dict] = []
+    with (
+        patch.object(dr, "retrieve_rag_context", AsyncMock(return_value=(main or [_src(1)], "主检索"))),
+        patch.object(dr, "run_action", side_effect=fake_action),
+        patch.object(dr, "prime_embeddings", AsyncMock()),
+        patch.object(dr, "async_session", _fake_session),
+    ):
+        loop = AsyncMock(side_effect=nexts)
+        out = await dr.retrieve_with_tools(
+            None, "中观与唯识有何不同？", llm_call=AsyncMock(return_value=plan), loop_llm_call=loop, progress=steps.append
+        )
+    return out, calls, steps, loop
+
+
+@pytest.mark.anyio
+async def test_targeted_findings_come_before_the_main_retrieval_under_an_outline():
+    (sources, ctx), calls, steps, loop = await _run(
+        '{"aspects": ["中观：二谛"], "actions": [{"tool": "read", "title": "中論", "q": "二諦"}]}',
+        ['{"done": false, "actions": [{"tool": "root", "q": "三性"}, {"tool": "read", "title": "中論", "q": "二諦"}]}', '{"done": true}'],
+        {"二諦": Found([_src(40, 4, 7)], "[中論段]", n=1), "三性": Found([_src(44, 8)], "[成唯識論段]", n=1)},
+    )
+    assert ctx.startswith(dr.OUTLINE_MARK) and "1. 中观：二谛" in ctx
+    assert ctx.index("[中論段]") < ctx.index("[成唯識論段]") < ctx.index("主检索")
+    assert [s.text_id for s in sources] == [1, 40, 44]
+    # 已做过的检索不再做；第二轮知道哪些卷、哪些段已经有了
+    assert [a.q for a, _, _ in calls] == ["二諦", "三性"]
+    assert (40, 4) in calls[1][1] and {(40, 4, 6), (40, 4, 7), (40, 4, 8)} <= calls[1][2]
+    assert [s["kind"] for s in steps] == ["main", "read", "review", "root", "review"]
+    # 第二轮把找到的内容给模型看
+    assert "《某經》第4卷" in loop.await_args_list[0].args[0][1]["content"]
+
+
+@pytest.mark.anyio
+async def test_a_failing_tool_or_planner_never_breaks_the_answer():
+    (sources, ctx), *_ = await _run(
+        '{"aspects": ["a"], "actions": [{"tool": "root", "q": "三性"}]}', ['{"done": true}'], {"三性": RuntimeError("db")}
+    )
+    assert [s.text_id for s in sources] == [1] and ctx.endswith("主检索")
+    (sources, ctx), calls, *_ = await _run("", [], {})
+    assert ctx == "主检索" and calls == []
+
+
+@pytest.mark.anyio
+async def test_rounds_are_bounded():
+    nexts = [f'{{"done": false, "actions": [{{"tool": "root", "q": "第{i}問"}}]}}' for i in range(20)]
+    _, calls, _, loop = await _run('{"actions": [{"tool": "root", "q": "三性"}]}', nexts, {})
+    assert len(calls) == dr.AGENT_ROUNDS
+
+
+@pytest.mark.anyio
+async def test_switch_and_followups(monkeypatch):
+    new = AsyncMock(return_value=([], "新"))
+    monkeypatch.setattr(dr, "retrieve_with_tools", new)
+    monkeypatch.setattr(dr, "retrieve_rag_context", AsyncMock(return_value=([], "旧")))
+    llm = AsyncMock(return_value="[]")
+    monkeypatch.setattr(dr.settings, "detail_tools", False)
+    assert (await dr.retrieve_detail_context(None, "Q", llm_call=llm))[1] == "旧"
+    monkeypatch.setattr(dr.settings, "detail_tools", True)
+    assert (await dr.retrieve_detail_context(None, "Q", llm_call=llm))[1] == "新"
+    # 追问照旧走老路
+    assert (await dr.retrieve_detail_context(None, "他呢", llm_call=llm, prev_query="玄奘"))[1] == "旧"
+
+
+def test_outline_answers_get_the_extra_writing_rules_and_more_room():
+    body = "經文" * 15000
+    with_outline = pb._build_llm_messages([], dr.OUTLINE_MARK + body, "Q", detail=True)
+    plain = pb._build_llm_messages([], body, "Q", detail=True)
+    assert pb.DETAIL_TOOLS_SUFFIX in with_outline[0]["content"]
+    assert pb.DETAIL_TOOLS_SUFFIX not in plain[0]["content"]
+    assert sum(len(m["content"]) for m in with_outline) > sum(len(m["content"]) for m in plain)
+
+
+@pytest.mark.anyio
+async def test_read_skips_passages_already_read(monkeypatch):
+    rows = [{"text_id": 40, "juan_num": 4, "chunk_index": i, "chunk_text": "x", "title_zh": "中論", "score": 0.5} for i in (7, 8)]
+    monkeypatch.setattr(dt, "resolve_title", AsyncMock(return_value=[40]))
+    monkeypatch.setattr(dt, "generate_embedding", AsyncMock(return_value=[0.0]))
+    monkeypatch.setattr(dt, "similarity_search", AsyncMock(return_value=rows))
+    pack = AsyncMock(return_value=Found(n=1))
+    monkeypatch.setattr(dt, "_pack", pack)
+    a = Action("read", "二諦", "中論")
+    await dt.run_action(None, a, frozenset({(40, 4)}), frozenset({(40, 4, 7)}))
+    assert [r["chunk_index"] for r in pack.await_args.args[1]] == [8]
+    got = await dt.run_action(None, a, frozenset(), frozenset({(40, 4, 7), (40, 4, 8)}))
+    assert got.n == 0 and "已经读过" in got.note
+
+
+@pytest.mark.anyio
+async def test_embedding_waits_out_a_rate_limit(monkeypatch):
+    replies = [429, 200]
+
+    def handler(request):
+        code = replies.pop(0)
+        return httpx.Response(code, json={"data": [{"index": 0, "embedding": [1.0]}]})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(emb.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler)))
+    monkeypatch.setattr(emb, "_RATE_LIMIT_DELAYS_S", (0, 0))
+    emb._embedding_cache.clear()
+    assert await emb.generate_embedding("限流后重试") == [1.0]
+    assert replies == []
+
+
+@pytest.mark.anyio
+async def test_prime_embeddings_sends_one_request(monkeypatch):
+    emb._embedding_cache.clear()
+    batch = AsyncMock(return_value=[[1.0], [2.0]])
+    monkeypatch.setattr(emb, "generate_embeddings_batch", batch)
+    await emb.prime_embeddings(["甲", "乙", "甲"])
+    batch.assert_awaited_once_with(["甲", "乙"])
+    assert await emb.generate_embedding("乙") == [2.0]

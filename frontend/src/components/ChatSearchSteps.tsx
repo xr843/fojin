@@ -30,6 +30,14 @@ export default function ChatSearchSteps({ steps }: { steps: ChatSearchStep[] }) 
         return n > 0 ? t("chat.step.query", { q: s.q, n }) : t("chat.step.query_none", { q: s.q });
       case "phrase":
         return n > 0 ? t("chat.step.phrase", { q: s.q, n }) : t("chat.step.phrase_none", { q: s.q });
+      case "root":
+        return n > 0 ? t("chat.step.root", { q: s.q, n }) : t("chat.step.root_none", { q: s.q });
+      case "read":
+        return n > 0 ? t("chat.step.read", { q: s.q, n }) : t("chat.step.read_none", { q: s.q });
+      case "works":
+        return n > 0 ? t("chat.step.works", { q: s.q, n }) : t("chat.step.works_none", { q: s.q });
+      case "dict":
+        return n > 0 ? t("chat.step.dict", { q: s.q, n }) : t("chat.step.dict_none", { q: s.q });
       default:
         return t("chat.step.review");
     }

@@ -988,7 +988,9 @@ def _answer_token_cap(page_content: str | None, detail: bool) -> int:
     """答案正文上限（推理余量另加）：读整页 8000；详细回答 4000（12-03 实验同参）；平时 2000。"""
     if page_content:
         return 8000
-    return 4000 if detail else 2000
+    if detail:
+        return 6000 if settings.detail_tools else 4000
+    return 2000
 
 
 async def send_message_stream(

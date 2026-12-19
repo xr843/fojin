@@ -2314,5 +2314,13 @@
   "chat.step.query_none": "检索「{{q}}」：没有新的",
   "chat.step.phrase": "逐字查找原文「{{q}}」：找到 {{n}} 卷",
   "chat.step.phrase_none": "逐字查找原文「{{q}}」：没有找到",
+  "chat.step.root": "只在经律论里查「{{q}}」：找到 {{n}} 卷",
+  "chat.step.root_none": "只在经律论里查「{{q}}」：没有新的",
+  "chat.step.read": "翻开{{q}}：读了 {{n}} 段",
+  "chat.step.read_none": "翻开{{q}}：没有找到",
+  "chat.step.works": "列出「{{q}}」的著述：{{n}} 部",
+  "chat.step.works_none": "列出「{{q}}」的著述：目录里没有",
+  "chat.step.dict": "查辞典「{{q}}」：{{n}} 部有此条",
+  "chat.step.dict_none": "查辞典「{{q}}」：没有此条",
   "chat.step.review": "看资料够不够，决定要不要再查"
 }

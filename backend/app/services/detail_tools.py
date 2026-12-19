@@ -127,7 +127,7 @@ async def _pack(db: AsyncSession, rows: list[dict], expand: int) -> Found:
     return Found(sources=srcs, context="\n\n".join(_format_context_block(r) for r in rows), n=len(srcs))
 
 
-async def _root(db: AsyncSession, a: Action, exclude: frozenset) -> Found:
+async def _root(db: AsyncSession, a: Action, exclude: frozenset, read: frozenset) -> Found:
     emb = await generate_embedding(a.q)
     conn = await db.connection()
     await conn.exec_driver_sql("SET LOCAL hnsw.ef_search = 100")
@@ -144,22 +144,25 @@ async def _root(db: AsyncSession, a: Action, exclude: frozenset) -> Found:
     return await _pack(db, _dedupe([dict(r) for r in rows], exclude, ROOT_K), ROOT_EXPAND)
 
 
-async def _read(db: AsyncSession, a: Action, exclude: frozenset) -> Found:
+async def _read(db: AsyncSession, a: Action, exclude: frozenset, read: frozenset) -> Found:
     ids = await resolve_title(db, a.title)
     if not ids:
         return Found(note=f"藏内没有题为《{a.title}》的书")
     emb = await generate_embedding(a.q)
-    rows = await similarity_search(db, emb, limit=6, scope_text_ids=ids[:3])
-    # 指名要读的书：主检索里已有同一卷也照读（那里可能是别的段落），所以不看 exclude
-    return await _pack(db, _dedupe(rows, frozenset(), READ_K), READ_EXPAND)
+    rows = await similarity_search(db, emb, limit=8, scope_text_ids=ids[:3])
+    # 指名要读的书：已有同一卷也照读（那里可能是别的段落），只跳过读过的那几段
+    fresh = [r for r in rows if (r["text_id"], r["juan_num"], r["chunk_index"]) not in read]
+    if rows and not fresh:
+        return Found(note="这部书里讲这件事的段落已经读过")
+    return await _pack(db, _dedupe(fresh, frozenset(), READ_K), READ_EXPAND)
 
 
-async def _phrase(db: AsyncSession, a: Action, exclude: frozenset) -> Found:
+async def _phrase(db: AsyncSession, a: Action, exclude: frozenset, read: frozenset) -> Found:
     sources, context = await retrieve_phrase_context(db, a.q, exclude_juans=exclude, expand_chars=ROOT_EXPAND)
     return Found(sources=sources, context=context, n=len(sources), note="" if sources else "全藏没有这句原文")
 
 
-async def _works(db: AsyncSession, a: Action, exclude: frozenset) -> Found:
+async def _works(db: AsyncSession, a: Action, exclude: frozenset, read: frozenset) -> Found:
     name = re.sub(r"[%_\s]", "", _to_traditional(a.q))
     rows = (
         await db.execute(
@@ -182,7 +185,7 @@ async def _works(db: AsyncSession, a: Action, exclude: frozenset) -> Found:
     )
 
 
-async def _dict(db: AsyncSession, a: Action, exclude: frozenset) -> Found:
+async def _dict(db: AsyncSession, a: Action, exclude: frozenset, read: frozenset) -> Found:
     from app.services.rag_retrieval import _zh_variants
 
     rows = (
@@ -204,5 +207,6 @@ async def _dict(db: AsyncSession, a: Action, exclude: frozenset) -> Found:
 _RUN = {"root": _root, "read": _read, "phrase": _phrase, "works": _works, "dict": _dict}
 
 
-async def run_action(db: AsyncSession, action: Action, exclude: frozenset) -> Found:
-    return await _RUN[action.tool](db, action, exclude)
+async def run_action(db: AsyncSession, action: Action, exclude: frozenset, read: frozenset = frozenset()) -> Found:
+    """exclude = 已有的 (书, 卷)；read = 已读过的 (书, 卷, 段)。"""
+    return await _RUN[action.tool](db, action, exclude, read)

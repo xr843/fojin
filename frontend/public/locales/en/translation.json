@@ -2314,5 +2314,13 @@
   "chat.step.query_none": "Searched \"{{q}}\": nothing new",
   "chat.step.phrase": "Exact-text lookup \"{{q}}\": {{n}} fascicle(s)",
   "chat.step.phrase_none": "Exact-text lookup \"{{q}}\": not found",
+  "chat.step.root": "Searched sutras, vinaya and treatises for \"{{q}}\": {{n}} fascicle(s)",
+  "chat.step.root_none": "Searched sutras, vinaya and treatises for \"{{q}}\": nothing new",
+  "chat.step.read": "Opened {{q}}: read {{n}} passage(s)",
+  "chat.step.read_none": "Opened {{q}}: not found",
+  "chat.step.works": "Listed works by \"{{q}}\": {{n}}",
+  "chat.step.works_none": "Listed works by \"{{q}}\": none in the catalogue",
+  "chat.step.dict": "Looked up \"{{q}}\" in {{n}} dictionaries",
+  "chat.step.dict_none": "Looked up \"{{q}}\" in dictionaries: no entry",
   "chat.step.review": "Checking whether the material is enough"
 }

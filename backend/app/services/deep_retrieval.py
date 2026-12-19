@@ -35,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.database import async_session
 from app.services.detail_tools import Action, Found, parse_actions, run_action
+from app.services.embedding import prime_embeddings
 from app.services.rag_retrieval import retrieve_phrase_context, retrieve_rag_context
 
 logger = logging.getLogger(__name__)
@@ -408,6 +409,8 @@ async def retrieve_with_tools(
     logger.info("detail agent plan: aspects=%s actions=%s", aspects, [(a.tool, a.label) for a in actions])
 
     taken = {(s.text_id, s.juan_num) for s in sources}
+    # 已读过的段（含相邻段：read 前后各补 600 字，邻段多半已经在里面）
+    read: set[tuple[int, int, int]] = set()
     done: set[Action] = set()
     log = [
         "- 初次检索 → " + ("；".join(f"《{s.title_zh}》第{s.juan_num}卷" for s in sources) or "没有结果")
@@ -419,7 +422,7 @@ async def retrieve_with_tools(
     async def run(action: Action, exclude: frozenset) -> Found:
         try:
             async with gate, async_session() as sub_db:
-                return await asyncio.wait_for(run_action(sub_db, action, exclude), timeout=SUBQUERY_TIMEOUT_S)
+                return await asyncio.wait_for(run_action(sub_db, action, exclude, frozenset(read)), timeout=SUBQUERY_TIMEOUT_S)
         except Exception:
             logger.warning("detail tool %s failed (%r)", action.tool, action.label, exc_info=True)
             return Found(note="这次检索出错")
@@ -430,6 +433,7 @@ async def retrieve_with_tools(
             break
         done.update(actions)
         exclude = frozenset(taken)
+        await prime_embeddings([a.q for a in actions if a.tool in ("root", "read")])
         for action, found in zip(actions, await asyncio.gather(*(run(a, exclude) for a in actions)), strict=True):
             log.append(_agent_log(action, found))
             report({"kind": action.tool, "q": action.label, "n": found.n})
@@ -439,6 +443,7 @@ async def retrieve_with_tools(
             # 同一卷的另一段也留作出处：引文护栏按 (书, 卷) 的所有片段核对
             sources = [*sources, *found.sources]
             taken.update((s.text_id, s.juan_num) for s in found.sources)
+            read.update((s.text_id, s.juan_num, (s.chunk_index or 0) + d) for s in found.sources for d in (-1, 0, 1))
         if time.monotonic() - t0 > AGENT_BUDGET_S:
             break
         report({"kind": "review"})
