@@ -99,7 +99,12 @@ _TOOL_GUIDE = (
 AGENT_PLAN_PROMPT = (
     "你是佛学文献检索助手，要为一篇准确、全面、以根本原典为依据的回答准备资料。\n"
     "先想清楚：一位熟悉佛教文献的老师回答这个问题会讲哪几个方面，缺了哪个就不算答全。\n"
-    "aspects：3–7 个要点，每个不超过 25 字，具体到人名、书名、术语、情节或步骤；简单的问题（如问出处）2–3 个即可。\n"
+    "aspects：要点清单，每个不超过 30 字，具体到人名、书名、术语、情节或步骤。按题型想全：\n"
+    "  教义、比较题（5–8 个）：名义、根本经论怎么说、关键概念逐个讲、两家争论的焦点、内部分歧、常见误解；\n"
+    "  人物题（5–8 个）：生平关键情节与年代、师承、著译、主要思想、影响、史料异说；\n"
+    "  问有哪些、译了什么（4–7 个）：按类别分，各类的代表作；\n"
+    "  修法、持戒题（6–9 个）：准备、姿势或仪轨、具体步骤、次第、功课安排、常见问题与对治、禁忌；\n"
+    "  出处题（2–4 个）：在哪部经哪一卷、上下文、异译怎么说、别的经里有没有同一句。\n"
     f"actions：第一轮要做的检索，至多 {AGENT_FIRST_ACTIONS} 个，覆盖各要点；先查根本经论与一手史料，再考虑后人注疏。"
     "比较两家学说时，两家各自的根本论典都要查。\n"
     + _TOOL_GUIDE +
@@ -345,7 +350,7 @@ def parse_agent_plan(raw: str) -> tuple[list[str], list[Action]]:
     if not isinstance(obj, dict):
         return [], []
     aspects = [str(a).strip()[:40] for a in obj.get("aspects") or [] if str(a).strip()] if isinstance(obj.get("aspects"), list) else []
-    return aspects[:7], parse_actions(obj.get("actions"), AGENT_FIRST_ACTIONS)
+    return aspects[:9], parse_actions(obj.get("actions"), AGENT_FIRST_ACTIONS)
 
 
 def parse_agent_next(raw: str) -> list[Action]:

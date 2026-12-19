@@ -124,7 +124,21 @@ async def _pack(db: AsyncSession, rows: list[dict], expand: int) -> Found:
     except Exception:
         logger.warning("detail tool: context expansion failed", exc_info=True)
     srcs = _to_chat_sources(rows)
-    return Found(sources=srcs, context="\n\n".join(_format_context_block(r) for r in rows), n=len(srcs))
+    who = await _editions(db, {r["text_id"] for r in rows})
+    blocks = [f"[版本: {who[r['text_id']]}]\n{_format_context_block(r)}" if who.get(r["text_id"]) else _format_context_block(r) for r in rows]
+    return Found(sources=srcs, context="\n\n".join(blocks), n=len(srcs))
+
+
+async def _editions(db: AsyncSession, ids: set[int]) -> dict[int, str]:
+    """text_id → 「T0253 唐 般若共利言等譯」。同名异译（《般若波羅蜜多心經》有好几部）只看书名分不出来。"""
+    try:
+        rows = await db.execute(
+            sql_text("SELECT id, cbeta_id, dynasty, translator FROM buddhist_texts WHERE id = ANY(:i)"), {"i": list(ids)}
+        )
+        return {r[0]: " ".join(x.strip() for x in r[1:] if x and x.strip()) for r in rows}
+    except Exception:
+        logger.warning("detail tool: edition lookup failed", exc_info=True)
+        return {}
 
 
 async def _root(db: AsyncSession, a: Action, exclude: frozenset, read: frozenset) -> Found:

@@ -989,7 +989,7 @@ def _answer_token_cap(page_content: str | None, detail: bool) -> int:
     if page_content:
         return 8000
     if detail:
-        return 6000 if settings.detail_tools else 4000
+        return 8000 if settings.detail_tools else 4000
     return 2000
 
 
