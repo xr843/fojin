@@ -1,7 +1,7 @@
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.text import BuddhistText
+from app.models.text import BuddhistText, TextContent
 
 # ── Canon (底本) derivation ────────────────────────────────────────
 # Logic mirrors scripts/build_works.py:canon_from_cbeta_id so that
@@ -122,6 +122,21 @@ async def get_all_text_ids_with_dates(session: AsyncSession) -> list[tuple[int, 
         .order_by(BuddhistText.id)
     )
     return [(row[0], row[1].strftime("%Y-%m-%d")) for row in result.all()]
+
+
+async def get_all_juan_pages(session: AsyncSession) -> list[tuple[int, int, str]]:
+    """(text_id, 卷号, 日期) of every Chinese fascicle that has its own indexable reader page
+    (see app/api/seo.py ``text_reader_seo_html``), front matter excluded."""
+    from app.core.xml_parser import FRONT_MATTER_ID_RE
+
+    result = await session.execute(
+        select(TextContent.text_id, TextContent.juan_num, TextContent.created_at)
+        .join(BuddhistText, BuddhistText.id == TextContent.text_id)
+        .where(TextContent.lang == "lzh", TextContent.char_count > 0)
+        .where(~BuddhistText.cbeta_id.op("~")(FRONT_MATTER_ID_RE.pattern))
+        .order_by(TextContent.text_id, TextContent.juan_num)
+    )
+    return [(r[0], r[1], r[2].strftime("%Y-%m-%d")) for r in result.all()]
 
 
 # ── 读经页：按大正藏编号区间列经目 ────────────────────────────────
