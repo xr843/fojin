@@ -35,6 +35,25 @@ describe("extractPrecedingQuote", () => {
     const before = "蓮池大師說「以五事交扰，浑浊真性，故名恶世」";
     expect(extractPrecedingQuote(before)).toBe("以五事交扰，浑浊真性，故名恶世");
   });
+  // 引用块（> …）里的引文：后端 quote_verifier.preceding_quote 认，前端曾不认，于是这类
+  // 引文没有行首、点开也不高亮（2026-12-19 实测：占出处的 8%，涉及 11% 的回答）。
+  it("引用块：出处写在块内最后一行", () => {
+    expect(extractPrecedingQuote("六祖说：\n\n> 善知識！我此法門，以定慧為本。")).toBe("善知識！我此法門，以定慧為本。");
+  });
+  it("引用块：多行合成一句，出处写在块后", () => {
+    expect(extractPrecedingQuote("經云：\n\n> 應無所住，\n> 而生其心。\n\n——")).toBe("應無所住，\n而生其心。");
+  });
+  it("多个引用块、同一块里有多条出处：都取紧挨着这条出处的那一句", () => {
+    expect(extractPrecedingQuote("> 應無所住而生其心。【《金剛經》第1卷】\n\n又说：\n\n> 凡所有相皆是虛妄。")).toBe("凡所有相皆是虛妄。");
+    expect(extractPrecedingQuote("> 應無所住而生其心。【《金剛經》第1卷】\n> 凡所有相皆是虛妄。")).toBe("凡所有相皆是虛妄。");
+  });
+  it("引用块和出处之间隔了一大段正文：不算这条出处的引文", () => {
+    expect(extractPrecedingQuote(`> 應無所住而生其心。\n\n${"这是另外一段解说文字".repeat(12)}`)).toBeNull();
+    expect(extractPrecedingQuote("> 應無所住而生其心。\n\n甲\n\n乙\n\n丙")).toBeNull();
+  });
+  it("出处前既有引号又有更早的引用块：取紧挨着的引号", () => {
+    expect(extractPrecedingQuote("> 應無所住而生其心。\n\n又云「凡所有相皆是虛妄」")).toBe("凡所有相皆是虛妄");
+  });
   it("pulls a curly-quote passage with a short gap before the marker", () => {
     const before = '答案中提到“以五事交扰，浑浊真性”，可见';
     expect(extractPrecedingQuote(before)).toBe("以五事交扰，浑浊真性");

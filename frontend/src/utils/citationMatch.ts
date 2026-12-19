@@ -51,10 +51,35 @@ export function normalizeForMatch(s: string): string {
 const PRECEDING_QUOTE_RE =
   /[「『“‘"]([^「『“‘"」』”’]{4,400})[」』”’"][^【】「『“‘"」』”’]{0,80}$/;
 
-/** Pull the quoted passage that sits just before a citation marker, if any. */
+/** Max text between a blockquote and the marker that cites it (same gap as above). */
+const BLOCKQUOTE_GAP_CHARS = 80;
+
+/** A Markdown blockquote (`> …`) right before the marker, or holding it on its last line. */
+function precedingBlockquote(textBefore: string): string | null {
+  const lines = textBefore.slice(-1000).split("\n");
+  const isQuote = (i: number) => i >= 0 && lines[i].startsWith(">");
+  let end = lines.length - 1;
+  // Up to two full lines plus the marker's own line may sit in between.
+  while (end > lines.length - 4 && end >= 0 && !isQuote(end)) end--;
+  if (!isQuote(end) || lines.slice(end + 1).join("").length > BLOCKQUOTE_GAP_CHARS) return null;
+  let start = end;
+  while (isQuote(start - 1)) start--;
+  const body = lines
+    .slice(start, end + 1)
+    .map((l) => l.replace(/^(?:>\s*)+/, "").trim())
+    .filter(Boolean)
+    .join("\n")
+    // One block may hold several 「passage【出处】」 in a row: keep what follows the last marker.
+    .replace(/^[\s\S]*】/, "")
+    .trim();
+  return body.length >= 4 && body.length <= 400 ? body : null;
+}
+
+/** Pull the quoted passage that sits just before a citation marker, if any. Reads both
+ *  forms the backend verifier reads: an inline 「…」 pair, else a Markdown blockquote. */
 export function extractPrecedingQuote(textBefore: string): string | null {
   const m = textBefore.slice(-520).match(PRECEDING_QUOTE_RE);
-  return m ? m[1].trim() : null;
+  return m ? m[1].trim() : precedingBlockquote(textBefore);
 }
 
 /**
