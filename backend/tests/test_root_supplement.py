@@ -1,8 +1,10 @@
 """普通回答：选出的参考段落里没有经、律、论时，另加一段切题的——只加不减，不够切题就不加。"""
 
+import httpx
 import pytest
 
 from app.config import settings
+from app.services import embedding as emb_mod
 from app.services import rag_retrieval as rr
 
 
@@ -96,3 +98,17 @@ async def test_switch_controls_the_extra_search(monkeypatch):
 async def test_persona_scope_is_never_widened(monkeypatch):
     ids, calls = await _retrieve(monkeypatch, True, scope_text_ids=[1, 2, 3])
     assert 44 not in ids and calls == 0
+
+
+async def test_embedding_waits_out_a_rate_limit(monkeypatch):
+    """上游 429 以前直接让整次检索落空——回答就没有任何参考经文。"""
+    replies = [429, 200]
+    real = httpx.AsyncClient
+
+    def handler(request):
+        return httpx.Response(replies.pop(0), json={"data": [{"index": 0, "embedding": [1.0]}]})
+
+    monkeypatch.setattr(emb_mod.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler)))
+    monkeypatch.setattr(emb_mod, "_RATE_LIMIT_DELAYS_S", (0, 0))
+    emb_mod._embedding_cache.clear()
+    assert await emb_mod.generate_embedding("限流后重试") == [1.0] and replies == []

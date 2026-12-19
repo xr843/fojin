@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import logging
 from collections import OrderedDict
@@ -38,31 +39,63 @@ def chunk_text(content: str, chunk_size: int = 500, overlap: int = 50) -> list[s
     return chunks
 
 
+# 上游按每分钟请求数限流（429），与全站共用：等一下再试，比「这次检索什么都没有」强
+_RATE_LIMIT_DELAYS_S = (1.0, 2.5)
+
+
+async def _post_embeddings(payload: str | list[str], timeout: float) -> dict:
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        for delay in (*_RATE_LIMIT_DELAYS_S, None):
+            resp = await client.post(
+                f"{_embedding_api_url()}/embeddings",
+                headers={"Authorization": f"Bearer {_embedding_api_key()}"},
+                json={"model": settings.embedding_model, "input": payload},
+            )
+            if resp.status_code != 429 or delay is None:
+                break
+            await asyncio.sleep(delay)
+        resp.raise_for_status()
+        return resp.json()
+
+
+def _remember(key: str, embedding: list[float]) -> None:
+    _embedding_cache[key] = embedding
+    if len(_embedding_cache) > _EMBEDDING_CACHE_MAX:
+        _embedding_cache.popitem(last=False)
+
+
+def _cache_key(text_content: str) -> str:
+    return hashlib.md5(text_content.encode(), usedforsecurity=False).hexdigest()  # nosec B324
+
+
+async def prime_embeddings(texts: list[str]) -> None:
+    """一次请求把多条查询的向量取回放进缓存，随后各自 generate_embedding 直接命中——
+    多轮检索一轮要查好几条，逐条请求会撞上游限流。失败只记日志：之后会逐条再试。"""
+    todo = [x for x in dict.fromkeys(texts) if x and _cache_key(x) not in _embedding_cache]
+    if len(todo) < 2:
+        return
+    try:
+        for x, emb in zip(todo, await generate_embeddings_batch(todo), strict=True):
+            _remember(_cache_key(x), emb)
+    except Exception:
+        logger.warning("batch embedding failed for %d queries", len(todo), exc_info=True)
+
+
 async def generate_embedding(text_content: str) -> list[float]:
     """Call OpenAI-compatible API to generate embedding vector.
 
     Uses an in-process LRU cache to avoid repeated API calls for identical queries.
     Raises EmbeddingServiceError on network, HTTP, or response format errors.
     """
-    cache_key = hashlib.md5(text_content.encode(), usedforsecurity=False).hexdigest()  # nosec B324
+    cache_key = _cache_key(text_content)
     if cache_key in _embedding_cache:
         _embedding_cache.move_to_end(cache_key)
         logger.debug("Embedding cache hit for query (md5=%s)", cache_key[:8])
         return _embedding_cache[cache_key]
 
     try:
-        async with httpx.AsyncClient(timeout=30) as client:
-            resp = await client.post(
-                f"{_embedding_api_url()}/embeddings",
-                headers={"Authorization": f"Bearer {_embedding_api_key()}"},
-                json={
-                    "model": settings.embedding_model,
-                    "input": text_content,
-                },
-            )
-            resp.raise_for_status()
-            data = resp.json()
-            embedding = data["data"][0]["embedding"]
+        data = await _post_embeddings(text_content, 30)
+        embedding = data["data"][0]["embedding"]
     except httpx.TimeoutException as exc:
         logger.warning("Embedding API timed out")
         raise EmbeddingServiceError("向量服务响应超时") from exc
@@ -77,9 +110,7 @@ async def generate_embedding(text_content: str) -> list[float]:
         raise EmbeddingServiceError("向量服务连接失败") from exc
 
     # Cache the result
-    _embedding_cache[cache_key] = embedding
-    if len(_embedding_cache) > _EMBEDDING_CACHE_MAX:
-        _embedding_cache.popitem(last=False)
+    _remember(cache_key, embedding)
     return embedding
 
 
@@ -90,20 +121,9 @@ async def generate_embeddings_batch(texts: list[str]) -> list[list[float]]:
     Returns a list of embedding vectors in the same order as input.
     """
     try:
-        async with httpx.AsyncClient(timeout=60) as client:
-            resp = await client.post(
-                f"{_embedding_api_url()}/embeddings",
-                headers={"Authorization": f"Bearer {_embedding_api_key()}"},
-                json={
-                    "model": settings.embedding_model,
-                    "input": texts,
-                },
-            )
-            resp.raise_for_status()
-            data = resp.json()
-            # API returns embeddings sorted by index
-            sorted_items = sorted(data["data"], key=lambda x: x["index"])
-            return [item["embedding"] for item in sorted_items]
+        data = await _post_embeddings(texts, 60)
+        # API returns embeddings sorted by index
+        return [item["embedding"] for item in sorted(data["data"], key=lambda x: x["index"])]
     except httpx.TimeoutException as exc:
         raise EmbeddingServiceError("向量服务响应超时") from exc
     except httpx.HTTPStatusError as exc:
