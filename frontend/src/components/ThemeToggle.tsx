@@ -12,6 +12,7 @@ const ICONS: Record<ThemeMode, React.ReactNode> = {
 
 /**
  * 顶栏的深浅色切换：一个按钮，图标是当前模式，点开再选（与旁边的语言按钮同一种做法）。
+ * 和语言按钮一样鼠标悬停就弹出选项，一看便知是做什么的（2026-12-21 用户提）。
  * 原先是浅 / 深 / 跟随三段常驻，顶栏挤，每段只有 28×20，手机上难点准（2026-12-18 改）。
  */
 export default function ThemeToggle() {
@@ -20,7 +21,6 @@ export default function ThemeToggle() {
   const setMode = useThemeStore((s) => s.setMode);
   return (
     <Dropdown
-      trigger={["click"]}
       menu={{
         items: MODES.map((m) => ({ key: m, icon: ICONS[m], label: t(`theme.${m}`) })),
         selectedKeys: [mode],

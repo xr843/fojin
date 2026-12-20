@@ -9,13 +9,20 @@ describe("ThemeToggle", () => {
     useThemeStore.setState({ mode: "system" });
   });
 
-  it("顶栏只占一个按钮（原先浅 / 深 / 跟随三个图标常驻，每个只有 28×20，手机上难点）；点开选深色", async () => {
+  it("鼠标悬停就弹出选项，和旁边的语言按钮一样（用户 12-21 提：悬停要能看出按钮是做什么的）", async () => {
+    render(<ThemeToggle />);
+    fireEvent.mouseEnter(screen.getByRole("button"));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["浅色", "深色", "跟随系统"]);
+  });
+
+  it("顶栏只占一个按钮（原先浅 / 深 / 跟随三个图标常驻，每个只有 28×20，手机上难点）；选深色", async () => {
     render(<ThemeToggle />);
     const btns = screen.getAllByRole("button");
     expect(btns).toHaveLength(1);
     expect(btns[0]).toHaveAccessibleName(/跟随系统/);
     expect(btns[0]).toHaveClass("header-hit");
-    fireEvent.click(btns[0]);
+    fireEvent.mouseEnter(btns[0]);
     const menu = await screen.findByRole("menu");
     expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["浅色", "深色", "跟随系统"]);
     fireEvent.click(within(menu).getByText("深色"));
