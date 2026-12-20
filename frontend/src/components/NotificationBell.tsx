@@ -128,7 +128,7 @@ export default function NotificationBell() {
         <Button
           className="header-hit header-hit--narrow"
           type="text"
-          icon={<BellOutlined style={{ fontSize: 16, color: "var(--fj-ink-muted)" }} />}
+          icon={<BellOutlined style={{ fontSize: 16, color: "var(--fj-ink)" }} />}
           aria-label={t("a11y.button.notifications")}
           style={{ padding: 4, height: "auto" }}
         />

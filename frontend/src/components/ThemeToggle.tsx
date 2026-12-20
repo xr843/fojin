@@ -31,7 +31,7 @@ export default function ThemeToggle() {
         className="header-hit header-icon-btn"
         type="text"
         icon={ICONS[mode]}
-        style={{ color: "var(--fj-ink-muted)" }}
+        style={{ color: "var(--fj-ink)" }}
         aria-label={t("theme.button", { mode: t(`theme.${mode}`) })}
       />
     </Dropdown>

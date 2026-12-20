@@ -17,6 +17,8 @@
   --fj-bg-alt:    #f0ebe2;
   --fj-ink:       #2b2318;
   --fj-ink-light: #5c4f3d;
+  /* 小字号宋体用：笔画细，同样的颜色看着更淡，所以比 ink-light 深一档（首页小字、页脚）。 */
+  --fj-ink-soft:  #3d3224;
   /* Same hue/saturation as the old #9a8e7a, darkened until body copy clears
      WCAG AA (4.5:1) on both --fj-bg and white cards; #9a8e7a only reached
      2.96:1 / 3.22:1. See styles/tokens.test.ts. */
@@ -74,6 +76,7 @@
   --fj-bg-alt:    #3c342a;
   --fj-ink:       #efe8db;
   --fj-ink-light: #d2c7b1;
+  --fj-ink-soft:  #d2c7b1;
   --fj-ink-muted: #c6bca6;
   --fj-accent:    #e5764a;
   --fj-gold:      #d6b579;
