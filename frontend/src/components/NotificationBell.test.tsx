@@ -20,6 +20,11 @@ describe("NotificationBell", () => {
       </MemoryRouter>,
     );
     fireEvent.mouseEnter(screen.getByRole("button"));
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("通知");
+    const tip = await screen.findByRole("tooltip");
+    expect(tip).toHaveTextContent("通知");
+    // 与旁边语言、深浅色按钮弹出的菜单同一种底色与文字色（antd 提示默认是黑底），不带小箭头
+    const box = tip.closest(".ant-tooltip") as HTMLElement;
+    expect(box).toHaveClass("header-hover-tip");
+    expect(box.querySelector(".ant-tooltip-arrow")).toBeNull();
   });
 });
