@@ -361,7 +361,7 @@ def _render_person_html(
     )
     parts.append(
         '<footer>数据来源：DILA 人物时空规范资料库、Wikidata、维基百科、BDRC。'
-        '佛津 FoJin 是开源的佛学研习与研究工作台，引文可核对原典。</footer>'
+        '佛津 FoJin 是开源佛教数字人文聚合平台。</footer>'
     )
     parts.append("</body></html>")
     return "".join(parts)
