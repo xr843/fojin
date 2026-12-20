@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { Badge, Popover, List, Button, Typography, Empty, Space, Tooltip } from "antd";
+import { Badge, Popover, List, Button, Typography, Empty, Space, Tooltip, theme } from "antd";
 import { BellOutlined } from "@ant-design/icons";
 import { useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -16,6 +16,7 @@ export default function NotificationBell() {
   const user = useAuthStore((s) => s.user);
   const location = useLocation();
   const { t } = useTranslation();
+  const { token } = theme.useToken();
   const [unreadCount, setUnreadCount] = useState(0);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -125,8 +126,17 @@ export default function NotificationBell() {
       placement="bottomRight"
     >
       <Badge count={unreadCount} size="small" offset={[2, -2]}>
-        {/* 悬停显示「通知」；列表打开时不再挡在上面 */}
-        <Tooltip title={t("notifications.title")} placement="bottom" open={open ? false : undefined}>
+        {/* 悬停显示「通知」；列表打开时不再挡在上面。底色、文字色、阴影与语言按钮的下拉菜单一致
+            （antd 提示默认黑底），深色模式随主题变 */}
+        <Tooltip
+          title={t("notifications.title")}
+          placement="bottom"
+          open={open ? false : undefined}
+          arrow={false}
+          color={token.colorBgElevated}
+          classNames={{ root: "header-hover-tip" }}
+          styles={{ body: { color: token.colorText, boxShadow: token.boxShadowSecondary, borderRadius: token.borderRadiusLG } }}
+        >
           <Button
             className="header-hit header-hit--narrow"
             type="text"
