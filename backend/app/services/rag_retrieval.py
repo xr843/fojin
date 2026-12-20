@@ -18,6 +18,7 @@ from app.core.metrics import timed_rag_retrieval
 from app.database import async_session
 from app.models.dictionary import DictionaryEntry
 from app.schemas.chat import ChatSource
+from app.services.asked_sources import add_asked_sources
 from app.services.embedding import (
     generate_embedding,
     lzh_quantized_search,
@@ -1466,6 +1467,14 @@ async def retrieve_rag_context(
                     )
                 except Exception:
                     logger.warning("named_works injection failed; using un-injected results", exc_info=True)
+
+            elif settings.enable_asked_sources and not max_chunks and not chunks_only:
+                # 读者点名的书、问到的人、问的修行持戒 → 另加对应原典，原有段落不动（见 asked_sources）
+                try:
+                    async with async_session() as s:
+                        search_results = await add_asked_sources(s, query, query_embedding, search_results)
+                except Exception:
+                    logger.warning("asked sources failed; answering without them", exc_info=True)
 
         if root_hits:
             search_results = add_root_passage(search_results, ranked_all)
