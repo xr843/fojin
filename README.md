@@ -2,11 +2,7 @@
 
 # FoJin 佛津
 
-### An AI-native workspace for Buddhist study and research.
-
-**佛津——AI 原生的佛学研习与研究工作台**
-
-Ask the Buddhist canon — get cited, verifiable answers.
+### Ask the Buddhist canon — get cited, verifiable answers.
 
 **AI Q&A grounded in the world's largest open aggregation of Buddhist texts: 600+ sources, 30+ languages, trilingual cross-canon retrieval — every answer linked back to its source passage.**
 
@@ -26,7 +22,7 @@ For people rather than models, **[fojin.ai](https://fojin.ai)** runs the same ch
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/xr843/fojin?style=social)](https://github.com/xr843/fojin)
 
-![FoJin — an AI-native workspace for Buddhist study and research](./docs/screenshots/hero.png)
+![FoJin — Global Buddhist Digital Text Platform](./docs/screenshots/hero.png)
 
 </div>
 
