@@ -106,6 +106,11 @@ class Settings(BaseSettings):
     enable_root_supplement: bool = True
     root_supplement_followups_only: bool = True
     root_supplement_ratio: float = 0.85
+    # /chat 普通回答：读者点名的书、问到的人，另带一段对应原典（services/asked_sources）。
+    # 12-20 真实首问评测：点名书盲评 17:8、人物 6:1，引句与所标书卷相符 161/162（原来 197/198）。
+    # 修行持戒只有 1:2，没看出好处，单独留一个开关、默认关。
+    enable_asked_sources: bool = True
+    enable_asked_practice: bool = False
     # /chat 多轮上下文窗口（prompt_builder._build_llm_messages）。
     # chat_max_input_tokens 是「系统提示 + 检索片段 + 本轮提问 + 历史」的总预算；
     # 本轮提问/附件钳制与检索片段截断仍按固定的 6000 基础预算算（行为不随窗口变），

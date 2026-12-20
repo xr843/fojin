@@ -160,6 +160,8 @@ services:
       ALIYUN_SMS_TEMPLATE_CODE: ${ALIYUN_SMS_TEMPLATE_CODE:-}
       # 逐句对读 (sentence-level parallel) — ship-dark flag, reads from .env; default false.
       ENABLE_SENTENCE_PARALLELS: ${ENABLE_SENTENCE_PARALLELS:-false}
+      # 普通回答：点名的书、问到的人，另带一段对应原典；要停用就在 .env 写 false 再重建 backend。
+      ENABLE_ASKED_SOURCES: ${ENABLE_ASKED_SOURCES:-true}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     volumes:
