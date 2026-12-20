@@ -921,3 +921,24 @@
   background: rgba(248, 245, 239, 0.78);
 }
 :root[data-theme="dark"] .home-recent--top { background: rgba(36, 28, 19, 0.72); }
+
+/* ---------- 电脑端小字放大一档 ----------
+   12px 的宋体在大屏上吃力。只给 981px 以上：更窄时一排五张卡，13px 会多截断说明；手机另有一套。
+   经句那一行不放大，放大后经名会折到第二行。 */
+@media (min-width: 981px) {
+  .home-subtitle { font-size: 16px; }
+  .home-recent { font-size: 14px; }
+  .home-recent-meta,
+  .home-recent-clear { font-size: 13px; }
+  .home-stat-lbl { font-size: 14px; }
+  .home-feature-title { font-size: 16px; }
+  .home-feature-desc { font-size: 13px; height: 38px; }
+  .home-trust { font-size: 13px; }
+}
+/* 矮屏（笔记本）：收一点留白，把字号多占的高度还回来，首页不比原来长 */
+@media (min-width: 981px) and (max-height: 820px) {
+  .home-hero { padding-top: 24px; padding-bottom: 20px; }
+  .home-subtitle { margin-bottom: 18px; }
+  .home-stat-num { margin-bottom: 4px; }
+  .home-feature-card { padding-top: 11px; padding-bottom: 11px; }
+}
