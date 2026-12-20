@@ -13,6 +13,8 @@
   min-height: calc(100vh - 52px - 50px);
   overflow-x: clip;
   background: var(--fj-bg);
+  /* 首页小字压在山水上，整体深一档；深色主题下两者同值 */
+  --fj-ink-light: var(--fj-ink-soft);
 }
 
 /* ---------- 英雄区 ---------- */
@@ -141,6 +143,7 @@
 
 /* ---------- 副标题 ---------- */
 .home-subtitle {
+  font-variation-settings: "wght" 500; /* 说明见 Layout.tsx 的 SEMI */
   /* 收窄字距：8px 拉得过开、在暖色天空上显散，5px 更成词、可读性更好 */
   --track: 5px;
   font-family: "Noto Serif SC", serif;
@@ -263,6 +266,7 @@
    2026-11-25 由五张卡片改成一行：「接着读：《经名》第N卷 · 《经名》第N卷」，最多 3 部。
    × 桌面悬停/聚焦才显示；触屏常显但淡。窄屏时经名过长截断，整行不换成多行。 */
 .home-recent {
+  font-variation-settings: "wght" 500; /* 说明见 Layout.tsx 的 SEMI */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -415,6 +419,7 @@
 
 /* ---------- 可信度说明 ---------- */
 .home-trust {
+  font-variation-settings: "wght" 500; /* 说明见 Layout.tsx 的 SEMI */
   font-family: "Noto Serif SC", serif;
   font-size: 12px;
   color: var(--fj-ink-light);
@@ -677,6 +682,7 @@
 }
 
 .home-feature-desc {
+  font-variation-settings: "wght" 500; /* 说明见 Layout.tsx 的 SEMI */
   font-family: "Noto Serif SC", serif;
   /* 11 → 12px：与 hero/标题/caption 形成更连续的字号阶梯，正文更易读 */
   font-size: 12px;
@@ -870,6 +876,7 @@
 .home-daily-text { font-size: 22px; letter-spacing: 1px; }
 .home-daily-clause { display: inline-block; }
 .home-daily-source {
+  font-variation-settings: "wght" 500; /* 说明见 Layout.tsx 的 SEMI */
   display: inline-block;
   margin-left: 10px;
   font-family: "Noto Serif SC", serif;

@@ -44,6 +44,10 @@ import { searchWithLang } from "../seo/syncLangParam";
 
 const { Header, Content, Footer } = AntLayout;
 
+// 顶栏宋体介于常规与加粗之间的一档。字体文件是可变字重，但 noto-serif-sc.css 只登记了 400/600/700，
+// 写 fontWeight: 500 会落回 400；直接设字重轴，也不牵动全站其他写了 500 的地方。
+const SEMI = '"wght" 500';
+
 export default function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -84,7 +88,6 @@ export default function Layout() {
 
   /* 古典配色 */
   const ink = "var(--fj-ink)";
-  const inkMuted = "var(--fj-ink-muted)";
   const accent = "var(--fj-accent)";
   const pageBg = "var(--fj-bg)";
   const headerBg = pageBg;
@@ -314,9 +317,10 @@ export default function Layout() {
                         icon={item.icon}
                         aria-current={currentNav === item.path ? "page" : undefined}
                         style={{
-                          color: currentNav === item.path ? accent : inkMuted,
-                          fontSize: 13,
+                          color: currentNav === item.path ? accent : ink,
+                          fontSize: 14,
                           fontWeight: currentNav === item.path ? 600 : 400,
+                          fontVariationSettings: currentNav === item.path ? undefined : SEMI,
                           fontFamily: '"Noto Serif SC", serif',
                         }}
                       >
@@ -330,9 +334,10 @@ export default function Layout() {
                       icon={item.icon}
                       aria-current={currentNav === item.path ? "page" : undefined}
                       style={{
-                        color: currentNav === item.path ? accent : inkMuted,
-                        fontSize: 13,
+                        color: currentNav === item.path ? accent : ink,
+                        fontSize: 14,
                         fontWeight: currentNav === item.path ? 600 : 400,
+                        fontVariationSettings: currentNav === item.path ? undefined : SEMI,
                         fontFamily: '"Noto Serif SC", serif',
                       }}
                       onClick={() => navigate(item.path)}
@@ -348,7 +353,7 @@ export default function Layout() {
               type="text"
               icon={<MenuOutlined />}
               onClick={() => setDrawerOpen(true)}
-              style={{ color: inkMuted }}
+              style={{ color: ink }}
               aria-label={t("nav.open_menu")}
             />
           </div>
@@ -378,7 +383,7 @@ export default function Layout() {
               className="header-hit header-icon-btn"
               type="text"
               icon={<GlobalOutlined />}
-              style={{ color: inkMuted, fontSize: 13 }}
+              style={{ color: ink, fontSize: 14, fontFamily: '"Noto Serif SC", serif', fontVariationSettings: SEMI }}
               aria-label={t("a11y.button.switch_language")}
             >
               <span className="header-lang-text">{t(`language.${currentUILang(i18n)}`)}</span>
@@ -420,7 +425,7 @@ export default function Layout() {
                 className="header-hit header-icon-btn"
                 type="text"
                 icon={<UserOutlined />}
-                style={{ color: inkMuted, fontSize: 13 }}
+                style={{ color: ink, fontSize: 14, fontFamily: '"Noto Serif SC", serif', fontVariationSettings: SEMI }}
                 aria-label={t("a11y.button.user_menu")}
               >
                 <span className="header-username">{user.display_name || user.username}</span>
@@ -464,7 +469,7 @@ export default function Layout() {
           textAlign: "center",
           fontSize: 12,
           fontFamily: '"Noto Serif SC", serif',
-          color: inkMuted,
+          color: "var(--fj-ink-soft)",
           background: pageBg,
           borderTop: "1px solid rgba(217,208,193,0.5)",
           padding: "16px 32px",
@@ -540,7 +545,7 @@ export default function Layout() {
                   aria-current={currentNav === item.path ? "page" : undefined}
                   style={{
                     textAlign: "left",
-                    color: currentNav === item.path ? accent : inkMuted,
+                    color: currentNav === item.path ? accent : ink,
                     fontWeight: currentNav === item.path ? 600 : 500,
                   }}
                   onClick={() => { navigate(item.path); setDrawerOpen(false); }}
@@ -552,7 +557,7 @@ export default function Layout() {
                     key={child.path}
                     type="text"
                     block
-                    style={{ textAlign: "left", color: inkMuted, paddingLeft: 32 }}
+                    style={{ textAlign: "left", color: ink, paddingLeft: 32 }}
                     onClick={() => { navigate(child.path); setDrawerOpen(false); }}
                   >
                     {child.label}
@@ -576,7 +581,7 @@ export default function Layout() {
                 aria-current={currentNav === item.path ? "page" : undefined}
                 style={{
                   textAlign: "left",
-                  color: currentNav === item.path ? accent : inkMuted,
+                  color: currentNav === item.path ? accent : ink,
                   fontWeight: currentNav === item.path ? 600 : 400,
                 }}
                 onClick={() => { navigate(item.path); setDrawerOpen(false); }}
