@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { Badge, Popover, List, Button, Typography, Empty, Space } from "antd";
+import { Badge, Popover, List, Button, Typography, Empty, Space, Tooltip } from "antd";
 import { BellOutlined } from "@ant-design/icons";
 import { useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -125,13 +125,16 @@ export default function NotificationBell() {
       placement="bottomRight"
     >
       <Badge count={unreadCount} size="small" offset={[2, -2]}>
-        <Button
-          className="header-hit header-hit--narrow"
-          type="text"
-          icon={<BellOutlined style={{ fontSize: 16, color: "var(--fj-ink)" }} />}
-          aria-label={t("a11y.button.notifications")}
-          style={{ padding: 4, height: "auto" }}
-        />
+        {/* 悬停显示「通知」；列表打开时不再挡在上面 */}
+        <Tooltip title={t("notifications.title")} placement="bottom" open={open ? false : undefined}>
+          <Button
+            className="header-hit header-hit--narrow"
+            type="text"
+            icon={<BellOutlined style={{ fontSize: 16, color: "var(--fj-ink)" }} />}
+            aria-label={t("a11y.button.notifications")}
+            style={{ padding: 4, height: "auto" }}
+          />
+        </Tooltip>
       </Badge>
     </Popover>
   );
