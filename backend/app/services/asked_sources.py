@@ -20,6 +20,7 @@ from opencc import OpenCC
 from sqlalchemy import text as sql_text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.services.named_works import CARD_WORK_ALIASES, extract_named_works, resolve_named_work
 
 logger = logging.getLogger(__name__)
@@ -168,6 +169,8 @@ async def add_asked_sources(db: AsyncSession, query: str, embedding: list[float]
     back: list[dict] = []
     vec = "[" + ",".join(str(x) for x in embedding) + "]"
     for a in detect(query, await known_titles(db)):
+        if a.kind == "practice" and not settings.enable_asked_practice:
+            continue
         ids = await _ids(db, a)
         if not ids or any(r["text_id"] in ids and (not a.juan or r["juan_num"] == a.juan) for r in [*selected, *front]):
             continue

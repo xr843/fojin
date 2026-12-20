@@ -52,6 +52,9 @@ async def test_adds_without_removing_anything(monkeypatch):
     have = [_row(i, 1) for i in range(5)]
     got = await m.add_asked_sources(_db([_row(9, 4)]), "玄奘的生平", [0.1], have)
     assert [r["text_id"] for r in got] == [9, 0, 1, 2, 3, 4]
+    # 修行持戒另有开关，默认关
+    assert await m.add_asked_sources(_db([_row(9, 4)]), "五戒是哪五条", [0.1], have) == have
+    monkeypatch.setattr(m.settings, "enable_asked_practice", True)
     got = await m.add_asked_sources(_db([_row(9, 4)]), "五戒是哪五条", [0.1], have)
     assert [r["text_id"] for r in got] == [0, 1, 2, 3, 4, 9]
     # 已经有这部书就不再加
