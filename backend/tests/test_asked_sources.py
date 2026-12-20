@@ -41,7 +41,14 @@ def _row(tid, juan, text="", title="某書"):
 def _db(rows):
     from types import SimpleNamespace as N
 
-    conn = N(exec_driver_sql=AsyncMock(return_value=N(mappings=lambda: N(all=lambda: rows))))
+    class Nested:
+        async def __aenter__(self):
+            return None
+
+        async def __aexit__(self, *a):
+            return False
+
+    conn = N(begin_nested=Nested, exec_driver_sql=AsyncMock(return_value=N(mappings=lambda: N(all=lambda: rows))))
     return N(connection=AsyncMock(return_value=conn))
 
 
@@ -59,6 +66,42 @@ async def test_adds_without_removing_anything(monkeypatch):
     assert [r["text_id"] for r in got] == [0, 1, 2, 3, 4, 9]
     # 已经有这部书就不再加
     assert await m.add_asked_sources(_db([_row(9, 4)]), "玄奘的生平", [0.1], [_row(9, 2)]) == [_row(9, 2)]
+
+
+def test_topic_grams_keep_what_the_reader_asks_about():
+    assert "中有" in m._topic_grams("《婆沙》怎么解释中有？", "婆沙")
+    g = m._topic_grams("《大智度论》为什么经文开头要说如是我闻？", "大智度论")
+    assert "如是我聞" in g  # 藏经是繁体
+    assert not any("智度" in x or "什么" in x for x in g)
+    assert m._topic_grams("《婆沙》", "婆沙") == []
+
+
+@pytest.mark.anyio
+async def test_passage_is_chosen_by_rerank_over_meaning_and_wording(monkeypatch):
+    """《婆沙》两百卷，只按意思相近挑会给到不相干的卷；按字面找到的段也要进候选，由重排定。"""
+    monkeypatch.setattr(m, "known_titles", AsyncMock(return_value=TITLES))
+    monkeypatch.setattr(m, "_ids", AsyncMock(return_value=[9]))
+    monkeypatch.setattr(m, "_by_words", AsyncMock(return_value=[_row(9, 70, "中有"), _row(9, 83, "盧遮")]))
+    seen = []
+
+    async def rerank(q, rows):
+        seen.extend(r["juan_num"] for r in rows)
+        return sorted(rows, key=lambda r: r["juan_num"] != 70)
+
+    q = "《婆沙》怎么解释中有？"
+    got = await m.add_asked_sources(_db([_row(9, 83, "盧遮")]), q, [0.1], [_row(1, 1)], rerank)
+    assert [(r["text_id"], r["juan_num"]) for r in got] == [(9, 70), (1, 1)]
+    assert seen == [83, 70]  # 两边都找到的只算一次
+
+    # 字面查找或重排出错：退回按意思最近的一段，不能连书都丢了
+    for broken in ("_by_words", "rerank"):
+        boom = AsyncMock(side_effect=RuntimeError)
+        if broken == "_by_words":
+            monkeypatch.setattr(m, "_by_words", boom)
+            got = await m.add_asked_sources(_db([_row(9, 83)]), q, [0.1], [_row(1, 1)], rerank)
+        else:
+            got = await m.add_asked_sources(_db([_row(9, 83), _row(9, 5)]), q, [0.1], [_row(1, 1)], boom)
+        assert got[0]["juan_num"] == 83
 
 
 def test_a_biography_collection_only_counts_when_it_names_the_person():

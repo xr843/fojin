@@ -1472,7 +1472,9 @@ async def retrieve_rag_context(
                 # 读者点名的书、问到的人、问的修行持戒 → 另加对应原典，原有段落不动（见 asked_sources）
                 try:
                     async with async_session() as s:
-                        search_results = await add_asked_sources(s, query, query_embedding, search_results)
+                        search_results = await add_asked_sources(
+                            s, query, query_embedding, search_results, _rerank
+                        )
                 except Exception:
                     logger.warning("asked sources failed; answering without them", exc_info=True)
 

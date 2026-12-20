@@ -12,6 +12,9 @@ from __future__ import annotations
 
 import json
 import logging
+import math
+import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -25,6 +28,8 @@ from app.services.named_works import CARD_WORK_ALIASES, extract_named_works, res
 
 logger = logging.getLogger(__name__)
 _t2s = OpenCC("t2s")
+_s2t = OpenCC("s2t")
+Rerank = Callable[[str, list[dict]], Awaitable[list[dict]]]
 
 MAX_ADDED = 2
 # 更长的多半是贴进来的原文，里面的书名、人名不是读者在问的
@@ -142,8 +147,69 @@ _SCOPED_SQL = (
     "COALESCE(bt.title_zh, '') AS title_zh, bt.lang, bt.source_id, bt.cbeta_id "
     "FROM text_embeddings te JOIN buddhist_texts bt ON bt.id = te.text_id "
     "WHERE te.text_id = ANY($2::int[]) AND ($3::int = 0 OR te.juan_num = $3::int) AND te.embedding IS NOT NULL "
-    "ORDER BY te.embedding <=> $1::vector LIMIT 8"
+    "ORDER BY te.embedding <=> $1::vector LIMIT 20"
 )
+
+# 在这部书里按字面找。藏经正文带硬换行，一个词常被拆在两行，先去掉换行与空白再比。
+_BODY = "translate(te.chunk_text, E'\\n\\r \u3000', '')"
+_SCOPE = "te.text_id = ANY($1::int[]) AND ($2::int = 0 OR te.juan_num = $2::int) AND te.embedding IS NOT NULL"
+_DF_SQL = (
+    f"WITH c AS MATERIALIZED (SELECT {_BODY} AS body FROM text_embeddings te WHERE {_SCOPE}) "
+    "SELECT g, (SELECT count(*) FROM c) AS n, (SELECT count(*) FROM c WHERE strpos(c.body, g) > 0) AS df "
+    "FROM unnest($3::text[]) AS g"
+)
+_WORDS_SQL = (
+    f"WITH c AS MATERIALIZED (SELECT te.id, {_BODY} AS body FROM text_embeddings te WHERE {_SCOPE}), "
+    "hit AS (SELECT c.id, sum(w * tf * 2.2 / (tf + 1.2)) AS s FROM c CROSS JOIN unnest($3::text[], $4::float8[]) AS t(g, w) "
+    "CROSS JOIN LATERAL (SELECT (length(c.body) - length(replace(c.body, g, '')))::float8 / length(g) AS tf) x "
+    "WHERE tf > 0 GROUP BY c.id ORDER BY s DESC LIMIT 12) "
+    "SELECT te.text_id, te.juan_num, te.chunk_index, te.chunk_text, 1 - (te.embedding <=> $5::vector) AS score, "
+    "COALESCE(bt.title_zh, '') AS title_zh, bt.lang, bt.source_id, bt.cbeta_id "
+    "FROM hit JOIN text_embeddings te ON te.id = hit.id JOIN buddhist_texts bt ON bt.id = te.text_id ORDER BY hit.s DESC"
+)
+
+# 提问用语。单字虚词不必列：「的中」「么解」这类片段藏经里没有，自然不计分。
+_ASKING = re.compile(
+    r"什么时候|为什么|是什么|什么|怎么回事|怎么样|怎么|怎样|如何|哪些|哪几种|哪一年|多少|多久|请问|"
+    r"解释|理解|关于|意思|故事|比喻|经过|分别|时候|区别"
+)
+_MAX_GRAMS = 60
+
+
+def _topic_grams(query: str, name: str) -> list[str]:
+    """问题里除去书名（人名）与提问用语，余下的 2–4 字片段（繁体，与藏经正文一致）。"""
+    q = re.sub(r"《[^》]*》", " ", _t2s.convert(query)).replace(name, " ")
+    grams: dict[str, None] = {}
+    for seg in re.findall(r"[\u3400-\u9fff]+", _s2t.convert(_ASKING.sub(" ", q))):
+        for n in (4, 3, 2):
+            grams.update(dict.fromkeys(seg[i : i + n] for i in range(len(seg) - n + 1)))
+    return list(grams)[:_MAX_GRAMS]
+
+
+async def _by_words(conn, query: str, a: Asked, ids: list[int], vec: str) -> list[dict]:
+    """书内字面最对得上的几段：越少见的词分量越重。"""
+    grams = _topic_grams(query, a.name)
+    if not grams:
+        return []
+    found = [r for r in (await conn.exec_driver_sql(_DF_SQL, (ids, a.juan, grams))).mappings().all() if r["df"]]
+    if not found:
+        return []
+    weights = [math.log(1 + r["n"] / r["df"]) * len(r["g"]) / 2 for r in found]
+    rows = await conn.exec_driver_sql(_WORDS_SQL, (ids, a.juan, [r["g"] for r in found], weights, vec))
+    return [dict(r) for r in rows.mappings().all()]
+
+
+async def _best_first(conn, query: str, a: Asked, ids: list[int], vec: str, near: list[dict], rerank: Rerank) -> list[dict]:
+    """意思相近的段、字面对得上的段合在一起重排。出错就维持按意思相近的次序。"""
+    try:
+        async with conn.begin_nested():
+            words = await _by_words(conn, query, a, ids, vec)
+        pool = {(r["text_id"], r["juan_num"], r["chunk_index"]): dict(r) for r in [*words, *near]}
+        order = dict.fromkeys((r["text_id"], r["juan_num"], r["chunk_index"]) for r in [*near, *words])
+        return await rerank(query, [pool[k] for k in order]) if len(order) > 1 else near
+    except Exception:
+        logger.warning("asked source: passage ranking failed; using nearest", exc_info=True)
+        return near
 
 
 async def _ids(db: AsyncSession, a: Asked) -> list[int]:
@@ -163,7 +229,9 @@ def _pick(rows: list[dict], a: Asked) -> dict | None:
     return next((r for r in rows if any(k in _t2s.convert(r["chunk_text"]) for k in keys)), None)
 
 
-async def add_asked_sources(db: AsyncSession, query: str, embedding: list[float], selected: list[dict]) -> list[dict]:
+async def add_asked_sources(
+    db: AsyncSession, query: str, embedding: list[float], selected: list[dict], rerank: Rerank | None = None
+) -> list[dict]:
     """点名的书、问到的人：切题的一段放最前；修行持戒：放最后。已经有这部书（这一卷）的不加。"""
     front: list[dict] = []
     back: list[dict] = []
@@ -176,7 +244,10 @@ async def add_asked_sources(db: AsyncSession, query: str, embedding: list[float]
             continue
         conn = await db.connection()
         rows = (await conn.exec_driver_sql(_SCOPED_SQL, (vec, ids, a.juan))).mappings().all()
-        hit = _pick([dict(r) for r in rows], a)
+        near = [dict(r) for r in rows]
+        if rerank is not None:
+            near = await _best_first(conn, query, a, ids, vec, near, rerank)
+        hit = _pick(near, a)
         if hit is None:
             continue
         logger.info("asked source (%s): +《%s》#%s", a.kind, hit["title_zh"], hit["juan_num"])
