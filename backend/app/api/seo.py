@@ -13,8 +13,8 @@ tags with text-specific values, and returns the patched HTML. The React
 bundle still mounts in the user's browser exactly as before; this only
 changes what crawlers (and link-preview bots) see.
 
-The frontend ``index.html`` is cached for 60 seconds so a frontend redeploy
-is picked up within a minute without restarting the backend.
+The frontend ``index.html`` is cached for 2 seconds so a frontend redeploy
+is picked up within seconds without restarting the backend.
 """
 
 import json
@@ -54,7 +54,9 @@ router = APIRouter(tags=["seo"])
 # at this hostname. The backend container has no filesystem access to the
 # built dist/, so it has to fetch the entry HTML over HTTP.
 _FRONTEND_INDEX_URL = "http://frontend/index.html"
-_INDEX_HTML_CACHE_TTL = 60.0  # seconds
+# 只为同一瞬间的大量请求共用一次读取（内网取一个小文件）。不能久：前端更新后，旧模板引用的代码块
+# 已不在服务器上，新访客会看到「此页面加载出错」；原为 60 秒，自动刷新一次拿到的还是旧模板（2026-12-21）。
+_INDEX_HTML_CACHE_TTL = 2.0  # seconds
 # Keyed by shell suffix ("" / ".zh-Hant" / ".en") → (fetched_at, html).
 _index_html_cache: dict[str, tuple[float, str]] = {}
 
@@ -169,12 +171,19 @@ async def _fetch_index_html(suffix: str = "") -> str:
     if hit is not None and now - hit[0] < _INDEX_HTML_CACHE_TTL:
         return hit[1]
 
-    async with httpx.AsyncClient(timeout=5.0) as client:
-        resp = await client.get(f"http://frontend/index{suffix}.html")
-        if suffix and resp.status_code == 404:
-            resp = await client.get(_FRONTEND_INDEX_URL)
-        resp.raise_for_status()
-        html = resp.text
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.get(f"http://frontend/index{suffix}.html")
+            if suffix and resp.status_code == 404:
+                resp = await client.get(_FRONTEND_INDEX_URL)
+            resp.raise_for_status()
+            html = resp.text
+    except httpx.HTTPError as e:
+        # 前端容器正在重建：用上一份顶着，不续期，下次请求再试
+        if hit is None:
+            raise
+        logger.warning("Failed to refresh frontend index.html, serving the previous one: %s", e)
+        return hit[1]
 
     _index_html_cache[suffix] = (now, html)
     return html
