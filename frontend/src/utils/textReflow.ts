@@ -223,18 +223,23 @@ export function reflowText(raw: string): TextSegment[] {
   const reNumbered = new RegExp(`^[（(][${ORD}\\d]+[）)]`);
   const reBareNumber = new RegExp(`^[（(][${ORD}\\d]+[）)]$`);
   const reFullTitle = new RegExp(
-    `^[^\\s，。：、「」《》]+(?:卷第[${ORD}]+[上中下本末]?|[品經]第[${ORD}]+(?:之[${ORD}]+|之餘)?)$`, // i18n-exempt: CBETA 结构字面匹配
+    `^[^\\s，。：、「」《》]+(?:卷第[${ORD}]+[上中下本末]?|[品經分]第[${ORD}]+(?:之[${ORD}]+|之餘)?)$`, // i18n-exempt: CBETA 结构字面匹配
   );
   const HAS_PAUSE = /[，。；：、？！「」『』]/;
+  // 「京兆西明寺沙門〈空〉慧暉〈空〉述」「明教大師臣天息災奉〈空〉詔譯」
+  const isSureByline = (t: string): boolean =>
+    isByline(t) && /(?:沙門|三藏).*\s|奉\s*[詔敕勅制]\s*譯$/.test(t); // i18n-exempt: CBETA 署名字面匹配
   const isMidParagraph = (i: number): boolean => {
     if (!proseBuf || paraStart === i) return false;
     const prev = lines[i - 1].trim();
     const cur = lines[i].trim();
     if (/[。！？」』）]$/.test(prev)) return false;
-    // 自成一行的「（二）」、「…曰： / （一）…」、「某某經疏卷第三十五」「…四諦品第二十七」（攝頌末尾常无句号）、
-    // 「京兆西明寺沙門〈空〉慧暉〈空〉述」：形状已足够确定，仍按标题/署名走
-    if (reBareNumber.test(cur) || (reNumbered.test(cur) && /：$/.test(prev)) || reFullTitle.test(cur)) return false;
-    if (/(?:沙門|三藏).*\s/.test(cur) && isByline(cur)) return false; // i18n-exempt: CBETA 署名字面匹配
+    // 解析器只在 <p> 前写空行，标题/署名/列表条目前面没有，会紧贴在上一段末行后面，而那一行未必有
+    // 句末标点（攝頌、落款、「…如：」）。所以形状足够确定的、以及自身无标点且其后就是空行的
+    // （正文段的末行几乎都带句末标点），仍按标题/署名走。
+    if (nextIsBlank(i + 1) && cur.length > 1 && !HAS_PAUSE.test(cur) && !/^[^（]*）/.test(cur)) return false;
+    if (reBareNumber.test(cur) || (reNumbered.test(cur) && /：$/.test(prev))) return false;
+    if (reFullTitle.test(cur) || isSureByline(cur)) return false;
     // 上一行有句读而没说完 → 本行是它的下文
     if (HAS_PAUSE.test(prev)) return true;
     // 无句读的古籍：上一行、本行都是等宽的满行且下面还连着，才算同一段。
@@ -250,7 +255,8 @@ export function reflowText(raw: string): TextSegment[] {
     paraStart === i &&
     !nextIsBlank(i + 1) &&
     HAS_PAUSE.test(lines[i + 1]) &&
-    !reFullTitle.test(lines[i].trim());
+    !reFullTitle.test(lines[i].trim()) &&
+    !isSureByline(lines[i].trim());
 
   const joinLines = (i: number, end: number): { text: string; offsets: number[] } => {
     const first = trimmedOf(i);
@@ -355,7 +361,9 @@ export function reflowText(raw: string): TextSegment[] {
       }
     }
 
-    if (!inParagraph && isSection(trimmed)) {
+    // 语录、文集里独立一行的分类标题「記」「疏」（空行之后又连着下文的「疏 / 云…」是正文）
+    const isLoneLabel = /^[記疏]$/.test(trimmed) && (paraStart !== i || nextIsBlank(i + 1)); // i18n-exempt: CBETA 结构字面匹配
+    if (!inParagraph && (isSection(trimmed) || isLoneLabel)) {
       flushProse();
       segments.push({ type: "section", text: trimmed, offsets: tOffsets });
       continue;
@@ -383,6 +391,9 @@ export function reflowText(raw: string): TextSegment[] {
       segments.push({ type: "section", text: trimmed, offsets: tOffsets });
       continue;
     }
+
+    // 「（一）有善；」「（二）有車；」：带句读的编号条目不是标题，但每条仍另起一行
+    if (!inParagraph && reNumbered.test(trimmed)) flushProse();
 
     // Check paragraph markers
     const hasVerseMarker = /頌曰[：:]?|偈曰[：:]?/.test(trimmed);

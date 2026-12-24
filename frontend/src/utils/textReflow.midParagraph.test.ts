@@ -69,4 +69,27 @@ describe("reflowText — 真标题、真署名照旧", () => {
   it("自成一段的品题仍是标题", () => {
     expect(texts("爾時。\n\n○化城喻品第七\n本具圓明淨覺身，元非因果及根塵。\n", "section")).toEqual(["○化城喻品第七"]);
   });
+
+  it("上一行没有句末标点时，紧跟的标题不并进正文", () => {
+    // 金剛經彙纂卷二、七十空性論科攝、聖恩寺志：标题前没有空行
+    expect(texts("爾時。\n\n下節，正明所以如：\n○究竟無我分第十七\n\n直下究竟。\n", "section")).toEqual(["○究竟無我分第十七"]);
+    expect(texts("爾時。\n\n諸行無常、\n（一）緣起\n\n問：何謂。\n", "section")).toEqual(["（一）緣起"]);
+    expect(texts("爾時。\n\n康熙某年，住持沙門弘璧立石\n華嚴壇碑記\n\n蓋聞寶輪香海，\n", "byline")).toEqual(["華嚴壇碑記"]);
+  });
+
+  it("带句读的编号条目仍一条一行（四分比丘尼戒本註解）", () => {
+    const raw = "爾時。\n\n七滅諍法。\n（1）現前毘尼。\n（2）憶念毘尼。\n（3）不癡毘尼。\n";
+    expect(texts(raw, "prose")).toEqual(["爾時。", "七滅諍法。", "（1）現前毘尼。", "（2）憶念毘尼。", "（3）不癡毘尼。"]);
+  });
+
+  it("独立一行的「記」不粘到上一篇末尾", () => {
+    const segs = reflowText("爾時。\n\n欲速而落今時之行戶也。\n記\n\n大覺寺無盡燈。\n");
+    expect(segs.find((s) => s.type === "section")).toMatchObject({ text: "記" });
+    expect(structural("爾時。\n\n右承奉郎，魏承貫謹\n記\n\n")).toEqual([]);
+  });
+
+  it("署名紧接经文时不并进经文（「奉　詔譯」）", () => {
+    const raw = "經卷第三\n\n明教大師臣天息災奉　詔譯\n如是我聞：一時，佛在舍衛國。\n";
+    expect(texts(raw, "byline")).toEqual(["明教大師臣天息災奉　詔譯"]);
+  });
 });

@@ -101,3 +101,15 @@ def test_section_title_after_unpunctuated_uddana_kept():
     raw = "增壹阿含經卷第十九\n\n阿夷、法本末舍利、婆迦梨\n增壹阿含經等趣四諦品第二十七\n（一）\n\n聞如是："
     sections = [s.text for s in reflow(raw) if s.type == "section"]
     assert sections == ["增壹阿含經等趣四諦品第二十七", "（一）"]
+
+
+def test_title_after_unfinished_line_kept_and_numbered_items_one_per_line():
+    raw = "爾時。\n\n諸行無常、\n（一）緣起\n\n七滅諍法。\n（1）現前毘尼。\n（2）憶念毘尼。"
+    segs = reflow(raw)
+    assert [s.text for s in segs if s.type == "section"] == ["（一）緣起"]
+    assert [s.text for s in segs if s.type == "prose"][-2:] == ["（1）現前毘尼。", "（2）憶念毘尼。"]
+
+
+def test_imperial_byline_not_merged_into_scripture():
+    raw = "經卷第三\n\n明教大師臣天息災奉　詔譯\n如是我聞：一時，佛在舍衛國。"
+    assert [s.text for s in reflow(raw) if s.type == "byline"] == ["明教大師臣天息災奉　詔譯"]

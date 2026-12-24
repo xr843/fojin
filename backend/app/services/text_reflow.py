@@ -32,7 +32,7 @@ _ORD = "一二三四五六七八九十百千〇廿卅"
 _NUMBERED = re.compile(rf"^[（(][{_ORD}0-9]+[）)]")
 _BARE_NUMBER = re.compile(rf"^[（(][{_ORD}0-9]+[）)]$")
 _FULL_TITLE = re.compile(
-    rf"^[^\s，。：、「」《》]+(?:卷第[{_ORD}]+[上中下本末]?|[品經]第[{_ORD}]+(?:之[{_ORD}]+|之餘)?)$"
+    rf"^[^\s，。：、「」《》]+(?:卷第[{_ORD}]+[上中下本末]?|[品經分]第[{_ORD}]+(?:之[{_ORD}]+|之餘)?)$"
 )
 _HAS_PAUSE = re.compile(r"[，。；：、？！「」『』]")
 _LINE_CLOSED = re.compile(r"[。！？」』）]$")
@@ -100,6 +100,11 @@ def _is_section(line: str) -> bool:
     )
 
 
+def _is_sure_byline(line: str) -> bool:
+    """「京兆西明寺沙門　慧暉　述」「明教大師臣天息災奉　詔譯」——形状已足够确定的署名。"""
+    return _is_byline(line) and bool(re.search(r"(?:沙門|三藏).*\s|奉\s*[詔敕勅制]\s*譯$", line))
+
+
 def _is_mid_paragraph(prev: str, cur: str, nxt: str, first_paragraph: bool) -> bool:
     """本行是不是上一行没说完的下文（调用方保证两行相邻、且已有正文在攒）。
 
@@ -108,9 +113,12 @@ def _is_mid_paragraph(prev: str, cur: str, nxt: str, first_paragraph: bool) -> b
     """
     if _LINE_CLOSED.search(prev):
         return False
-    if _BARE_NUMBER.search(cur) or (_NUMBERED.search(cur) and prev.endswith("：")) or _FULL_TITLE.search(cur):
+    # 标题/署名/列表条目前没有空行，会紧贴在上一段末行后面；自身无标点且其后就是空行的，仍按标题走
+    if not nxt and len(cur) > 1 and not _HAS_PAUSE.search(cur) and not re.match(r"[^（]*）", cur):
         return False
-    if re.search(r"(?:沙門|三藏).*\s", cur) and _is_byline(cur):
+    if _BARE_NUMBER.search(cur) or (_NUMBERED.search(cur) and prev.endswith("：")):
+        return False
+    if _FULL_TITLE.search(cur) or _is_sure_byline(cur):
         return False
     if _HAS_PAUSE.search(prev):
         return True
@@ -151,7 +159,12 @@ def reflow(raw: str) -> list[Segment]:
         nxt = lines[i + 1].strip() if i + 1 < len(lines) else ""
         if para_start == i:
             # 段落首行，且同段下面是带句读的正文
-            in_paragraph = i > 0 and bool(_HAS_PAUSE.search(nxt)) and not _FULL_TITLE.search(trimmed)
+            in_paragraph = (
+                i > 0
+                and bool(_HAS_PAUSE.search(nxt))
+                and not _FULL_TITLE.search(trimmed)
+                and not _is_sure_byline(trimmed)
+            )
         else:
             in_paragraph = bool(prose_buf) and _is_mid_paragraph(lines[i - 1].strip(), trimmed, nxt, para_start == 0)
 
@@ -168,7 +181,9 @@ def reflow(raw: str) -> list[Segment]:
             flush_prose()
             segments.append(Segment("byline", trimmed))
             continue
-        if not in_paragraph and _is_section(trimmed):
+        # 语录、文集里独立一行的分类标题「記」「疏」（空行之后又连着下文的「疏 / 云…」是正文）
+        lone_label = trimmed in ("記", "疏") and (para_start != i or not nxt)
+        if not in_paragraph and (_is_section(trimmed) or lone_label):
             flush_prose()
             segments.append(Segment("section", trimmed))
             continue
@@ -176,6 +191,10 @@ def reflow(raw: str) -> list[Segment]:
             flush_prose()
             segments.append(Segment("head", trimmed))
             continue
+
+        # 带句读的编号条目（「（一）有善；」）不是标题，但每条仍另起一行
+        if not in_paragraph and _NUMBERED.search(trimmed):
+            flush_prose()
 
         has_verse_marker = bool(_VERSE_MARKER.search(trimmed))
         is_prose_marker = bool(_PROSE_MARKER.search(trimmed))
