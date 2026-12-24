@@ -80,3 +80,41 @@ def test_juan_digit_class_is_ascii_only_like_js():
     assert reflow("大方廣佛華嚴經卷第1")[0].type == "juan"
     # Fullwidth-digit juan → NOT a juan (matches JS), falls through to prose
     assert reflow("大方廣佛華嚴經卷第１")[0].type != "juan"
+
+
+def test_prose_line_ending_in_byline_word_stays_prose():
+    # 增壹阿含經卷二十九（2026-12-24 读者反馈）：硬折行断在「前記」，曾被当成署名靠右显示
+    raw = "世尊告曰：「舍利弗比丘神力最大。」\n\n龍王白佛言：「世尊前記\n言：『目連比丘神足第一，無過是者。』」\n\n世尊告曰："
+    segs = reflow(raw)
+    assert "byline" not in _types(segs)
+    assert any(s.text == "龍王白佛言：「世尊前記言：『目連比丘神足第一，無過是者。』」" for s in segs)
+
+
+def test_unfinished_line_mid_paragraph_stays_prose():
+    # 增壹阿含經卷二十六：「以造 / 鐵厨」
+    raw = "爾時。\n\n是時，釋\n提桓因告自在天子曰：「毘沙門今日以造\n鐵厨，與佛、比丘僧作飯食。」"
+    assert "byline" not in _types(reflow(raw))
+
+
+def test_section_title_after_unpunctuated_uddana_kept():
+    # 攝頌末尾没有句号，其下的品题不能并进正文
+    raw = "增壹阿含經卷第十九\n\n阿夷、法本末舍利、婆迦梨\n增壹阿含經等趣四諦品第二十七\n（一）\n\n聞如是："
+    sections = [s.text for s in reflow(raw) if s.type == "section"]
+    assert sections == ["增壹阿含經等趣四諦品第二十七", "（一）"]
+
+
+def test_title_after_unfinished_line_kept_and_numbered_items_one_per_line():
+    raw = "爾時。\n\n諸行無常、\n（一）緣起\n\n七滅諍法。\n（1）現前毘尼。\n（2）憶念毘尼。"
+    segs = reflow(raw)
+    assert [s.text for s in segs if s.type == "section"] == ["（一）緣起"]
+    assert [s.text for s in segs if s.type == "prose"][-2:] == ["（1）現前毘尼。", "（2）憶念毘尼。"]
+
+
+def test_imperial_byline_not_merged_into_scripture():
+    raw = "經卷第三\n\n明教大師臣天息災奉　詔譯\n如是我聞：一時，佛在舍衛國。"
+    assert [s.text for s in reflow(raw) if s.type == "byline"] == ["明教大師臣天息災奉　詔譯"]
+
+
+def test_numbered_items_closed_by_semicolon_stay_on_own_lines():
+    segs = reflow("爾時。\n\n略有四種。\n（一）有善；\n（二）有車；\n（三）有螺；")
+    assert [s.text for s in segs if s.type == "prose"][-3:] == ["（一）有善；", "（二）有車；", "（三）有螺；"]

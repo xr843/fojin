@@ -104,12 +104,12 @@ export function reflowText(raw: string): TextSegment[] {
 
   const isJuan = (line: string): boolean => {
     // 卷标题: e.g. "佛說長阿含經卷第一", "大般若波羅蜜多經卷第二"
-    return /卷第?[一二三四五六七八九十百千\d]+/.test(line) && line.length <= 25 && !/[，。]/.test(line);
+    return /卷第?[一二三四五六七八九十百千\d]+/.test(line) && line.length <= 25 && !/[，。：「」『』？！]/.test(line);
   };
 
   const isByline = (line: string): boolean => {
     // 译者署名: e.g. "後秦弘始年佛陀耶舍共竺佛念譯", "長安釋僧肇述"
-    return /[譯译述撰注疏記造]$/.test(line) && line.length <= 25 && !/[，。；]/.test(line);
+    return /[譯译述撰注疏記造]$/.test(line) && line.length >= 2 && line.length <= 25 && !/[，。；「」『』？！]|：$|[言曰云]：/.test(line);
   };
 
   // CBETA 把长署名硬折成两三行：「姚秦罽賓三藏佛陀耶舍 / 共竺佛念等譯」「後秦北印度三藏 /
@@ -133,7 +133,7 @@ export function reflowText(raw: string): TextSegment[] {
   const isSection = (line: string): boolean => {
     // 品名/章节: e.g. "（一）第一分初大本經第一", "大緣方便經第二"
     // Starts with （number） or contains 品第/分第/經第
-    if (/^[（(][一二三四五六七八九十\d]+[）)]/.test(line)) return true;
+    if (/^[（(][一二三四五六七八九十\d]+[）)]/.test(line)) return !/[，。；]/.test(line);
     if (/[品分經]第[一二三四五六七八九十百\d]+/.test(line) && line.length <= 20 && !/[，。]/.test(line)) return true;
     return false;
   };
@@ -213,6 +213,51 @@ export function reflowText(raw: string): TextSegment[] {
     return tailOk && (a + b).length <= 30 && reSectionEnd.test(a + b);
   };
 
+  // ── 正文行的保护（2026-12-24 读者反馈，增壹阿含經卷二十九）──────────────────────────
+  // CBETA 按原书版面硬折行，正文行可能恰好断在「記／譯／造」等字上：「龍王白佛言：「世尊前記 /
+  // 言：『目連比丘神足第一…』」」—— 上面几条规则只看行内字形，会把它当署名（靠右、灰字）、
+  // 卷题或品题，一段话被拦腰切成三截。
+  // 解析器只在 <p> 前写空行（全藏 270 万段实测 99%），所以「空行起头、至下一空行为止」就是一段：
+  // 段内未说完的行，不管长什么样都是正文。
+  let paraStart = 0; // 当前行所在段的首行下标，主循环逐行维护；0 = 开头第一段（经题/署名区，或引文抽屉里半截起头的段）
+  const reNumbered = new RegExp(`^[（(][${ORD}\\d]+[）)]`);
+  const reBareNumber = new RegExp(`^[（(][${ORD}\\d]+[）)]$`);
+  const reFullTitle = new RegExp(
+    `^[^\\s，。：、「」《》]+(?:卷第[${ORD}]+[上中下本末]?|[品經分]第[${ORD}]+(?:之[${ORD}]+|之餘)?)$`, // i18n-exempt: CBETA 结构字面匹配
+  );
+  const HAS_PAUSE = /[，。；：、？！「」『』]/;
+  // 「京兆西明寺沙門〈空〉慧暉〈空〉述」「明教大師臣天息災奉〈空〉詔譯」
+  const isSureByline = (t: string): boolean =>
+    isByline(t) && /(?:沙門|三藏).*\s|奉\s*[詔敕勅制]\s*譯$/.test(t); // i18n-exempt: CBETA 署名字面匹配
+  const isMidParagraph = (i: number): boolean => {
+    if (!proseBuf || paraStart === i) return false;
+    const prev = lines[i - 1].trim();
+    const cur = lines[i].trim();
+    if (/[。！？」』）]$/.test(prev)) return false;
+    // 解析器只在 <p> 前写空行，标题/署名/列表条目前面没有，会紧贴在上一段末行后面，而那一行未必有
+    // 句末标点（攝頌、落款、「…如：」）。所以形状足够确定的、以及自身无标点且其后就是空行的
+    // （正文段的末行几乎都带句末标点），仍按标题/署名走。
+    if (nextIsBlank(i + 1) && cur.length > 1 && !HAS_PAUSE.test(cur) && !/^[^（]*）/.test(cur)) return false;
+    if (reBareNumber.test(cur) || (reNumbered.test(cur) && /：$/.test(prev))) return false;
+    if (reFullTitle.test(cur) || isSureByline(cur)) return false;
+    // 上一行有句读而没说完 → 本行是它的下文
+    if (HAS_PAUSE.test(prev)) return true;
+    // 无句读的古籍：上一行、本行都是等宽的满行且下面还连着，才算同一段。
+    // 目录、音义里短标题一行行连排（「䓑沙王五願經 / 慧琳撰」），不能算。
+    if (paraStart === 0 || (/沙門|三藏/.test(cur) && isByline(cur))) return false; // i18n-exempt: CBETA 署名字面匹配
+    return (
+      !nextIsBlank(i + 1) && prev.length >= 15 && Math.abs(prev.length - cur.length) <= 1 && !/\s/.test(prev + cur)
+    );
+  };
+  // 段落首行，且同段下面是带句读的正文：「疏 / 「心性既一」下…」「又有四種請問記 / 論，能斷所疑…」
+  const isParagraphLead = (i: number): boolean =>
+    i > 0 &&
+    paraStart === i &&
+    !nextIsBlank(i + 1) &&
+    HAS_PAUSE.test(lines[i + 1]) &&
+    !reFullTitle.test(lines[i].trim()) &&
+    !isSureByline(lines[i].trim());
+
   const joinLines = (i: number, end: number): { text: string; offsets: number[] } => {
     const first = trimmedOf(i);
     let text = first.text;
@@ -258,6 +303,8 @@ export function reflowText(raw: string): TextSegment[] {
       continue;
     }
 
+    if (i > 0 && lines[i - 1].trim() === "") paraStart = i;
+
     // Track non-empty lines
     lastNonEmptyLine = trimmed;
     if (firstNonEmptyIdx < 0) firstNonEmptyIdx = i;
@@ -287,14 +334,17 @@ export function reflowText(raw: string): TextSegment[] {
       }
     }
 
+    // 段落里还没说完的行：不做任何标题/署名判定，直接走正文
+    const inParagraph = isMidParagraph(i) || isParagraphLead(i);
+
     // Structural elements: head, juan, byline, section
-    if (isJuan(trimmed)) {
+    if (!inParagraph && isJuan(trimmed)) {
       flushProse();
       segments.push({ type: "juan", text: trimmed, offsets: tOffsets });
       continue;
     }
 
-    if (isByline(trimmed)) {
+    if (!inParagraph && isByline(trimmed)) {
       flushProse();
       segments.push({ type: "byline", text: trimmed, offsets: tOffsets });
       continue;
@@ -311,13 +361,15 @@ export function reflowText(raw: string): TextSegment[] {
       }
     }
 
-    if (isSection(trimmed)) {
+    // 语录、文集里独立一行的分类标题「記」「疏」（空行之后又连着下文的「疏 / 云…」是正文）
+    const isLoneLabel = /^[記疏]$/.test(trimmed) && (paraStart !== i || nextIsBlank(i + 1)); // i18n-exempt: CBETA 结构字面匹配
+    if (!inParagraph && (isSection(trimmed) || isLoneLabel)) {
       flushProse();
       segments.push({ type: "section", text: trimmed, offsets: tOffsets });
       continue;
     }
 
-    if (isHead(trimmed, relIdx)) {
+    if (!inParagraph && isHead(trimmed, relIdx)) {
       flushProse();
       segments.push({ type: "head", text: trimmed, offsets: tOffsets });
       continue;
@@ -339,6 +391,9 @@ export function reflowText(raw: string): TextSegment[] {
       segments.push({ type: "section", text: trimmed, offsets: tOffsets });
       continue;
     }
+
+    // 「（一）有善；」「（二）有車；」：带句读的编号条目不是标题，但每条仍另起一行
+    if (reNumbered.test(trimmed) && (!inParagraph || (i > 0 && /；$/.test(lines[i - 1].trim())))) flushProse();
 
     // Check paragraph markers
     const hasVerseMarker = /頌曰[：:]?|偈曰[：:]?/.test(trimmed);
