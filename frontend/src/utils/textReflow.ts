@@ -393,7 +393,7 @@ export function reflowText(raw: string): TextSegment[] {
     }
 
     // 「（一）有善；」「（二）有車；」：带句读的编号条目不是标题，但每条仍另起一行
-    if (!inParagraph && reNumbered.test(trimmed)) flushProse();
+    if (reNumbered.test(trimmed) && (!inParagraph || (i > 0 && /；$/.test(lines[i - 1].trim())))) flushProse();
 
     // Check paragraph markers
     const hasVerseMarker = /頌曰[：:]?|偈曰[：:]?/.test(trimmed);

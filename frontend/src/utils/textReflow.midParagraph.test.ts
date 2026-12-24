@@ -82,6 +82,11 @@ describe("reflowText — 真标题、真署名照旧", () => {
     expect(texts(raw, "prose")).toEqual(["爾時。", "七滅諍法。", "（1）現前毘尼。", "（2）憶念毘尼。", "（3）不癡毘尼。"]);
   });
 
+  it("以「；」收尾的编号条目同样一条一行", () => {
+    const raw = "爾時。\n\n略有四種。\n（一）有善；\n（二）有車；\n（三）有螺；\n";
+    expect(texts(raw, "prose").slice(-3)).toEqual(["（一）有善；", "（二）有車；", "（三）有螺；"]);
+  });
+
   it("独立一行的「記」不粘到上一篇末尾", () => {
     const segs = reflowText("爾時。\n\n欲速而落今時之行戶也。\n記\n\n大覺寺無盡燈。\n");
     expect(segs.find((s) => s.type === "section")).toMatchObject({ text: "記" });

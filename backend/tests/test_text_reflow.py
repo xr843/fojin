@@ -113,3 +113,8 @@ def test_title_after_unfinished_line_kept_and_numbered_items_one_per_line():
 def test_imperial_byline_not_merged_into_scripture():
     raw = "經卷第三\n\n明教大師臣天息災奉　詔譯\n如是我聞：一時，佛在舍衛國。"
     assert [s.text for s in reflow(raw) if s.type == "byline"] == ["明教大師臣天息災奉　詔譯"]
+
+
+def test_numbered_items_closed_by_semicolon_stay_on_own_lines():
+    segs = reflow("爾時。\n\n略有四種。\n（一）有善；\n（二）有車；\n（三）有螺；")
+    assert [s.text for s in segs if s.type == "prose"][-3:] == ["（一）有善；", "（二）有車；", "（三）有螺；"]

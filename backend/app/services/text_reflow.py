@@ -193,7 +193,7 @@ def reflow(raw: str) -> list[Segment]:
             continue
 
         # 带句读的编号条目（「（一）有善；」）不是标题，但每条仍另起一行
-        if not in_paragraph and _NUMBERED.search(trimmed):
+        if _NUMBERED.search(trimmed) and (not in_paragraph or (i > 0 and lines[i - 1].strip().endswith("；"))):
             flush_prose()
 
         has_verse_marker = bool(_VERSE_MARKER.search(trimmed))
