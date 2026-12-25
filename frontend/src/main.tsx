@@ -21,6 +21,7 @@ import { dropServerCanonical } from "./seo/dropServerCanonical";
 import { toSeoLang } from "./seo/langUrl";
 import { installSwUpdateHandling } from "./utils/swUpdate";
 import { installPwaInstallCapture } from "./utils/pwaInstall";
+import { installHumanPresence } from "./utils/humanPresence";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -33,6 +34,8 @@ const queryClient = new QueryClient({
 
 dropServerCanonical(window.location.pathname, toSeoLang(currentUILang(i18n)));
 installSwUpdateHandling();
+// 要在任何点击之前装好：站内点「问小津」靠这次点击证明是真人（见 utils/humanPresence.ts）
+installHumanPresence();
 // beforeinstallprompt 可能早于 React 挂载就发出，先存下来（见 utils/pwaInstall.ts）
 installPwaInstallCapture();
 installAnalyticsSignals();

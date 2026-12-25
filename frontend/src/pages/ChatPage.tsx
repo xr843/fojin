@@ -93,6 +93,7 @@ import type { TextId } from "../types/branded";
 import { useNarrowViewport } from "../hooks/useNarrowViewport";
 import { COMPOSER_SHORT_VIEWPORT_QUERY, composerAutoSize } from "./chatComposer";
 import { loadChatDraft, saveChatDraft } from "./chatDraft";
+import { mayAutoSend, onceHumanInput } from "../utils/humanPresence";
 import { MOD_KEY_LABEL, useChatShortcuts } from "../hooks/useChatShortcuts";
 import { findCopyCitations, prefetchLineHeads, textWithLineHeads } from "../utils/copyWithLineHeads";
 import { InlineCitation } from "../components/CitationPreview";
@@ -665,6 +666,18 @@ function GuestNote({ text, cta, onCta, onClose, closeLabel, warn = false, hidden
   );
 }
 
+/** 自动发问链接（带 context，或 send=1）要发的整段文字；不是这类链接时为 null。 */
+function autoSendMessage(params: URLSearchParams): string | null {
+  const q = params.get("q");
+  const context = params.get("context");
+  const source = params.get("source");
+  if (!q || (!context && params.get("send") !== "1")) return null;
+  if (!context) return q;
+  return source
+    ? `关于《${source}》中的这段经文：\n\n> ${context}\n\n${q}` // i18n-exempt — chat message payload sent to the zh RAG pipeline
+    : `关于这段经文：\n\n> ${context}\n\n${q}`; // i18n-exempt — chat message payload sent to the zh RAG pipeline
+}
+
 export default function ChatPage() {
   const navigate = useNavigate();
   // 必须声明在 loadSession / handleNewChat 之前：引用声明在自己之后的绑定会让
@@ -687,11 +700,13 @@ export default function ChatPage() {
   const [input, setInput] = useState(
     // send=1（小津气泡）与带 context 的 ?q= 都会被下面的 effect 直接发送，
     // 不能再灌进输入框，否则消息发出后草稿里还躺着一份同文。
+    // 例外：还看不出有真人在（见 utils/humanPresence.ts）就不会立刻发，先填进来给人看见。
     // 都没有时恢复上次没发出去的草稿（页面意外重载，见 chatDraft.ts）。
-    () =>
-      searchParams.get("context") || searchParams.get("send") === "1"
-        ? ""
-        : (searchParams.get("q") ?? loadChatDraft()),
+    () => {
+      const auto = autoSendMessage(searchParams);
+      if (auto !== null) return mayAutoSend() ? "" : auto;
+      return searchParams.get("q") ?? loadChatDraft();
+    },
   );
   useEffect(() => saveChatDraft(input), [input]);
   // 外部入口（fojin.ai 祖师目录的「依此宗风提问」）用 ?master=<id> 带上宗风。只在挂载时
@@ -1862,27 +1877,31 @@ export default function ChatPage() {
 
   // Handle pre-filled message from URL params (e.g. from "Ask XiaoJin" button on reader page)
   useEffect(() => {
-    const q = searchParams.get("q");
-    const context = searchParams.get("context");
-    const source = searchParams.get("source");
     // 自动发送只认两种显式意图：带 context（阅读页「问小津」）和 send=1
     // （首页小津气泡——用户在气泡里已经按过回车，落地再要他点一次等于吞掉
     // 那次回车）。裸 ?q= 仍然只填不发，由上面 input 的 useState 初值消费——
     // 那种 URL 会被收藏分享，自动发送等于每打开一次烧一次配额。别在这儿
     // setInput：react-hooks/set-state-in-effect 会红（实测），而且多绕一帧。
-    const send = searchParams.get("send") === "1";
-    if (!q || (!context && !send) || autoSentRef.current || waitForMasters) return;
+    const msg = autoSendMessage(searchParams);
+    if (msg === null || autoSentRef.current) return;
 
-    autoSentRef.current = true;
-    // 发送前把参数从 URL 抹掉：send=1 的链接刷新/回退时不该重发重扣配额。
-    setSearchParams({}, { replace: true });
-
-    const msg = context
-      ? source
-        ? `关于《${source}》中的这段经文：\n\n> ${context}\n\n${q}` // i18n-exempt — chat message payload sent to the zh RAG pipeline
-        : `关于这段经文：\n\n> ${context}\n\n${q}` // i18n-exempt — chat message payload sent to the zh RAG pipeline
-      : q;
-    handleSendMessage(msg);
+    const consume = (andSend: boolean) => {
+      autoSentRef.current = true;
+      // 发送前把参数从 URL 抹掉：send=1 的链接刷新/回退时不该重发重扣配额。
+      setSearchParams({}, { replace: true });
+      if (andSend) void handleSendMessage(msg);
+    };
+    if (!mayAutoSend()) {
+      // 凭空打开的链接（爬虫就是这样进来的）：问题已填在输入框里，等第一次真人输入再发。
+      // 那一下若落在输入区，说明人要自己改或自己按发送——交给他，不抢着发：
+      // 抢发会让紧跟着的点击落到刚变成「停止」的按钮上。
+      return onceHumanInput((e) => {
+        if (e.target instanceof Element && e.target.closest(".chat-input-shell")) consume(false);
+        // 祖师列表还没到：已经知道有人在了，列表一到这个 effect 重跑就发
+        else if (!waitForMasters) consume(true);
+      });
+    }
+    if (!waitForMasters) consume(true);
   }, [searchParams, setSearchParams, handleSendMessage, waitForMasters]);
 
   /** 去配 Key。带上来源与当前会话，好让 /profile 给出一个能真正返回原会话的按钮 ——
