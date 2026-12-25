@@ -7,6 +7,7 @@ import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter, useLocation } from "react-router";
 import { message } from "antd";
 import ChatPage from "./ChatPage";
+import { noteInput, resetHumanPresence } from "../utils/humanPresence";
 import { markSessionExpired, useAuthStore } from "../stores/authStore";
 import { uploadChatAttachment } from "../api/chatAttachments";
 import { fetchChatModels } from "../api/chatModels";
@@ -131,7 +132,14 @@ function renderPage(entry = "/chat", injected?: QueryClient) {
   );
 }
 
+/** 一次真人输入。jsdom 派发的事件 isTrusted 恒为 false，只能直接喂给 noteInput。 */
+const humanInput = (target: EventTarget | null = document.body, type = "pointermove") =>
+  noteInput({ isTrusted: true, target, type });
+
 beforeEach(() => {
+  // 默认是「在站内点过来的」：点击本身就是真人输入，自动发问立即发
+  resetHumanPresence();
+  humanInput();
   vi.mocked(getRandomHotQuestions).mockResolvedValue({ questions: CARDS });
   vi.mocked(getHotQuestions).mockResolvedValue({ questions: ["什么是四圣谛？"] });
   vi.mocked(getMasters).mockResolvedValue(MASTERS);
@@ -2188,6 +2196,73 @@ describe("?q= 深链的发送契约", () => {
     expect(sent[0]).toContain("> 色即是空");
     expect(sent[0]).toContain("这段怎么解？");
     expect(screen.getByTestId("loc").textContent).toBe("/chat");
+  });
+});
+
+describe("凭空打开自动发问链接（2026-12-25 爬虫逐个打开，每开一次就真问一遍模型）", () => {
+  const URL_CTX = "/chat?q=" + encodeURIComponent("出自哪部经？") + "&context=" + encodeURIComponent("色即是空");
+  const sent: Array<[string, string | null | undefined]> = [];
+  beforeEach(() => {
+    resetHumanPresence();
+    sent.length = 0;
+    vi.mocked(sendChatMessageStream).mockImplementation(async (m, _s, mid) => { sent.push([m, mid]); });
+  });
+  const box = (c: HTMLElement) => c.querySelector<HTMLTextAreaElement>(".chat-input-shell textarea")!;
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 80)); });
+
+  it.each([URL_CTX, "/chat?q=" + encodeURIComponent("出自哪部经？") + "&send=1"])(
+    "没有真人动作就不发，问题填在输入框里：%s", async (url) => {
+      const { container } = renderPage(url);
+      await settle();
+      expect(sent).toEqual([]);
+      expect(box(container).value).toContain("出自哪部经？");
+    });
+
+  it("第一次真人动作就发，只发一次，输入框清空、参数抹掉", async () => {
+    const { container } = renderPage(URL_CTX);
+    await settle();
+    act(() => humanInput());
+    act(() => humanInput());
+    await waitFor(() => expect(sent.length).toBe(1));
+    await settle();
+    expect(sent.length).toBe(1);
+    expect(sent[0][0]).toContain("> 色即是空");
+    expect(box(container).value).toBe("");
+    expect(screen.getByTestId("loc").textContent).toBe("/chat");
+  });
+
+  it("第一下落在输入区：交给用户自己改、自己发，不抢发", async () => {
+    const { container } = renderPage(URL_CTX);
+    await settle();
+    act(() => humanInput(box(container), "pointerdown"));
+    act(() => humanInput());
+    await settle();
+    expect(sent).toEqual([]);
+    expect(box(container).value).toContain("色即是空");
+  });
+
+  it("祖师列表还没到时：动作先记下，列表到了带着宗风发；落在输入区则不发", async () => {
+    let resolveMasters!: (v: typeof MASTERS) => void;
+    const pending = () => vi.mocked(getMasters).mockReturnValue(new Promise((r) => { resolveMasters = r; }));
+    pending();
+    const first = renderPage(URL_CTX + "&master=huineng");
+    await settle();
+    act(() => humanInput());
+    await settle();
+    expect(sent).toEqual([]);
+    await act(async () => { resolveMasters(MASTERS); });
+    await waitFor(() => expect(sent.map((x) => x[1])).toEqual(["huineng"]));
+    first.unmount();
+
+    resetHumanPresence();
+    sent.length = 0;
+    pending();
+    const { container } = renderPage(URL_CTX + "&master=huineng");
+    await settle();
+    act(() => humanInput(box(container), "pointerdown"));
+    await act(async () => { resolveMasters(MASTERS); });
+    await settle();
+    expect(sent).toEqual([]);
   });
 });
 
