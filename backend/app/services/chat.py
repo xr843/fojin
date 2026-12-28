@@ -1367,6 +1367,8 @@ async def send_message_stream(
                 )
                 if yielded or retried or not transient:
                     raise
+                if isinstance(exc, httpx.TimeoutException) and u == api_url and len(attempts) > 1:
+                    raise   # 已经白等了一次超时，有备用线路就直接换，不让读者再等一轮
                 retried = True
                 logger.warning(
                     "LLM stream transient failure (%s, status=%s); retrying %s/%s once after %.1fs",

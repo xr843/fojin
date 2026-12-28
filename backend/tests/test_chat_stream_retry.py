@@ -201,13 +201,23 @@ def _fallback_configured(monkeypatch):
 @pytest.mark.parametrize("failures", [
     [_http_status_error(402)],                                   # 余额用完：不重试，直接换
     [_http_status_error(503), _http_status_error(503)],          # 上游故障：先重试一次再换
-    [httpx.ConnectTimeout("x"), httpx.ConnectTimeout("x")],
+    [httpx.ReadTimeout("x")],                                    # 超时：已白等一轮，直接换
 ])
 async def test_platform_request_is_served_by_fallback(_fallback_configured, failures):
     events, calls = await _run([*failures, ["备用", "作答"]], is_byok=False)
     assert "".join(e["content"] for e in events if e["type"] == "token") == "备用作答"
     assert not [e for e in events if e["type"] == "error"]
     assert len(calls) == len(failures) + 1
+
+
+@pytest.mark.parametrize("missing", ["llm_fallback_api_url", "llm_fallback_api_key", "llm_fallback_model"])
+def test_fallback_needs_all_three_settings(_fallback_configured, monkeypatch, missing):
+    from app.config import settings
+    from app.services.llm_client import _resolve_fallback_llm_config
+
+    assert _resolve_fallback_llm_config() is not None
+    monkeypatch.setattr(settings, missing, "")
+    assert _resolve_fallback_llm_config() is None
 
 
 @pytest.mark.anyio
