@@ -113,7 +113,7 @@ jobs:
         # PYSEC-2026-196 (pip 26.1.1 console_scripts path traversal, fix in 26.1.2):
         #   same runner-level scope as above; FoJin doesn't run `pip install` on
         #   untrusted entry-point packages. Waive until toolcache ships 26.1.2.
-        # CVE-2026-137940 (pillow 13.0.0): 除零崩溃只在 ImageMath 的整数除/取模里，本项目只用
+        # CVE-2026-137940 (pillow 13.0.0): INT32_MIN 除以 -1 的溢出，只在 ImageMath 的整数除/取模里，本项目只用
         # Image/ImageDraw/ImageFont 画分享卡，不用 ImageMath；上游暂无修复版，出了就升级并删掉这条。
         run: pip-audit --desc --ignore-vuln CVE-2026-4539 --ignore-vuln CVE-2026-3219 --ignore-vuln CVE-2026-6357 --ignore-vuln PYSEC-2026-196 --ignore-vuln CVE-2026-137940
 
