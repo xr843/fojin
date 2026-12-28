@@ -41,6 +41,13 @@ vi.mock("antd", async () => {
   };
 });
 
+const { readSessionCopy, saveSessionCopy, removeSessionCopy } = vi.hoisted(() => ({
+  readSessionCopy: vi.fn(), saveSessionCopy: vi.fn(), removeSessionCopy: vi.fn(),
+}));
+vi.mock("../utils/sessionCopies", () => ({
+  readSessionCopy, saveSessionCopy, removeSessionCopy, clearSessionCopies: vi.fn(),
+}));
+
 vi.mock("../api/client", async () => {
   const actual = await vi.importActual<typeof import("../api/client")>("../api/client");
   return {
@@ -1303,6 +1310,70 @@ describe("会话与 URL", () => {
       expect(vi.mocked(getChatSessionMessages)).toHaveBeenCalledWith(3, 1, 50);
     });
     expect(await screen.findByText("色即是空怎么讲")).toBeInTheDocument();
+  });
+
+  describe("本机留的那一份", () => {
+    const msg = (id: number, content: string) => ({ id, role: "user" as const, content, sources: null, created_at: "2026-12-01T00:00:00Z" });
+    const COPY = { messages: [msg(1, "上次看过的问题")], hasOlder: false };
+    const page = (...messages: ReturnType<typeof msg>[]) => ({ total: messages.length, page: 1, size: 50, messages });
+    const deferred = <T,>() => {
+      let resolve!: (v: T) => void; let reject!: (e: unknown) => void;
+      const promise = new Promise<T>((a, b) => { resolve = a; reject = b; });
+      return { promise, resolve, reject };
+    };
+    beforeEach(() => { readSessionCopy.mockReset().mockResolvedValue(COPY); saveSessionCopy.mockReset(); removeSessionCopy.mockReset(); });
+    afterEach(() => { readSessionCopy.mockReset(); });
+
+    it("服务器还没回应就先显示，回应到了换成最新的", async () => {
+      const net = deferred<ReturnType<typeof page>>();
+      vi.mocked(getChatSessionMessages).mockReturnValue(net.promise);
+      renderPage("/chat?s=3");
+      expect(await screen.findByText("上次看过的问题")).toBeInTheDocument();
+      await act(async () => { net.resolve(page(msg(1, "上次看过的问题"), msg(2, "后来又问的"))); });
+      expect(await screen.findByText("后来又问的")).toBeInTheDocument();
+    });
+
+    it("服务器一直连不上：保留副本并说明可能不是最新", async () => {
+      vi.mocked(getChatSessionMessages).mockRejectedValue(Object.assign(new Error("timeout"), { code: "ECONNABORTED" }));
+      renderPage("/chat?s=3");
+      expect(await screen.findByText("上次看过的问题")).toBeInTheDocument();
+      await waitFor(() => expect(vi.mocked(message.info)).toHaveBeenCalled());
+      expect(screen.getByText("上次看过的问题")).toBeInTheDocument();
+      expect(screen.getByTestId("loc").textContent).toContain("s=3");
+      expect(removeSessionCopy).not.toHaveBeenCalled();
+    });
+
+    it("会话已删（404）：副本撤下并删掉", async () => {
+      const net = deferred<ReturnType<typeof page>>();
+      vi.mocked(getChatSessionMessages).mockReturnValue(net.promise);
+      renderPage("/chat?s=3");
+      expect(await screen.findByText("上次看过的问题")).toBeInTheDocument();
+      await act(async () => { net.reject({ response: { status: 404 } }); });
+      await waitFor(() => expect(screen.queryByText("上次看过的问题")).not.toBeInTheDocument());
+      expect(removeSessionCopy).toHaveBeenCalledWith(expect.any(Number), 3);
+    });
+
+    it("先点的会话迟到，不能盖掉后点的", async () => {
+      readSessionCopy.mockResolvedValue(null);
+      const slow = deferred<ReturnType<typeof page>>();
+      vi.mocked(getChatSessionMessages).mockImplementation((id: number) => (id === 1 ? slow.promise : Promise.resolve(page(msg(20, "第二个会话")))));
+      const { container } = renderPage();
+      await waitFor(() => expect(screen.getByText("会话 2")).toBeInTheDocument());
+      const row = (n: number) => [...container.querySelectorAll<HTMLElement>(".chat-session-row")].find((el) => el.textContent?.includes(`会话 ${n}`))!;
+      fireEvent.click(row(1));
+      fireEvent.click(row(2));
+      expect(await screen.findByText("第二个会话")).toBeInTheDocument();
+      await act(async () => { slow.resolve(page(msg(10, "第一个会话"))); });
+      expect(screen.getByText("第二个会话")).toBeInTheDocument();
+      expect(screen.queryByText("第一个会话")).not.toBeInTheDocument();
+    });
+
+    it("读到最新内容后存一份", async () => {
+      readSessionCopy.mockResolvedValue(null);
+      renderPage("/chat?s=3");
+      expect(await screen.findByText("色即是空怎么讲")).toBeInTheDocument();
+      await waitFor(() => expect(saveSessionCopy).toHaveBeenCalledWith(expect.any(Number), 3, [expect.objectContaining({ id: 99 })], false));
+    });
   });
 
   // 旧链接（会话已删 / 本就不属于自己，后端 403/404）不该在进页面时糊一脸报错。
