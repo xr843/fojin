@@ -1105,14 +1105,18 @@ export default function ChatPage() {
   // 「当前画面」的代次：发新问题、切会话、新建对话都 +1。断流找回是异步的，
   // 找回时代次已变（用户已经在看别的）就不能再用找回结果覆盖页面。
   const viewEpochRef = useRef(0);
+  // 「画面上实际显示的」是哪一代。点开别的会话时代次立刻 +1，但要等内容真的换上来才算换了画面；
+  // 没加载出来时画面还是原来那个对话，它迟到的会话号仍要认，否则下一问会另开一个会话。
+  const shownEpochRef = useRef(0);
   const bumpViewEpoch = useCallback(() => {
     viewEpochRef.current += 1;
     return viewEpochRef.current;
   }, []);
 
   // 本机副本只存两种确定完整的内容：服务器刚返回的，和本次正常收完的回答（copyDueRef 记下要
-  // 存到哪个会话号）。画面上出现过出错 / 停止 / 半截的回答后（liveBrokenRef）就不从画面存了。
-  const copyDueRef = useRef<number | null>(null);
+  // 存到哪个会话号）。画面上出现过出错 / 停止 / 半截的回答，或还停在旧副本上没换成最新内容时
+  // （liveBrokenRef），不从画面存。
+  const copyDueRef = useRef<{ sid: number; epoch: number } | null>(null);
   const liveBrokenRef = useRef(false);
   /** 在哪一代画面上加载过更早的消息：副本换成最新内容时，「还有更早」不能被第一页的数字改回去。 */
   const olderLoadedEpochRef = useRef(-1);
@@ -1145,6 +1149,8 @@ export default function ChatPage() {
       copy = await readSessionCopy(uid, sid);
       if (superseded()) return;
       if (copy) {
+        shownEpochRef.current = myEpoch;
+        liveBrokenRef.current = true;
         setSessionId(sid);
         syncSessionParam(sid);
         setMessages(copy.messages);
@@ -1158,6 +1164,7 @@ export default function ChatPage() {
       // 等的时候读者已经发了新问题 / 点了别的会话：迟到的结果不能盖掉画面。
       if (superseded()) return;
       const hasOlder = data.total > data.messages.length;
+      shownEpochRef.current = myEpoch;
       liveBrokenRef.current = false;
       if (uid != null) void saveSessionCopy(uid, sid, data.messages, hasOlder);
       if (olderLoadedEpochRef.current !== myEpoch) setHasOlderMessages(hasOlder);
@@ -1198,10 +1205,11 @@ export default function ChatPage() {
 
   // 一条回答正常收完后（onDone 记下会话号），等画面更新完再存。
   useEffect(() => {
-    const sid = copyDueRef.current;
-    if (sid === null || sending || !user) return;
+    const due = copyDueRef.current;
+    if (due === null || sending || !user) return;
     copyDueRef.current = null;
-    void saveSessionCopy(user.id, sid, messages, hasOlderMessages);
+    if (due.epoch !== shownEpochRef.current) return;   // 同一刻画面已换成别的会话
+    void saveSessionCopy(user.id, due.sid, messages, hasOlderMessages);
   }, [user, sending, messages, hasOlderMessages]);
 
   // 按 ?s= 恢复会话。**只在挂载后判这一次**，之后 URL 里的 s 一律视为本页面自己
@@ -1251,7 +1259,7 @@ export default function ChatPage() {
   };
 
   const handleNewChat = () => {
-    bumpViewEpoch();
+    shownEpochRef.current = bumpViewEpoch();
     liveBrokenRef.current = false;
     setSessionId(undefined);
     syncSessionParam(undefined);
@@ -1396,6 +1404,7 @@ export default function ChatPage() {
     const msg = text.trim();
     if (!msg || sending) return;
     const myEpoch = bumpViewEpoch();
+    shownEpochRef.current = myEpoch;
     const sessionIdAtSend = sessionId ?? null;
     const effectiveModelId = options?.modelOverride ?? modelId;
     const hotQuestionId = options?.hotQuestionId ?? null;
@@ -1462,6 +1471,7 @@ export default function ChatPage() {
     let tokenCount = 0;
     let sawError = false;
     let savedSessionId = sessionId;
+    let savedOnServer = false;
     let streamStats: StreamStats | null = null;
     // 断流后正在回库里找已生成的回答：期间气泡保持「生成中」，onDone 不得把它改成失败
     let recovering = false;
@@ -1602,6 +1612,7 @@ export default function ChatPage() {
         // production feedback rate is currently zero.
         // 旧 id 先捕获进 updater 的闭包再改活变量：updater 是延后执行的，
         // 若先改了活变量，它会去找一个还不存在的 id。
+        savedOnServer = true;
         const placeholderId = liveAssistantId;
         liveAssistantId = realId;
         setMessages((prev) =>
@@ -1612,7 +1623,7 @@ export default function ChatPage() {
         savedSessionId = newSessionId;
         if (!sessionId) {
           // 等会话号的时候读者可能已点开别的会话：那时改会话号，下一问就会发进错的会话。
-          if (viewEpochRef.current === myEpoch) {
+          if (shownEpochRef.current === myEpoch) {
             setSessionId(newSessionId);
             syncSessionParam(newSessionId);
           }
@@ -1627,7 +1638,7 @@ export default function ChatPage() {
       },
       onError: (errMsg: string, code?: string) => {
         sawError = true;
-        if (viewEpochRef.current === myEpoch) liveBrokenRef.current = true;
+        if (shownEpochRef.current === myEpoch) liveBrokenRef.current = true;
         // mid_stream 与 no_token 必须分开：后者前端已能自愈（转失败哨兵 + 给出
         // 重试按钮），前者留下的是一段看似完整的半截答案 —— 没有失败标记、没有
         // 重试按钮，而分享/复制照常可用。分开记才知道真正要修的那部分占多少。
@@ -1745,9 +1756,10 @@ export default function ChatPage() {
         abortRef.current = null;
         setStreamingId(0);
         setSending(false);
-        if (tokenCount === 0 && viewEpochRef.current === myEpoch) liveBrokenRef.current = true;
-        if (!sawError && !liveBrokenRef.current && savedSessionId && viewEpochRef.current === myEpoch) {
-          copyDueRef.current = savedSessionId;
+        // savedOnServer（收到过真实的消息编号）才算正常收完：连接无声断开时不会报错，但那是半截回答。
+        if (shownEpochRef.current === myEpoch) {
+          if (sawError || !savedOnServer) liveBrokenRef.current = true;
+          else if (!liveBrokenRef.current && savedSessionId) copyDueRef.current = { sid: savedSessionId, epoch: myEpoch };
         }
         // 流结束了，却既没有 error 帧也没有任何 token —— 后端发了个光秃秃的 done。
         // 下面那段兜底会把气泡转成失败哨兵，但服务端不会为此留下任何痕迹，

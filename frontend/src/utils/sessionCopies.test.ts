@@ -28,6 +28,6 @@ describe("mergeFreshIntoCopy：副本换成服务器最新内容", () => {
   it("已加载的更早消息保留在前面，不重复", () => {
     const prev = [m(1, "很早"), ...shown];
     const out = mergeFreshIntoCopy(prev, shown, [m(11, "乙"), m(12, "丙")]);
-    expect(out.map((x) => x.id)).toEqual([1, 11, 12]);
+    expect(out.map((x) => x.id)).toEqual([1, 10, 11, 12]);   // 10 已不在最新一页里，中间不能缺
   });
 });

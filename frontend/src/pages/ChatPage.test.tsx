@@ -1396,8 +1396,48 @@ describe("会话与 URL", () => {
       expect(await screen.findByText("第二个会话")).toBeInTheDocument();
       await waitFor(() => expect(screen.getByTestId("loc").textContent).toContain("s=2"));
       saveSessionCopy.mockClear();
-      await act(async () => { cb.onSessionId?.(4242); cb.onToken("答"); cb.onDone(); });
+      await act(async () => { cb.onSessionId?.(4242); cb.onToken("答"); cb.onMessageId?.(702); cb.onDone(); });
       expect(screen.getByTestId("loc").textContent).toContain("s=2");
+      expect(saveSessionCopy).not.toHaveBeenCalled();
+    });
+
+    it("点开的会话没加载出来：画面还是新对话，追问接着它，不另开会话", async () => {
+      type Cb = Parameters<typeof sendChatMessageStream>[3];
+      let cb!: Cb;
+      const sentTo: unknown[] = [];
+      vi.mocked(sendChatMessageStream).mockImplementation(async (...args) => { cb = args[3]; sentTo.push(args[1]); });
+      readSessionCopy.mockResolvedValue(null);
+      const net = deferred<ReturnType<typeof page>>();
+      vi.mocked(getChatSessionMessages).mockReturnValue(net.promise);
+      const { container } = renderPage();
+      await waitFor(() => expect(screen.getByText("会话 2")).toBeInTheDocument());
+      const ask = (q: string) => {
+        const box = container.querySelector("textarea")!;
+        fireEvent.change(box, { target: { value: q } });
+        fireEvent.keyDown(box, { key: "Enter" });
+      };
+      ask("新对话的问题");
+      await waitFor(() => expect(cb).toBeTruthy());
+      fireEvent.click([...container.querySelectorAll<HTMLElement>(".chat-session-row")].find((el) => el.textContent?.includes("会话 2"))!);
+      await act(async () => { cb.onSessionId?.(4242); });
+      await act(async () => { net.reject(Object.assign(new Error("timeout"), { code: "ECONNABORTED" })); });
+      await act(async () => { cb.onToken("答"); cb.onMessageId?.(703); cb.onDone(); });
+      ask("追问");
+      await waitFor(() => expect(sentTo).toHaveLength(2));
+      expect(sentTo[1]).toBe(4242);
+    });
+
+    it("连接无声断开（没收到消息编号）的半截回答不存", async () => {
+      type Cb = Parameters<typeof sendChatMessageStream>[3];
+      let cb!: Cb;
+      vi.mocked(sendChatMessageStream).mockImplementation(async (...args) => { cb = args[3]; });
+      const { container } = renderPage();
+      await waitFor(() => expect(container.querySelector("textarea")).toBeTruthy());
+      const box = container.querySelector("textarea")!;
+      fireEvent.change(box, { target: { value: "问" } });
+      fireEvent.keyDown(box, { key: "Enter" });
+      await waitFor(() => expect(cb).toBeTruthy());
+      await act(async () => { cb.onSessionId?.(77); cb.onToken("半截"); cb.onDone(); });
       expect(saveSessionCopy).not.toHaveBeenCalled();
     });
 
@@ -1414,7 +1454,7 @@ describe("会话与 URL", () => {
       };
       ask("第一问");
       await waitFor(() => expect(cb).toBeTruthy());
-      await act(async () => { cb.onSessionId?.(77); cb.onToken("完整回答"); cb.onDone(); });
+      await act(async () => { cb.onSessionId?.(77); cb.onToken("完整回答"); cb.onMessageId?.(701); cb.onDone(); });
       await waitFor(() => expect(saveSessionCopy).toHaveBeenCalledTimes(1));
       expect(saveSessionCopy.mock.calls[0][1]).toBe(77);
       expect(saveSessionCopy.mock.calls[0][2].map((m: { content: string }) => m.content)).toEqual(["第一问", "完整回答"]);

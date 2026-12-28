@@ -114,7 +114,8 @@ export function mergeFreshIntoCopy(prev: ChatMessageItem[], shown: ChatMessageIt
   if (prev === shown || fresh.length === 0) return fresh;
   const before = new Map(shown.map((m) => [m.id, m.feedback ?? null]));
   const now = new Map(prev.map((m) => [m.id, m.feedback ?? null]));
-  const older = prev.filter((m) => m.id < fresh[0].id && !before.has(m.id));
+  // 副本比最新一页旧时，它开头的几条已不在最新一页里，也算「更早」，不能丢（重复的由加载更早时去掉）。
+  const older = prev.filter((m) => m.id < fresh[0].id);
   return [
     ...older,
     ...fresh.map((m) => (now.has(m.id) && now.get(m.id) !== before.get(m.id) ? { ...m, feedback: now.get(m.id) } : m)),
