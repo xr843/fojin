@@ -44,7 +44,8 @@ vi.mock("antd", async () => {
 const { readSessionCopy, saveSessionCopy, removeSessionCopy } = vi.hoisted(() => ({
   readSessionCopy: vi.fn(), saveSessionCopy: vi.fn(), removeSessionCopy: vi.fn(),
 }));
-vi.mock("../utils/sessionCopies", () => ({
+vi.mock("../utils/sessionCopies", async () => ({
+  ...(await vi.importActual<typeof import("../utils/sessionCopies")>("../utils/sessionCopies")),
   readSessionCopy, saveSessionCopy, removeSessionCopy, clearSessionCopies: vi.fn(),
 }));
 
@@ -1366,6 +1367,61 @@ describe("会话与 URL", () => {
       await act(async () => { slow.resolve(page(msg(10, "第一个会话"))); });
       expect(screen.getByText("第二个会话")).toBeInTheDocument();
       expect(screen.queryByText("第一个会话")).not.toBeInTheDocument();
+    });
+
+    it("限流（429）是一时的：副本留着，不删", async () => {
+      vi.mocked(getChatSessionMessages).mockRejectedValue({ response: { status: 429 } });
+      renderPage("/chat?s=3");
+      expect(await screen.findByText("上次看过的问题")).toBeInTheDocument();
+      await waitFor(() => expect(vi.mocked(message.info)).toHaveBeenCalled());
+      expect(screen.getByText("上次看过的问题")).toBeInTheDocument();
+      expect(removeSessionCopy).not.toHaveBeenCalled();
+    });
+
+    // 新对话的会话号要等检索完才到；这期间点开别的会话，迟到的会话号不能改掉当前会话。
+    it("等回答时点开别的会话：迟到的会话号不改地址栏，内容也不存到新会话名下", async () => {
+      type Cb = Parameters<typeof sendChatMessageStream>[3];
+      let cb!: Cb;
+      vi.mocked(sendChatMessageStream).mockImplementation(async (...args) => { cb = args[3]; });
+      vi.mocked(getChatSessionMessages).mockResolvedValue(page(msg(20, "第二个会话")));
+      readSessionCopy.mockResolvedValue({ messages: [msg(20, "第二个会话")], hasOlder: false });
+      const { container } = renderPage();
+      await waitFor(() => expect(screen.getByText("会话 2")).toBeInTheDocument());
+      const box = container.querySelector("textarea")!;
+      fireEvent.change(box, { target: { value: "新对话的问题" } });
+      fireEvent.keyDown(box, { key: "Enter" });
+      await waitFor(() => expect(cb).toBeTruthy());
+      const row = [...container.querySelectorAll<HTMLElement>(".chat-session-row")].find((el) => el.textContent?.includes("会话 2"))!;
+      fireEvent.click(row);
+      expect(await screen.findByText("第二个会话")).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByTestId("loc").textContent).toContain("s=2"));
+      saveSessionCopy.mockClear();
+      await act(async () => { cb.onSessionId?.(4242); cb.onToken("答"); cb.onDone(); });
+      expect(screen.getByTestId("loc").textContent).toContain("s=2");
+      expect(saveSessionCopy).not.toHaveBeenCalled();
+    });
+
+    it("正常收完的回答存一份；出错的半截回答不存", async () => {
+      type Cb = Parameters<typeof sendChatMessageStream>[3];
+      let cb!: Cb;
+      vi.mocked(sendChatMessageStream).mockImplementation(async (...args) => { cb = args[3]; });
+      const { container } = renderPage();
+      await waitFor(() => expect(container.querySelector("textarea")).toBeTruthy());
+      const ask = (q: string) => {
+        const box = container.querySelector("textarea")!;
+        fireEvent.change(box, { target: { value: q } });
+        fireEvent.keyDown(box, { key: "Enter" });
+      };
+      ask("第一问");
+      await waitFor(() => expect(cb).toBeTruthy());
+      await act(async () => { cb.onSessionId?.(77); cb.onToken("完整回答"); cb.onDone(); });
+      await waitFor(() => expect(saveSessionCopy).toHaveBeenCalledTimes(1));
+      expect(saveSessionCopy.mock.calls[0][1]).toBe(77);
+      expect(saveSessionCopy.mock.calls[0][2].map((m: { content: string }) => m.content)).toEqual(["第一问", "完整回答"]);
+      ask("第二问");
+      await waitFor(() => expect(vi.mocked(sendChatMessageStream)).toHaveBeenCalledTimes(2));
+      await act(async () => { cb.onToken("只写到一半"); cb.onError("断了", "upstream_mid_stream"); cb.onDone(); });
+      expect(saveSessionCopy).toHaveBeenCalledTimes(1);
     });
 
     it("读到最新内容后存一份", async () => {

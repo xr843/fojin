@@ -11,7 +11,7 @@ import { CITATION_URL_SCHEME, injectCitationLinks, parseCitationHref } from "../
 import { localizeTitle } from "../utils/hanScript";
 import ChatRelatedTerms from "../components/ChatRelatedTerms";
 import { fetchSessionMessagesWithRetry, sessionLoadFailureKind } from "../utils/sessionLoad";
-import { readSessionCopy, removeSessionCopy, saveSessionCopy, type SessionCopy } from "../utils/sessionCopies";
+import { mergeFreshIntoCopy, readSessionCopy, removeSessionCopy, saveSessionCopy, type SessionCopy } from "../utils/sessionCopies";
 import { isNearBottom } from "../utils/scrollBottom";
 import {
   ArrowUpOutlined,
@@ -1110,6 +1110,13 @@ export default function ChatPage() {
     return viewEpochRef.current;
   }, []);
 
+  // 本机副本只存两种确定完整的内容：服务器刚返回的，和本次正常收完的回答（copyDueRef 记下要
+  // 存到哪个会话号）。画面上出现过出错 / 停止 / 半截的回答后（liveBrokenRef）就不从画面存了。
+  const copyDueRef = useRef<number | null>(null);
+  const liveBrokenRef = useRef(false);
+  /** 在哪一代画面上加载过更早的消息：副本换成最新内容时，「还有更早」不能被第一页的数字改回去。 */
+  const olderLoadedEpochRef = useRef(-1);
+
   const loadSession = useCallback(async (sid: number, silent = false, scrollTo: "top" | "bottom" = "top") => {
     const myEpoch = bumpViewEpoch();
     const superseded = () => viewEpochRef.current !== myEpoch;
@@ -1150,11 +1157,14 @@ export default function ChatPage() {
       const data = await fetching;
       // 等的时候读者已经发了新问题 / 点了别的会话：迟到的结果不能盖掉画面。
       if (superseded()) return;
-      setHasOlderMessages(data.total > data.messages.length);
+      const hasOlder = data.total > data.messages.length;
+      liveBrokenRef.current = false;
+      if (uid != null) void saveSessionCopy(uid, sid, data.messages, hasOlder);
+      if (olderLoadedEpochRef.current !== myEpoch) setHasOlderMessages(hasOlder);
       if (copy) {
-        // 读者在副本上点过赞、加载过更早的消息 → 画面已不是那份副本，保留读者的。
         const shown = copy.messages;
-        setMessages((prev) => (prev === shown ? data.messages : prev));
+        setSessionId(sid);
+        setMessages((prev) => mergeFreshIntoCopy(prev, shown, data.messages));
         return;
       }
       setSessionId(sid);
@@ -1166,7 +1176,8 @@ export default function ChatPage() {
       const kind = sessionLoadFailureKind(err);
       // copy=1：读者看到了本机那一份，不是空白。复查失败次数时两者要分开数。
       if (typeof umami !== "undefined") umami.track("chat_session_load_failed", { kind, silent: silent ? 1 : 0, copy: copy ? 1 : 0 });
-      const refused = /^http_4/.test(kind);
+      // 只认「没登录 / 无权限 / 已删除」。限流（429）、超时（408）是一时的，副本要留着。
+      const refused = kind === "http_401" || kind === "http_403" || kind === "http_404";
       if (refused && uid != null) void removeSessionCopy(uid, sid);
       if (superseded()) return;
       if (copy && !refused) {
@@ -1185,13 +1196,13 @@ export default function ChatPage() {
     }
   }, [syncSessionParam, handleMessagesScroll, scrollToBottom, bumpViewEpoch, t]);
 
-  // 画面稳定后在本机留一份当前会话，下次打开先显示它。正在生成、或末尾还是占位文字
-  // （等待中 / 请求失败）时不存 —— 存下去就成了一条假回答。
+  // 一条回答正常收完后（onDone 记下会话号），等画面更新完再存。
   useEffect(() => {
-    if (!user || !sessionId || sending || messages.length === 0) return;
-    if (messages.some((m) => m.content === THINKING_SENTINEL || m.content === REQUEST_FAILED_SENTINEL)) return;
-    void saveSessionCopy(user.id, sessionId, messages, hasOlderMessages);
-  }, [user, sessionId, sending, messages, hasOlderMessages]);
+    const sid = copyDueRef.current;
+    if (sid === null || sending || !user) return;
+    copyDueRef.current = null;
+    void saveSessionCopy(user.id, sid, messages, hasOlderMessages);
+  }, [user, sending, messages, hasOlderMessages]);
 
   // 按 ?s= 恢复会话。**只在挂载后判这一次**，之后 URL 里的 s 一律视为本页面自己
   // 写进去的，不再回头去"恢复"。
@@ -1220,10 +1231,16 @@ export default function ChatPage() {
   const loadOlderMessages = async () => {
     if (!sessionId || loadingOlder) return;
     setLoadingOlder(true);
+    const epoch = viewEpochRef.current;
     try {
       const nextPage = currentPage + 1;
       const data = await getChatSessionMessages(sessionId, nextPage, 50);
-      setMessages((prev) => [...data.messages, ...prev]);
+      if (viewEpochRef.current !== epoch) return;   // 等的时候已切到别的会话
+      olderLoadedEpochRef.current = epoch;
+      setMessages((prev) => {
+        const have = new Set(prev.map((m) => m.id));
+        return [...data.messages.filter((m) => !have.has(m.id)), ...prev];
+      });
       setCurrentPage(nextPage);
       setHasOlderMessages(nextPage * 50 < data.total);
     } catch {
@@ -1235,6 +1252,7 @@ export default function ChatPage() {
 
   const handleNewChat = () => {
     bumpViewEpoch();
+    liveBrokenRef.current = false;
     setSessionId(undefined);
     syncSessionParam(undefined);
     setMessages([]);
@@ -1443,6 +1461,7 @@ export default function ChatPage() {
     // 根本不建 session、完全不落库。只有前端知道「这一条流吐没吐过 token」。
     let tokenCount = 0;
     let sawError = false;
+    let savedSessionId = sessionId;
     let streamStats: StreamStats | null = null;
     // 断流后正在回库里找已生成的回答：期间气泡保持「生成中」，onDone 不得把它改成失败
     let recovering = false;
@@ -1590,9 +1609,13 @@ export default function ChatPage() {
         );
       },
       onSessionId: (newSessionId: number) => {
+        savedSessionId = newSessionId;
         if (!sessionId) {
-          setSessionId(newSessionId);
-          syncSessionParam(newSessionId);
+          // 等会话号的时候读者可能已点开别的会话：那时改会话号，下一问就会发进错的会话。
+          if (viewEpochRef.current === myEpoch) {
+            setSessionId(newSessionId);
+            syncSessionParam(newSessionId);
+          }
           if (user) refetchSessions();
         }
       },
@@ -1604,6 +1627,7 @@ export default function ChatPage() {
       },
       onError: (errMsg: string, code?: string) => {
         sawError = true;
+        if (viewEpochRef.current === myEpoch) liveBrokenRef.current = true;
         // mid_stream 与 no_token 必须分开：后者前端已能自愈（转失败哨兵 + 给出
         // 重试按钮），前者留下的是一段看似完整的半截答案 —— 没有失败标记、没有
         // 重试按钮，而分享/复制照常可用。分开记才知道真正要修的那部分占多少。
@@ -1721,6 +1745,10 @@ export default function ChatPage() {
         abortRef.current = null;
         setStreamingId(0);
         setSending(false);
+        if (tokenCount === 0 && viewEpochRef.current === myEpoch) liveBrokenRef.current = true;
+        if (!sawError && !liveBrokenRef.current && savedSessionId && viewEpochRef.current === myEpoch) {
+          copyDueRef.current = savedSessionId;
+        }
         // 流结束了，却既没有 error 帧也没有任何 token —— 后端发了个光秃秃的 done。
         // 下面那段兜底会把气泡转成失败哨兵，但服务端不会为此留下任何痕迹，
         // 所以这里单独记一档。sawError 拦住重复计数。
