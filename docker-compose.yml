@@ -130,6 +130,10 @@ services:
       LLM_API_URL: ${LLM_API_URL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-}
+      # 平台主模型在出第一个字之前失败时改用的备用线路；三项留空 = 不启用
+      LLM_FALLBACK_API_URL: ${LLM_FALLBACK_API_URL:-}
+      LLM_FALLBACK_API_KEY: ${LLM_FALLBACK_API_KEY:-}
+      LLM_FALLBACK_MODEL: ${LLM_FALLBACK_MODEL:-}
       # /chat 多轮上下文窗口；默认值与 app/config.py 一致。回滚扩窗：6000 / 10。
       CHAT_MAX_INPUT_TOKENS: ${CHAT_MAX_INPUT_TOKENS:-16000}
       CHAT_HISTORY_MAX_MESSAGES: ${CHAT_HISTORY_MAX_MESSAGES:-20}
@@ -220,6 +224,10 @@ services:
       LLM_API_URL: ${LLM_API_URL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-}
+      # 平台主模型在出第一个字之前失败时改用的备用线路；三项留空 = 不启用
+      LLM_FALLBACK_API_URL: ${LLM_FALLBACK_API_URL:-}
+      LLM_FALLBACK_API_KEY: ${LLM_FALLBACK_API_KEY:-}
+      LLM_FALLBACK_MODEL: ${LLM_FALLBACK_MODEL:-}
       # /chat 多轮上下文窗口；默认值与 app/config.py 一致。回滚扩窗：6000 / 10。
       CHAT_MAX_INPUT_TOKENS: ${CHAT_MAX_INPUT_TOKENS:-16000}
       CHAT_HISTORY_MAX_MESSAGES: ${CHAT_HISTORY_MAX_MESSAGES:-20}

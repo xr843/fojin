@@ -183,3 +183,54 @@ async def test_transient_5xx_is_retried():
     assert len(call_log) == 2, f"5xx should be retried once; got {len(call_log)} stream calls"
     tokens = [e["content"] for e in events if e.get("type") == "token"]
     assert tokens == ["四", "圣", "谛"], tokens
+
+
+# ── 平台备用线路：主模型在出字前失败，改由另一家作答 ─────────────────────
+
+
+@pytest.fixture
+def _fallback_configured(monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "llm_fallback_api_url", "https://dashscope.aliyuncs.com/compatible-mode/v1")
+    monkeypatch.setattr(settings, "llm_fallback_api_key", "fb-key")
+    monkeypatch.setattr(settings, "llm_fallback_model", "deepseek-v4-pro-0813")
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("failures", [
+    [_http_status_error(402)],                                   # 余额用完：不重试，直接换
+    [_http_status_error(503), _http_status_error(503)],          # 上游故障：先重试一次再换
+    [httpx.ReadTimeout("x")],                                    # 超时：已白等一轮，直接换
+])
+async def test_platform_request_is_served_by_fallback(_fallback_configured, failures):
+    events, calls = await _run([*failures, ["备用", "作答"]], is_byok=False)
+    assert "".join(e["content"] for e in events if e["type"] == "token") == "备用作答"
+    assert not [e for e in events if e["type"] == "error"]
+    assert len(calls) == len(failures) + 1
+
+
+@pytest.mark.parametrize("missing", ["llm_fallback_api_url", "llm_fallback_api_key", "llm_fallback_model"])
+def test_fallback_needs_all_three_settings(_fallback_configured, monkeypatch, missing):
+    from app.config import settings
+    from app.services.llm_client import _resolve_fallback_llm_config
+
+    assert _resolve_fallback_llm_config() is not None
+    monkeypatch.setattr(settings, missing, "")
+    assert _resolve_fallback_llm_config() is None
+
+
+@pytest.mark.anyio
+async def test_byok_request_never_goes_to_the_platform_fallback(_fallback_configured):
+    """自带 Key 的读者选定了服务商，他的提问不能转给别家。"""
+    events, calls = await _run([_http_status_error(402), ["不该出现"]], is_byok=True)
+    assert [e for e in events if e["type"] == "error"]
+    assert not [e for e in events if e["type"] == "token"]
+    assert len(calls) == 1
+
+
+@pytest.mark.anyio
+async def test_no_fallback_after_first_token(_fallback_configured):
+    events, calls = await _run([(["开头"], httpx.ReadTimeout("x")), ["不该出现"]], is_byok=False)
+    assert "".join(e["content"] for e in events if e["type"] == "token") == "开头"
+    assert len(calls) == 1
