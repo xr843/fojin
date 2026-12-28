@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { clearSessionCopies } from "../utils/sessionCopies";
 
 export interface UserProfile {
   id: number;
@@ -66,14 +67,20 @@ export function sessionExpiredServer(): boolean {
 
 export const useAuthStore = create<AuthState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       token: null,
       user: null,
       // A fresh sign-in ends the expired state — otherwise the notice would
       // survive the very act that fixes it.
-      setAuth: (token, user) => { clearSessionExpired(); set({ token, user }); },
+      setAuth: (token, user) => {
+        clearSessionExpired();
+        // 换了人登录：上一位留在本机的对话副本不能留着。
+        if (get().user?.id !== user.id) void clearSessionCopies();
+        set({ token, user });
+      },
       // Deliberate sign-out is not an expiry; only the 401 path marks it.
-      logout: () => { clearSessionExpired(); set({ token: null, user: null }); },
+      // 主动退出与登录态失效都走这里：本机留的对话副本一并清掉（可能是公用电脑）。
+      logout: () => { clearSessionExpired(); void clearSessionCopies(); set({ token: null, user: null }); },
     }),
     { name: "fojin-auth" },
   ),

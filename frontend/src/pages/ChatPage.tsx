@@ -11,6 +11,7 @@ import { CITATION_URL_SCHEME, injectCitationLinks, parseCitationHref } from "../
 import { localizeTitle } from "../utils/hanScript";
 import ChatRelatedTerms from "../components/ChatRelatedTerms";
 import { fetchSessionMessagesWithRetry, sessionLoadFailureKind } from "../utils/sessionLoad";
+import { mergeFreshIntoCopy, readSessionCopy, removeSessionCopy, saveSessionCopy, type SessionCopy } from "../utils/sessionCopies";
 import { isNearBottom } from "../utils/scrollBottom";
 import {
   ArrowUpOutlined,
@@ -1104,44 +1105,112 @@ export default function ChatPage() {
   // 「当前画面」的代次：发新问题、切会话、新建对话都 +1。断流找回是异步的，
   // 找回时代次已变（用户已经在看别的）就不能再用找回结果覆盖页面。
   const viewEpochRef = useRef(0);
+  // 「画面上实际显示的」是哪一代。点开别的会话时代次立刻 +1，但要等内容真的换上来才算换了画面；
+  // 没加载出来时画面还是原来那个对话，它迟到的会话号仍要认，否则下一问会另开一个会话。
+  const shownEpochRef = useRef(0);
   const bumpViewEpoch = useCallback(() => {
     viewEpochRef.current += 1;
     return viewEpochRef.current;
   }, []);
 
+  // 本机副本只存两种确定完整的内容：服务器刚返回的，和本次正常收完的回答（copyDueRef 记下要
+  // 存到哪个会话号）。画面上出现过出错 / 停止 / 半截的回答，或还停在旧副本上没换成最新内容时
+  // （liveBrokenRef），不从画面存。
+  const copyDueRef = useRef<{ sid: number; epoch: number } | null>(null);
+  const liveBrokenRef = useRef(false);
+  /** 在哪一代画面上加载过更早的消息：副本换成最新内容时，「还有更早」不能被第一页的数字改回去。 */
+  const olderLoadedEpochRef = useRef(-1);
+
   const loadSession = useCallback(async (sid: number, silent = false, scrollTo: "top" | "bottom" = "top") => {
-    bumpViewEpoch();
-    try {
-      const data = await fetchSessionMessagesWithRetry(sid);
-      setSessionId(sid);
-      syncSessionParam(sid);
-      setMessages(data.messages);
-      setCurrentPage(1);
-      setHasOlderMessages(data.total > data.messages.length);
+    const myEpoch = bumpViewEpoch();
+    const superseded = () => viewEpochRef.current !== myEpoch;
+    const scrollAfterLoad = () => setTimeout(() => {
+      if (scrollTo === "bottom") {
+        // 断流找回：用户刚才在等的是最新那条回答，停在底部
+        scrollToBottom(true);
+        handleMessagesScroll();
+        return;
+      }
       // 加载历史会话时滚到顶部，让用户先看到问题。
       // behavior:"auto" 与上面的 scrollToBottom 保持一致 —— 平滑滚动在实测环境里
       // 是空操作，会让这个「滚到顶」的意图静默失效；而且这里是一次离散跳转，
       // 本来就不需要动画。
-      setTimeout(() => {
-        if (scrollTo === "bottom") {
-          // 断流找回：用户刚才在等的是最新那条回答，停在底部
-          scrollToBottom(true);
-          handleMessagesScroll();
-          return;
-        }
-        messagesTopRef.current?.scrollIntoView({ behavior: "auto" });
-        // 跳到顶部后底部有大量未读内容，把「回到底部」按钮的状态同步过来 ——
-        // 程序化滚动不一定触发 scroll 事件，不能只靠事件更新。
-        handleMessagesScroll();
-      }, 100);
+      messagesTopRef.current?.scrollIntoView({ behavior: "auto" });
+      // 跳到顶部后底部有大量未读内容，把「回到底部」按钮的状态同步过来 ——
+      // 程序化滚动不一定触发 scroll 事件，不能只靠事件更新。
+      handleMessagesScroll();
+    }, 100);
+    const uid = useAuthStore.getState().user?.id;
+    const fetching = fetchSessionMessagesWithRetry(sid);
+    fetching.catch(() => { /* 下面会 await 并处理；这里只防止等副本时先失败被报成未处理 */ });
+    // 本机有看过的那一份就先显示，不等网络。断流找回时跳过：那次要的正是副本里还没有的新回答。
+    let copy: SessionCopy | null = null;
+    if (uid != null && scrollTo === "top") {
+      copy = await readSessionCopy(uid, sid);
+      if (superseded()) return;
+      if (copy) {
+        shownEpochRef.current = myEpoch;
+        liveBrokenRef.current = true;
+        setSessionId(sid);
+        syncSessionParam(sid);
+        setMessages(copy.messages);
+        setCurrentPage(1);
+        setHasOlderMessages(copy.hasOlder);
+        scrollAfterLoad();
+      }
+    }
+    try {
+      const data = await fetching;
+      // 等的时候读者已经发了新问题 / 点了别的会话：迟到的结果不能盖掉画面。
+      if (superseded()) return;
+      const hasOlder = data.total > data.messages.length;
+      shownEpochRef.current = myEpoch;
+      liveBrokenRef.current = false;
+      if (uid != null) void saveSessionCopy(uid, sid, data.messages, hasOlder);
+      if (olderLoadedEpochRef.current !== myEpoch) setHasOlderMessages(hasOlder);
+      if (copy) {
+        const shown = copy.messages;
+        setSessionId(sid);
+        setMessages((prev) => mergeFreshIntoCopy(prev, shown, data.messages));
+        return;
+      }
+      setSessionId(sid);
+      syncSessionParam(sid);
+      setMessages(data.messages);
+      setCurrentPage(1);
+      scrollAfterLoad();
     } catch (err) {
-      syncSessionParam(undefined);   // 别把打不开的 id 留在地址栏里
       const kind = sessionLoadFailureKind(err);
-      if (typeof umami !== "undefined") umami.track("chat_session_load_failed", { kind, silent: silent ? 1 : 0 });
+      // copy=1：读者看到了本机那一份，不是空白。复查失败次数时两者要分开数。
+      if (typeof umami !== "undefined") umami.track("chat_session_load_failed", { kind, silent: silent ? 1 : 0, copy: copy ? 1 : 0 });
+      // 只认「没登录 / 无权限 / 已删除」。限流（429）、超时（408）是一时的，副本要留着。
+      const refused = kind === "http_401" || kind === "http_403" || kind === "http_404";
+      if (refused && uid != null) void removeSessionCopy(uid, sid);
+      if (superseded()) return;
+      if (copy && !refused) {
+        message.info(t("chat.load_session_copy"));
+        return;
+      }
+      if (copy) {
+        // 会话已删、无权限或登录失效：副本不该继续摆着。
+        setSessionId(undefined);
+        setMessages([]);
+        setHasOlderMessages(false);
+      }
+      syncSessionParam(undefined);   // 别把打不开的 id 留在地址栏里
       // 网络类失败（请求已自动重试过仍不行）明说是网络问题、可以再点；会话被删/无权限等仍是原提示
-      if (!silent) message.error(t(kind === "network" || kind === "bad_body" ? "chat.load_session_network" : "chat.load_session_failed"));
+      if (!silent) message.error(t(kind === "network" || kind === "timeout" || kind === "bad_body" ? "chat.load_session_network" : "chat.load_session_failed"));
     }
   }, [syncSessionParam, handleMessagesScroll, scrollToBottom, bumpViewEpoch, t]);
+
+  // 一条回答正常收完后（onDone 记下会话号），等画面更新完再存。
+  useEffect(() => {
+    const due = copyDueRef.current;
+    if (due === null || sending || !user) return;
+    copyDueRef.current = null;
+    if (due.epoch !== shownEpochRef.current) return;   // 同一刻画面已换成别的会话
+    void saveSessionCopy(user.id, due.sid, messages, hasOlderMessages);
+  }, [user, sending, messages, hasOlderMessages]);
 
   // 按 ?s= 恢复会话。**只在挂载后判这一次**，之后 URL 里的 s 一律视为本页面自己
   // 写进去的，不再回头去"恢复"。
@@ -1170,10 +1239,16 @@ export default function ChatPage() {
   const loadOlderMessages = async () => {
     if (!sessionId || loadingOlder) return;
     setLoadingOlder(true);
+    const epoch = viewEpochRef.current;
     try {
       const nextPage = currentPage + 1;
       const data = await getChatSessionMessages(sessionId, nextPage, 50);
-      setMessages((prev) => [...data.messages, ...prev]);
+      if (viewEpochRef.current !== epoch) return;   // 等的时候已切到别的会话
+      olderLoadedEpochRef.current = epoch;
+      setMessages((prev) => {
+        const have = new Set(prev.map((m) => m.id));
+        return [...data.messages.filter((m) => !have.has(m.id)), ...prev];
+      });
       setCurrentPage(nextPage);
       setHasOlderMessages(nextPage * 50 < data.total);
     } catch {
@@ -1184,7 +1259,8 @@ export default function ChatPage() {
   };
 
   const handleNewChat = () => {
-    bumpViewEpoch();
+    shownEpochRef.current = bumpViewEpoch();
+    liveBrokenRef.current = false;
     setSessionId(undefined);
     syncSessionParam(undefined);
     setMessages([]);
@@ -1219,6 +1295,7 @@ export default function ChatPage() {
       onOk: async () => {
         try {
           await deleteChatSession(sid);
+          if (user) void removeSessionCopy(user.id, sid);
           if (sessionId === sid) {
             // 删掉正在生成的那个会话时必须先中断流。handleNewChat 只清 messages，
             // 而解锁 `sending` 的唯一出口是 onDone —— 不 abort 的话流会继续跑到
@@ -1327,6 +1404,7 @@ export default function ChatPage() {
     const msg = text.trim();
     if (!msg || sending) return;
     const myEpoch = bumpViewEpoch();
+    shownEpochRef.current = myEpoch;
     const sessionIdAtSend = sessionId ?? null;
     const effectiveModelId = options?.modelOverride ?? modelId;
     const hotQuestionId = options?.hotQuestionId ?? null;
@@ -1392,6 +1470,8 @@ export default function ChatPage() {
     // 根本不建 session、完全不落库。只有前端知道「这一条流吐没吐过 token」。
     let tokenCount = 0;
     let sawError = false;
+    let savedSessionId = sessionId;
+    let savedOnServer = false;
     let streamStats: StreamStats | null = null;
     // 断流后正在回库里找已生成的回答：期间气泡保持「生成中」，onDone 不得把它改成失败
     let recovering = false;
@@ -1532,6 +1612,7 @@ export default function ChatPage() {
         // production feedback rate is currently zero.
         // 旧 id 先捕获进 updater 的闭包再改活变量：updater 是延后执行的，
         // 若先改了活变量，它会去找一个还不存在的 id。
+        savedOnServer = true;
         const placeholderId = liveAssistantId;
         liveAssistantId = realId;
         setMessages((prev) =>
@@ -1539,9 +1620,13 @@ export default function ChatPage() {
         );
       },
       onSessionId: (newSessionId: number) => {
+        savedSessionId = newSessionId;
         if (!sessionId) {
-          setSessionId(newSessionId);
-          syncSessionParam(newSessionId);
+          // 等会话号的时候读者可能已点开别的会话：那时改会话号，下一问就会发进错的会话。
+          if (shownEpochRef.current === myEpoch) {
+            setSessionId(newSessionId);
+            syncSessionParam(newSessionId);
+          }
           if (user) refetchSessions();
         }
       },
@@ -1553,6 +1638,7 @@ export default function ChatPage() {
       },
       onError: (errMsg: string, code?: string) => {
         sawError = true;
+        if (shownEpochRef.current === myEpoch) liveBrokenRef.current = true;
         // mid_stream 与 no_token 必须分开：后者前端已能自愈（转失败哨兵 + 给出
         // 重试按钮），前者留下的是一段看似完整的半截答案 —— 没有失败标记、没有
         // 重试按钮，而分享/复制照常可用。分开记才知道真正要修的那部分占多少。
@@ -1670,6 +1756,11 @@ export default function ChatPage() {
         abortRef.current = null;
         setStreamingId(0);
         setSending(false);
+        // savedOnServer（收到过真实的消息编号）才算正常收完：连接无声断开时不会报错，但那是半截回答。
+        if (shownEpochRef.current === myEpoch) {
+          if (sawError || !savedOnServer) liveBrokenRef.current = true;
+          else if (!liveBrokenRef.current && savedSessionId) copyDueRef.current = { sid: savedSessionId, epoch: myEpoch };
+        }
         // 流结束了，却既没有 error 帧也没有任何 token —— 后端发了个光秃秃的 done。
         // 下面那段兜底会把气泡转成失败哨兵，但服务端不会为此留下任何痕迹，
         // 所以这里单独记一档。sawError 拦住重复计数。
