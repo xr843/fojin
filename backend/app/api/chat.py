@@ -54,6 +54,7 @@ from app.services.chat import (
 )
 from app.services.chat_trust import trust_status_from_diagnostic
 from app.services.guest_result import take_guest_result
+from app.services.history_sources import slim_history_sources
 from app.services.master_profiles import list_masters
 from app.services.stream_buffer import StreamRecorder, claim_stream, replay_stream, stream_exists
 
@@ -545,10 +546,13 @@ async def get_session_messages(
 ):
     """Paginated session messages (page=1 returns the most recent messages).
 
-    分页获取会话消息（page=1 为最新消息）。"""
+    分页获取会话消息（page=1 为最新消息）。参考段落的正文裁短下发，见 history_sources。"""
     await get_session_for_user(db, session_id, user.id)
     msgs, total = await get_history_paginated(db, session_id, page, min(size, 100))
     trust_by_message = await _trust_statuses_for_messages(db, msgs)
+    # 繁简归一是纯 CPU，最长的会话要几百毫秒：先取成普通数据再放进线程，不堵事件循环。
+    raw = [(m.content, m.sources) for m in msgs]
+    slimmed = await asyncio.to_thread(lambda: [slim_history_sources(c, s) for c, s in raw])
     return {
         "total": total,
         "page": page,
@@ -558,12 +562,12 @@ async def get_session_messages(
                 id=m.id,
                 role=m.role,
                 content=m.content,
-                sources=[ChatSource(**s) for s in m.sources] if m.sources else None,
+                sources=sources,
                 trust_status=trust_by_message.get(m.id),
                 feedback=m.feedback,
                 created_at=m.created_at,
             )
-            for m in msgs
+            for m, sources in zip(msgs, slimmed, strict=True)
         ],
     }
 

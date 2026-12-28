@@ -407,11 +407,13 @@ def _resolve_fallback_llm_config() -> tuple[str, str, str, str] | None:
     """Platform fallback LLM, used only when the primary platform model fails
     before any tokens have been streamed. Returns (url, key, model, provider)
     or None if fallback is not configured. BYOK users never hit this path.
+
+    三项（地址 / Key / 模型）必须都填：少填模型时若按服务商默认值补上，读者会在
+    不知情的情况下拿到一个从没评测过的模型的回答。
     """
-    if not settings.llm_fallback_api_key:
+    url, model = settings.llm_fallback_api_url, settings.llm_fallback_model
+    if not (settings.llm_fallback_api_key and url and model):
         return None
-    url = settings.llm_fallback_api_url or "https://dashscope.aliyuncs.com/compatible-mode/v1"
-    model = settings.llm_fallback_model or _detect_model_from_url(url)
     provider = "openai"
     for p, u in PROVIDER_URLS.items():
         if u in url or url in u:
