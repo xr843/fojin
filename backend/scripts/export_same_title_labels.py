@@ -70,6 +70,19 @@ def label_for(translator: str | None, bare_role: str) -> str:
     return "·".join(parts)
 
 
+def shorten(labels: dict[str, str]) -> dict[str, str]:
+    """「馬鳴造·實叉難陀譯」→「實叉難陀譯」，前提是單看譯者已足以分清同名的各本。
+
+    《攝大乘論釋》三本裡有兩本都是玄奘譯（世親造、無性造），那就得連作者一起留著。"""
+    work = {c: re.sub(r"[a-z]$", "", c) for c in labels}  # T0235 / T0235b 是同一部
+    short = {c: label.split("·")[-1] for c, label in labels.items()}
+    if not all(s.endswith("譯") for s in short.values()):
+        return labels
+    if len(set(short.values())) < len(set(work.values())):
+        return labels
+    return short
+
+
 async def main() -> None:
     t2s = OpenCC("t2s")
     async with async_session() as session:
@@ -94,7 +107,7 @@ async def main() -> None:
         # Nothing to tell apart when every version carries the same name (or none does).
         if len({label for _, label in works}) < 2:
             continue
-        out |= {c: label for c, label in works if label}
+        out |= shorten({c: label for c, label in works if label})
     json.dump(dict(sorted(out.items())), sys.stdout, ensure_ascii=False, indent=1)
     print()
 
