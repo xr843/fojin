@@ -433,9 +433,9 @@ async def _load_and_render_attachments(
     single text block prepended to the user's message.
 
     Ownership rules (see schemas/chat.py docstring on ``attachment_ids``):
-    - logged-in user: rows where ``user_id`` matches OR is NULL (anon
-      uploads are public-by-design — chat attachment uploads don't have
-      an owner-binding step yet, so anyone with the id may consume).
+    - logged-in user: rows where ``user_id`` matches OR is NULL (a guest
+      upload has no owner to check: its random id is the credential, so a
+      reader who uploads first and signs in afterwards can still use it).
     - anonymous user: only rows where ``user_id IS NULL``.
 
     Returns the rendered prefix (empty string if nothing to attach) and
@@ -450,11 +450,10 @@ async def _load_and_render_attachments(
     # deterministic. dict.fromkeys is the canonical idiom.
     ordered_ids = list(dict.fromkeys(attachment_ids))
 
-    # consumed_at IS NULL makes attachments single-use: once an upload
-    # has been folded into a chat message, its content can't be replayed
-    # by a different caller guessing the (sequential, autoincrement) id.
-    # This is the actual mitigation against anonymous-upload enumeration —
-    # the user_id IS NULL allowance below is otherwise public-by-design.
+    # consumed_at IS NULL makes attachments single-use: once an upload has
+    # been folded into an answered message, its content can't be replayed.
+    # Together with the random guest ids (GUEST_ATTACHMENT_ID_MIN in
+    # app/api/chat.py) this is what protects anonymous uploads.
     stmt = select(ChatAttachment).where(
         ChatAttachment.id.in_(ordered_ids),
         ChatAttachment.consumed_at.is_(None),
