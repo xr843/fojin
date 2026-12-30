@@ -433,9 +433,9 @@ async def _load_and_render_attachments(
     single text block prepended to the user's message.
 
     Ownership rules (see schemas/chat.py docstring on ``attachment_ids``):
-    - logged-in user: rows where ``user_id`` matches OR is NULL (anon
-      uploads are public-by-design — chat attachment uploads don't have
-      an owner-binding step yet, so anyone with the id may consume).
+    - logged-in user: rows where ``user_id`` matches OR is NULL (a guest
+      upload has no owner to check: its random id is the credential, so a
+      reader who uploads first and signs in afterwards can still use it).
     - anonymous user: only rows where ``user_id IS NULL``.
 
     Returns the rendered prefix (empty string if nothing to attach) and
@@ -450,11 +450,10 @@ async def _load_and_render_attachments(
     # deterministic. dict.fromkeys is the canonical idiom.
     ordered_ids = list(dict.fromkeys(attachment_ids))
 
-    # consumed_at IS NULL makes attachments single-use: once an upload
-    # has been folded into a chat message, its content can't be replayed
-    # by a different caller guessing the (sequential, autoincrement) id.
-    # This is the actual mitigation against anonymous-upload enumeration —
-    # the user_id IS NULL allowance below is otherwise public-by-design.
+    # consumed_at IS NULL makes attachments single-use: once an upload has
+    # been folded into an answered message, its content can't be replayed.
+    # Together with the random guest ids (GUEST_ATTACHMENT_ID_MIN in
+    # app/api/chat.py) this is what protects anonymous uploads.
     stmt = select(ChatAttachment).where(
         ChatAttachment.id.in_(ordered_ids),
         ChatAttachment.consumed_at.is_(None),
@@ -821,6 +820,9 @@ async def send_message(
         quote_mutations=_quote_mutations,
     )
 
+    # Rows are still bound to this request session here, so reading
+    # .id/.consumed_at is safe (unlike the streaming save phase).
+    pending_attachment_ids = [a.id for a in attachments if a.consumed_at is None]
     if chat_session:
         assistant_msg_id = await _save_messages(db, chat_session.id, message, answer, sources)
         if assistant_msg_id is not None:
@@ -840,11 +842,7 @@ async def send_message(
                     "Failed to persist chat answer diagnostics (message_id=%s)",
                     assistant_msg_id,
                 )
-        # Rows are still bound to this request session here, so reading
-        # .id/.consumed_at is safe (unlike the streaming save phase).
-        await _mark_attachments_consumed(
-            db, [a.id for a in attachments if a.consumed_at is None]
-        )
+        await _mark_attachments_consumed(db, pending_attachment_ids)
 
         # Auto-generate a better session title for new sessions (first message)
         if chat_session.title == message[:50]:
@@ -852,6 +850,8 @@ async def send_message(
             if title:
                 chat_session.title = title
                 await db.commit()
+    elif not _is_failed_answer(answer):
+        await _mark_attachments_consumed(db, pending_attachment_ids)
 
     return ChatResponse(
         session_id=chat_session.id if chat_session else 0,
@@ -1727,6 +1727,13 @@ async def send_message_stream(
             )
     else:
         await _record_anonymous_message(sessionmaker, corrected_answer)
+        # 游客的附件同样只用一次。没答成的不标，好让读者带着原附件重试。
+        if pending_attachment_ids and not _is_failed_answer(corrected_answer):
+            try:
+                async with sessionmaker() as db_save:
+                    await _mark_attachments_consumed(db_save, pending_attachment_ids)
+            except Exception:
+                logger.exception("Failed to mark guest attachments consumed")
         if guest_result_id and not _is_failed_answer(corrected_answer):
             await stash_guest_result(
                 redis,

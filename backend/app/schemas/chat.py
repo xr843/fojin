@@ -55,11 +55,10 @@ class ChatRequest(BaseModel):
     # may only reference their own rows or anonymous (user_id IS NULL)
     # rows; an anonymous request may only reference anonymous rows.
     #
-    # The cap matters for more than ergonomics: anonymous rows are readable
-    # by any anonymous caller, and the single-use `consumed_at` guard only
-    # holds if an attacker has to probe sequential ids one at a time. An
-    # uncapped list let one request sweep every unconsumed upload — and bill
-    # the platform LLM key for all of their parsed text at once.
+    # An anonymous row has no owner to check, so its id is the credential: it is
+    # random (see GUEST_ATTACHMENT_ID_MIN) and single-use (`consumed_at`). The
+    # cap keeps one request from probing many ids — or billing the platform LLM
+    # key for many files — at once.
     attachment_ids: list[int] | None = Field(None, max_length=5)
 
 
