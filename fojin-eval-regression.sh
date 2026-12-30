@@ -43,7 +43,7 @@ if [ "$CODE" -ne 0 ]; then
     echo "[$(date)] eval regression gate FAILED (exit ${CODE})"
     if [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ]; then
         HEAD="🔴 FoJin 答案质量回归门失败 (exit ${CODE})"
-        [ "$CODE" -eq 2 ] && HEAD="🟡 FoJin 夜间质量检查没测成：检索接口多次重试仍失败，不代表检索变差"
+        [ "$CODE" -eq 4 ] && HEAD="🟡 FoJin 夜间质量检查没测成：检索接口多次重试仍失败，这次无法判断好坏。连续几晚出现就要查接口（限流、Key、余额）"
         TAIL=$(printf '%s' "$OUT" | tail -c 1500)
         if curl -fsS -m 20 -X POST \
             "${TELEGRAM_API_BASE}/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \

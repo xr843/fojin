@@ -108,7 +108,7 @@ async def _main_exit(monkeypatch, tmp_path, *, unmeasured: bool, regressed: bool
 
 
 async def test_exit_codes_tell_not_measured_from_regressed(monkeypatch, tmp_path):
-    assert await _main_exit(monkeypatch, tmp_path, unmeasured=True, regressed=True) == 2
-    assert await _main_exit(monkeypatch, tmp_path, unmeasured=True, regressed=False) == 2
+    assert await _main_exit(monkeypatch, tmp_path, unmeasured=True, regressed=True) == run_eval.EXIT_UNMEASURED
+    assert await _main_exit(monkeypatch, tmp_path, unmeasured=True, regressed=False) == run_eval.EXIT_UNMEASURED
     assert await _main_exit(monkeypatch, tmp_path, unmeasured=False, regressed=True) == 1
     assert await _main_exit(monkeypatch, tmp_path, unmeasured=False, regressed=False) == 0

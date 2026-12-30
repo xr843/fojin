@@ -66,8 +66,8 @@ EVAL_LLM_TIMEOUT_S = 300
 UPSTREAM_RETRY_WAITS_S = (60, 90)
 # 重试后仍测不成的题超过这个数，就是上游坏了，不必把剩下的题也耗完。
 MAX_UNMEASURED = 3
-# 「这次没测成」与「检索退步」（退出码 1）必须分得开。
-EXIT_UNMEASURED = 2
+# 「这次没测成」与「检索退步」（退出码 1）、参数写错（argparse 用 2）必须分得开。
+EXIT_UNMEASURED = 4
 
 # eval 的答案预算与生产同口径（生产是 2000，reader 模式 8000）。
 _EVAL_ANSWER_TOKENS = 2000
@@ -122,7 +122,9 @@ class UpstreamWatch(logging.Handler):
 
     def emit(self, record: logging.LogRecord) -> None:
         message = record.getMessage()
-        if message.startswith(("Embedding API", "API reranker failed")):
+        if message.startswith(
+            ("Embedding API", "Unexpected embedding API", "API reranker failed")
+        ):
             self.reason = message
 
 
@@ -785,8 +787,8 @@ async def main():
         # either direction — report "not measured" instead of a pass or a regression.
         print(f"\n  ⚠️  有 {len(unmeasured)} 题因上游接口故障没测成，本次不作结论："
               f"{unmeasured[0]['unmeasured']}")
-        if args.fail_on_regression:
-            sys.exit(EXIT_UNMEASURED)
+        # Without --fail-on-regression too: this run must not be saved as a baseline.
+        sys.exit(EXIT_UNMEASURED)
 
     if gate_failed:
         sys.exit(1)
