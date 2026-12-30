@@ -1,0 +1,80 @@
+{
+  "title": "Privacy",
+  "updatedLabel": "Last updated: 30 December 2026",
+  "intro": "FoJin collects as little about you as it can, shows no ads and does not sell your data. This page explains what is recorded, who processes it, and how to have it deleted.",
+  "sections": [
+    {
+      "id": "guest",
+      "title": "Without an account",
+      "items": [
+        { "text": "You can read, look up words, search and ask questions without signing in." },
+        { "text": "Your conversations with XiaoJin are not stored in our database. Answers are kept for 10 minutes so they can be recovered if your connection drops." },
+        { "text": "The free daily question limit is counted by IP address. That record is deleted after 24 hours." },
+        { "text": "If you upload an attachment, the file and the text extracted from it are stored on our server and deleted automatically after 30 days (starting 7 January 2027)." },
+        { "text": "Your reading history, search history and settings such as font size stay in your own browser. Clearing your browser data removes them." }
+      ]
+    },
+    {
+      "id": "account",
+      "title": "With an account",
+      "lead": "FoJin stores:",
+      "items": [
+        { "term": "Account details", "text": "your username, email address and a hashed password. If you sign in with GitHub or Google, we also store the account ID and basic profile details they provide." },
+        { "term": "Your content", "text": "conversations with XiaoJin, bookmarks, excerpts, notes, annotations, reading history, and any feedback or contact details you send us. Attachments are likewise deleted after 30 days." },
+        { "term": "Your own API key, if you add one", "text": "stored encrypted and used only to call the model you choose." },
+        { "term": "Security records", "text": "the time, IP address and browser type when you change your password or sign out of all devices." }
+      ],
+      "paragraphs": ["Study memory lets XiaoJin take into account the texts you read recently, topics you have studied and your excerpts. You can turn it off at any time."]
+    },
+    {
+      "id": "processors",
+      "title": "Who processes your questions",
+      "lead": "XiaoJin relies on outside services to answer. Your question, earlier messages in the same conversation, attachment text and related passages are sent to:",
+      "items": [
+        { "term": "DeepSeek", "text": "writes the answers." },
+        { "term": "SiliconFlow", "text": "converts your question into a searchable form to find related passages." },
+        { "term": "Alibaba Cloud Model Studio", "text": "writes the answer only when DeepSeek is unavailable." }
+      ],
+      "paragraphs": ["If you use your own API key, your question goes to the model provider you chose. Each provider handles data under its own privacy policy."],
+      "warning": "Please do not put sensitive information such as ID numbers, bank details or medical records in questions or attachments."
+    },
+    {
+      "id": "visibility",
+      "title": "Who can see your conversations",
+      "items": [
+        { "text": "Other readers cannot see your conversations." },
+        { "text": "If you share an answer, anyone with the link can see that question and answer." },
+        { "text": "FoJin's maintainers review some questions and answers to find errors and improve quality." }
+      ]
+    },
+    {
+      "id": "analytics",
+      "title": "Usage statistics",
+      "paragraphs": [
+        "FoJin runs the analytics tool Umami on its own server to learn which features are used. It records the pages visited, browser and device type and approximate location (country, region, city), and, when you are signed in, a code that contains no name or email address. It uses no cookies and does not track you across websites. Longer questions and searches are left out of the statistics; short search terms are included.",
+        "Server access logs contain IP addresses and the URLs visited, which may include search terms. They are used to fix problems and prevent abuse, and are deleted after about 10 days."
+      ]
+    },
+    {
+      "id": "storage",
+      "title": "Where data is kept",
+      "paragraphs": ["Data is kept on a server in Singapore, and visits to the site pass through Cloudflare. The database is backed up daily; backups are encrypted, stored with Alibaba Cloud in Hangzhou, China, and deleted after 60 days."]
+    },
+    {
+      "id": "deletion",
+      "title": "How to delete your data",
+      "items": [
+        { "term": "Conversations", "text": "delete them at any time from XiaoJin's conversation list." },
+        { "term": "Excerpts and your own API key", "text": "delete them in your profile." },
+        { "term": "Bookmarks", "text": "remove the bookmark on that text's page." },
+        { "term": "Attachments, shared links or your whole account", "text": "write to us at {email}. Once we have confirmed it is you, we will delete them within 15 days." }
+      ],
+      "paragraphs": ["Copies may remain in older backups for up to 60 days after deletion."]
+    },
+    {
+      "id": "contact",
+      "title": "Contact and changes",
+      "paragraphs": ["For questions or requests, write to {email}. If this page changes in an important way, we will update the date above and say what changed."]
+    }
+  ]
+}

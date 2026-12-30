@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { Alert, Card, Form, Input, Button, Modal, Typography, Tabs, Divider, message, Space } from "antd";
 import { UserOutlined, LockOutlined, MailOutlined, GithubOutlined, GoogleOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
@@ -235,6 +235,9 @@ export default function LoginPage() {
             },
           ]}
         />
+        <div style={{ textAlign: "center", marginTop: 16, fontSize: 12 }}>
+          <Link to="/privacy" style={{ color: "var(--fj-ink-soft)" }}>{t("footer.privacy")}</Link>
+        </div>
       </Card>
     </div>
   );

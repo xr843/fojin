@@ -138,5 +138,15 @@
       "desc": "Every cited quote in a FoJin AI answer is compared word for word with the cited fascicle before the reader sees it. Each month we publish how often the model got it right on its own, and how much the safeguards corrected.",
       "noscript": "<h1>AI Q&amp;A verification report</h1><p>Every cited quote of 12+ characters in a FoJin AI answer is compared word for word with the cited fascicle; a quote that does not match loses its quotation marks and is shown as a paraphrase, never as the original. This page publishes the monthly figures — aggregate numbers only, no questions and no user data.</p><a href=\"/?lang=en\">Back to home</a>"
     }
+  },
+  "privacy": {
+    "title": "隐私说明 | 佛津 FoJin",
+    "desc": "佛津会记录什么、交给谁处理、保留多久，以及怎样删除您的数据。",
+    "noscript": "<h1>隐私说明</h1><p>佛津尽量少收集您的信息，不投放广告，不出售您的数据。以下说明佛津会记录什么、交给谁处理，以及怎样删除。</p><ul><li>不登录时</li><li>登录后</li><li>您的提问会交给谁处理</li><li>谁能看到您的对话</li><li>访问统计</li><li>存放在哪里</li><li>怎样删除</li><li>联系与更新</li></ul><a href=\"/\">返回首页</a>",
+    "en": {
+      "title": "Privacy | FoJin",
+      "desc": "What FoJin records, who processes it, how long it is kept, and how to have your data deleted.",
+      "noscript": "<h1>Privacy</h1><p>FoJin collects as little about you as it can, shows no ads and does not sell your data. This page explains what is recorded, who processes it, and how to have it deleted.</p><ul><li>Without an account</li><li>With an account</li><li>Who processes your questions</li><li>Who can see your conversations</li><li>Usage statistics</li><li>Where data is kept</li><li>How to delete your data</li><li>Contact and changes</li></ul><a href=\"/?lang=en\">Back to home</a>"
+    }
   }
 }
