@@ -306,3 +306,54 @@ def test_leaf_facts_feed_classify_cert_end_to_end():
     assert (
         classify_cert(host="www.cnki.net", not_after=not_after, san_dns=san, now=datetime.now(UTC)) == CERT_LOOKS_VALID
     )
+
+
+# --- 域名被人抢注（2026-12：解脱园的网址跳到赌博站 11 天没人知道）---
+
+
+async def test_probe_flags_a_domain_taken_over_by_a_casino():
+    client = FakeClient(
+        FakeResp(301, location="https://www.casino-example.com/"),
+        FakeResp(200, text="<html><title>GAME ONLINE 2027</title></html>"),
+    )
+    verdict = await hc.probe(client, FakeClient(), "src", URL)
+    assert verdict["status"] == "moved"
+    assert verdict["taken_over_by"] == "www.casino-example.com"
+
+
+async def test_probe_flags_a_takeover_that_does_not_redirect():
+    client = FakeClient(FakeResp(200, text="<title>สล็อต &amp; บาคาร่า</title>"))
+    verdict = await hc.probe(client, FakeClient(), "src", URL)
+    assert verdict["status"] == "ok"
+    assert verdict["taken_over_by"] == "src.example.org"
+
+
+async def test_probe_ignores_gambling_words_in_the_body_of_a_normal_page():
+    client = FakeClient(FakeResp(200, text="<title>佛学图书馆</title><p>casino 赌博 poker</p>"))
+    verdict = await hc.probe(client, FakeClient(), "src", URL)
+    assert "taken_over_by" not in verdict
+
+
+def test_alert_lines_report_takeovers_daily_and_moves_once():
+    def moved(code, target, **extra):
+        return {"code": code, "status": "moved", "detail": target, **extra}
+
+    verdicts = [
+        moved("hijacked", "https://casino.example/", taken_over_by="casino.example"),
+        moved("just-moved", "https://new.example/"),
+        moved("known-move", "https://www.new.example/page"),
+        moved("moved-again", "https://third.example/"),
+        {"code": "fine", "status": "ok", "detail": None},
+    ]
+    prev = {
+        "hijacked": ("moved", "https://casino.example/"),
+        "just-moved": ("ok", None),
+        "known-move": ("moved", "https://new.example/"),
+        "moved-again": ("moved", "https://second.example/"),
+        "fine": ("ok", None),
+    }
+    assert hc.alert_lines(verdicts, prev) == [
+        "ALERT taken_over hijacked casino.example",
+        "ALERT new_destination just-moved new.example",
+        "ALERT new_destination moved-again third.example",
+    ]

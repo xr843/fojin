@@ -10,7 +10,9 @@ or DB; the probing/IO lives in ``scripts/health_check_sources.py``.
 Valid statuses: ok | degraded | cert_invalid | unreachable | moved
 """
 
+import html
 import ipaddress
+import re
 import socket
 from collections.abc import Mapping, Sequence
 from datetime import datetime
@@ -276,6 +278,41 @@ def _is_moved(requested_url: str, final_url: str | None) -> bool:
     if not src or not dst:
         return False
     return not _same_site(src, dst)
+
+
+# A lapsed domain gets re-registered by gambling, adult or domain-sale sites. Matched against
+# host + <title> only: body text of ordinary library pages trips these words constantly.
+_TAKEOVER_RE = re.compile(
+    r"casino|\bslots?\b|\bbetting\b|sportsbook|\bpoker\b|baccarat|gacor|\btogel\b|\bjudi\b"
+    r"|\bporn|\bescorts?\b|คาสิโน|บาคาร่า|สล็อต|แทงบอล|เว็บพนัน|카지노|オンラインカジノ"
+    r"|赌场|赌博|博彩|娱乐城|百家乐|成人视频|cá cược|nhà cái"
+    r"|domain (?:name )?(?:is |may be )?for sale|buy this domain|hugedomains|域名(?:出售|转让)",
+    re.IGNORECASE,
+)
+_TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
+
+
+def page_title(body: str | None) -> str:
+    """The page's <title>, unescaped and collapsed to one line ("" when absent)."""
+    match = _TITLE_RE.search((body or "")[:200_000])
+    return " ".join(html.unescape(match.group(1)).split()) if match else ""
+
+
+def looks_taken_over(url: str | None, title: str) -> bool:
+    """True when the page a source URL ends on is a gambling / adult / for-sale site.
+
+    Editorial alert only — it never changes ``health_status`` or hides a source by itself."""
+    return bool(_TAKEOVER_RE.search(f"{_registrable_host(url)} {title}"))
+
+
+def is_new_destination(status: str, detail: str | None, prev_status: str | None, prev_detail: str | None) -> bool:
+    """True when a source started redirecting off-site since the last probe, or now lands on a
+    different site than it did then — the moment somebody should look at it once."""
+    if status != "moved":
+        return False
+    if prev_status != "moved":
+        return True
+    return not _same_site(_registrable_host(detail), _registrable_host(prev_detail))
 
 
 def _header_value(headers: Mapping[str, str] | None, name: str) -> str:
