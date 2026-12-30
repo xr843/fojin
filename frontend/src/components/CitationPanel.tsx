@@ -6,6 +6,7 @@ import { BookOutlined, CheckCircleFilled, CloseOutlined } from "@ant-design/icon
 import type { ChatMessageItem, ChatSource } from "../api/client";
 import { distinctSourceFascicles, extractAnswerCitations, type AnswerCitation } from "../utils/answerCitations";
 import { localizeTitle } from "../utils/hanScript";
+import { urnOf, versionSuffix } from "../utils/versionLabel";
 import CitationLineHead from "./CitationLineHead";
 import { quoteCheckDetail } from "../utils/trustDetail";
 import { trustStatusColor, trustStatusLabelKey } from "../utils/trustDisplay";
@@ -107,6 +108,7 @@ export default function CitationPanel({
                           title: localizeTitle(c.target.titleZh, lang),
                           n: c.target.juanNum,
                         })}
+                        {c.target.versionSure && versionSuffix(urnOf(message?.sources, c.target.textId), lang)}
                       </span>
                       {c.target.quote && (
                         <span className="chat-cpanel-item-quote">
@@ -123,7 +125,7 @@ export default function CitationPanel({
                           quote={c.target.quote}
                           textId={c.target.textId}
                           juanNum={c.target.juanNum}
-                          urn={message?.sources?.find((s) => s.text_id === c.target.textId)?.urn}
+                          urn={urnOf(message?.sources, c.target.textId)}
                         />
                       )}
                     </button>
@@ -146,6 +148,7 @@ export default function CitationPanel({
                         title: localizeTitle(s.title_zh ?? "", lang),
                         n: s.juan_num,
                       })}
+                      {versionSuffix(s.urn, lang)}
                     </button>
                   ))}
                 </div>

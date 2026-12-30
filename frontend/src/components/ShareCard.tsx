@@ -5,6 +5,7 @@ import html2canvas from "html2canvas-pro";
 import QRCode from "qrcode";
 import { useTranslation } from "react-i18next";
 import { createSharedQA, type ChatSource } from "../api/client";
+import { rawVersionSuffix } from "../utils/versionOf";
 
 interface ShareCardProps {
   open: boolean;
@@ -331,7 +332,7 @@ export default function ShareCard({ open, onClose, question, answer, sources }: 
                   }}
                 >
                   <span style={{ color: "#b08d57", marginRight: 6 }}>▸</span>
-                  《{s.title_zh}》{s.juan_num > 0 ? t("shareCard.fascicle", { n: s.juan_num }) : ""}
+                  《{s.title_zh}》{s.juan_num > 0 ? t("shareCard.fascicle", { n: s.juan_num }) : ""}{rawVersionSuffix(s.urn)}
                 </div>
               ))}
             </div>

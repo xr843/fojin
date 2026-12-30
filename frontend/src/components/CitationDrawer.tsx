@@ -39,6 +39,8 @@ export interface CitationTarget {
   /** The quoted passage, when the citation came from a 「…」 quote — lets the
    *  drawer highlight the exact sentence inside the cited chunk. */
   quote?: string;
+  /** 見 ParsedCitation.versionSure。 */
+  versionSure?: boolean;
 }
 
 // Map ISO language codes from alignment_pairs to display labels + font classes.
@@ -54,6 +56,8 @@ const LANG_TAB_KEY: Record<string, string> = {
 
 interface Props {
   target: CitationTarget | null;
+  /** 接在经名后面的一截，如「 · 鸠摩罗什译」（同名异译才有）。 */
+  titleSuffix?: string;
   onClose: () => void;
 }
 
@@ -325,7 +329,7 @@ function CitationBlocks({ chunks, quote }: { chunks: ChunkContextItem[]; quote?:
  * we deliberately avoid the modal overlay so users can keep interacting
  * with the chat on the left while verifying the cited passage.
  */
-export default function CitationDrawer({ target, onClose }: Props) {
+export default function CitationDrawer({ target, titleSuffix, onClose }: Props) {
   const { t, i18n } = useTranslation();
   const [activeLang, setActiveLang] = useState<string>("lzh");
 
@@ -540,7 +544,7 @@ export default function CitationDrawer({ target, onClose }: Props) {
       <div className="chat-citation-panel-header">
         <span className="chat-citation-panel-title">
           <BookOutlined />
-          <span style={{ fontFamily: '"Noto Serif SC", serif' }}>{titleText}</span>
+          <span style={{ fontFamily: '"Noto Serif SC", serif' }}>{titleText}{target && titleSuffix}</span>
         </span>
         <Button
           type="text"

@@ -4,6 +4,7 @@ import { AimOutlined } from "@ant-design/icons";
 import type { ChatRetrieval, ChatSource } from "../api/client";
 import type { TextId } from "../types/branded";
 import { localizeTitle } from "../utils/hanScript";
+import { urnOf, versionSuffix } from "../utils/versionLabel";
 import { locateInfoFrom, snippetOf } from "../utils/passageLocate";
 
 /**
@@ -78,6 +79,7 @@ export default function PassageLocateCard({ sources, retrieval, onOpen }: Props)
       </div>
       <div>
         {t("chat.locate.found_in", { title, n: info.juanNum })}
+        {versionSuffix(urnOf(sources, info.textId), i18n.language)}
         {others > 0 && (
           <span data-testid="passage-locate-also">
             {t("chat.locate.sep")}

@@ -49,18 +49,24 @@ export function extractAnswerCitations(
   if (!content || !sources || sources.length === 0) return [];
   const linked = injectCitationLinks(content, sources, language);
   const out: AnswerCitation[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, AnswerCitation>();
   for (const m of linked.matchAll(EXPLICIT_LINK_RE)) {
     const parsed = parseCitationHref(m[2]);
     if (!parsed) continue;
     const key = `${parsed.textId}:${parsed.juanNum}:${parsed.chunkIndex}:${parsed.quote ?? ""}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({
+    const earlier = seen.get(key);
+    if (earlier) {
+      // 同一處先寫得含糊、後寫得明確（補了卷號）：以認得準的那次為準。
+      if (parsed.versionSure) earlier.target = { ...earlier.target, versionSure: true };
+      continue;
+    }
+    const row: AnswerCitation = {
       key,
       target: parsed,
       verbatimChecked: isCheckedQuote(checked, parsed.titleZh, parsed.quote),
-    });
+    };
+    seen.set(key, row);
+    out.push(row);
   }
   return withUnshownCheckedQuotes(out, content, checked);
 }
@@ -97,7 +103,8 @@ function withUnshownCheckedQuotes(
     while (at < out.length && out[at].target.textId === base.textId && out[at].target.juanNum === base.juanNum) at++;
     out.splice(at, 0, {
       key: `${base.textId}:${base.juanNum}:${base.chunkIndex}:${c.quote}`,
-      target: { ...base, quote: c.quote },
+      // 譯本是按原來那句認的，這一句未必出自同一個本子。
+      target: { ...base, quote: c.quote, versionSure: undefined },
       verbatimChecked: true,
     });
     shown.add(`${nt}|${nq}`);

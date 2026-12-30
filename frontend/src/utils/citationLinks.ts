@@ -5,6 +5,8 @@ import {
   pickSourceForQuote,
 } from "./citationMatch";
 import { localizeTitle } from "./hanScript";
+import { versionSuffix } from "./versionLabel";
+import { versionOf } from "./versionOf";
 
 /**
  * Custom URL scheme for citation links. Lives here rather than in ChatPage so
@@ -14,6 +16,8 @@ import { localizeTitle } from "./hanScript";
  * lint gate runs `--max-warnings 0`).
  */
 export const CITATION_URL_SCHEME = "fojin-citation";
+/** 鏈接末尾的記號：譯作者認得準（見 buildCitation），面板與懸停預覽據此決定標不標。 */
+const VERSION_SURE_FLAG = "?v";
 
 /**
  * Turn sutra references inside an AI answer into citation-drawer buttons.
@@ -88,9 +92,12 @@ export function injectCitationLinks(
     simplifiedTitle: string,
     juanHint: number | null,
     quote: string | null,
-  ): { url: string; juan: number; parsed: ParsedCitation } => {
+  ): { url: string; juan: number; parsed: ParsedCitation; suffix: string } => {
     const candidates = titleSources.get(simplifiedTitle) ?? [];
-    const picked = pickSourceForQuote(candidates, quote);
+    // 同名的幾個本子常有逐字相同的句子（《大般涅槃經》南本多承北本），先看回答所標的那一卷，
+    // 否則引北本第 27 卷會打開南本第 25 卷。
+    const inCitedJuan = candidates.filter((c) => c.juan_num === juanHint);
+    const picked = pickSourceForQuote(inCitedJuan, quote) ?? pickSourceForQuote(candidates, quote);
     // No quote to anchor on: take a retrieved chunk of the cited fascicle when
     // there is one. For a work split into parts the top-scored chunk may sit in
     // another part (another text_id), and pairing its text_id with the cited
@@ -111,11 +118,21 @@ export function injectCitationLinks(
     const chunkIdx =
       source.juan_num === juan ? (source.chunk_index ?? -1) : -1;
     const tail = quote ? `/${encodeURIComponent(quote)}` : "";
-    const url = `${CITATION_URL_SCHEME}://${source.text_id}/${juan}/${chunkIdx}/${encodeURIComponent(simplifiedTitle)}${tail}`;
+    // 譯作者只在認得準時才標：引句逐字見於這一本、且不同時見於另一個同名本子；沒有引句的，
+    // 則要求取到的同名書只此一本、且正是所標的那一卷。引句所在的卷與回答所標的不符，也可能是
+    // 另一個沒檢索到的本子，同樣不標。其餘情形鏈接只是擇一打開，不替回答斷定。
+    const version = versionOf(source.urn);
+    const pool = juanHint != null ? inCitedJuan : candidates;
+    const rivals = quote ? pool.filter((c) => pickSourceForQuote([c], quote)) : candidates;
+    const versionSure =
+      version !== "" && (quote ? rivals.length > 0 : sameJuan !== undefined) &&
+      rivals.every((c) => versionOf(c.urn) === version);
+    const url = `${CITATION_URL_SCHEME}://${source.text_id}/${juan}/${chunkIdx}/${encodeURIComponent(simplifiedTitle)}${tail}${versionSure ? VERSION_SURE_FLAG : ""}`;
     const parsed: ParsedCitation = {
       textId: source.text_id, juanNum: juan, chunkIndex: chunkIdx, titleZh: simplifiedTitle, quote: quote ?? undefined,
+      ...(versionSure ? { versionSure } : {}),
     };
-    return { url, juan, parsed };
+    return { url, juan, parsed, suffix: versionSure ? versionSuffix(source.urn, language) : "" };
   };
 
   // Pass 1 — explicit 【《title》…】 markers. The replace callback receives the
@@ -134,14 +151,14 @@ export function injectCitationLinks(
       const juanMatch = tail.match(/第(\d+)卷/);
       const juanHint = juanMatch ? parseInt(juanMatch[1], 10) : null;
       const quote = extractPrecedingQuote(full.slice(0, offset));
-      const { url, juan, parsed } = buildCitation(source, simplifiedTitle, juanHint, quote);
+      const { url, juan, parsed, suffix } = buildCitation(source, simplifiedTitle, juanHint, quote);
       onExplicit?.(offset + _match.length, parsed);
       // Rewrite the fascicle slot in the visible label to the resolved juan
       // so the label matches the link target — this also turns a literal
       // 第N卷 placeholder the LLM left unsubstituted into a real number.
       // Non-卷 qualifiers (卷上, 第十八愿) carry no 第…卷 slot and are kept.
       const label = tail.replace(/第[^】卷]*卷/, `第${juan}卷`); // i18n-exempt — rewrites the LLM's Chinese citation marker, must match answer text
-      return `[【《${localizeTitle(title, language)}》${label}】](${url})`;
+      return `[【《${localizeTitle(title, language)}》${label}${suffix}】](${url})`;
     },
   );
 
@@ -173,12 +190,15 @@ export interface ParsedCitation {
   chunkIndex: number;
   titleZh: string;
   quote?: string;
+  /** 確知引的是這個譯本／撰本；沒有這個記號就不標誰譯誰撰。 */
+  versionSure?: boolean;
 }
 
 /** Inverse of the URLs built by injectCitationLinks. */
 export function parseCitationHref(href: string): ParsedCitation | null {
   if (!href.startsWith(`${CITATION_URL_SCHEME}://`)) return null;
-  const rest = href.slice(`${CITATION_URL_SCHEME}://`.length);
+  const versionSure = href.endsWith(VERSION_SURE_FLAG);
+  const rest = href.slice(`${CITATION_URL_SCHEME}://`.length, versionSure ? -VERSION_SURE_FLAG.length : undefined);
   const parts = rest.split("/");
   if (parts.length < 3) return null;
   const textId = parseInt(parts[0], 10);
@@ -191,5 +211,5 @@ export function parseCitationHref(href: string): ParsedCitation | null {
   if (!Number.isFinite(textId) || !Number.isFinite(juanNum) || !Number.isFinite(chunkIndex)) {
     return null;
   }
-  return { textId, juanNum, chunkIndex, titleZh, quote };
+  return { textId, juanNum, chunkIndex, titleZh, quote, ...(versionSure ? { versionSure } : {}) };
 }
