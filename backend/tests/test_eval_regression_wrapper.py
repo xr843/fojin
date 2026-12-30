@@ -244,3 +244,10 @@ def test_llm_env_switches_to_full_eval_at_temperature_zero(tmp_path):
     run_eval_call = [ln for ln in calls.splitlines() if "run_eval" in ln][0]
     assert "--no-llm" not in run_eval_call
     assert "--temperature 0" in run_eval_call
+
+
+def test_not_measured_alert_does_not_claim_a_regression(tmp_path):
+    proc, calls = _run(tmp_path, gate_exit=4)
+    assert proc.returncode == 4
+    assert "没测成" in calls
+    assert "回归门失败" not in calls

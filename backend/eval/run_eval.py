@@ -62,6 +62,13 @@ REPORTS_DIR = EVAL_DIR / "reports"
 # 变成 90 条 [ERROR]。300 秒留足余量，反正 eval 是离线跑的，慢不要紧、错才要紧。
 EVAL_LLM_TIMEOUT_S = 300
 
+# 上游按每分钟限流：等满一分钟再重试，还不行再等一轮。
+UPSTREAM_RETRY_WAITS_S = (60, 90)
+# 重试后仍测不成的题超过这个数，就是上游坏了，不必把剩下的题也耗完。
+MAX_UNMEASURED = 3
+# 「这次没测成」与「检索退步」（退出码 1）、参数写错（argparse 用 2）必须分得开。
+EXIT_UNMEASURED = 4
+
 # eval 的答案预算与生产同口径（生产是 2000，reader 模式 8000）。
 _EVAL_ANSWER_TOKENS = 2000
 
@@ -100,6 +107,46 @@ def load_test_set() -> dict:
 # 经名 → text_id 沿用护栏的繁简折叠规则，从本题召回的来源里解析：与运行时同源，
 # 也省掉再建一份标题索引。查不到的引用不计入分母（见 compute_fascicle_accuracy）。
 _JUAN_TEXT_CACHE: dict[tuple[int, int], str | None] = {}
+
+
+class UpstreamWatch(logging.Handler):
+    """Notices when a retrieval quietly ran without its embedding or reranker service.
+
+    ``retrieve_rag_context`` degrades on purpose — a reader gets a weaker answer rather than an
+    error — so a rate-limited question comes back looking like a retrieval miss. From 2026-12-05
+    the nightly gate failed on 22 of 26 nights that way, while readers saw no regression at all."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.WARNING)
+        self.reason = ""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        message = record.getMessage()
+        if message.startswith(
+            ("Embedding API", "Unexpected embedding API", "API reranker failed")
+        ):
+            self.reason = message
+
+
+async def _retrieve_measured(question: str) -> tuple[list, str, str]:
+    """Retrieve with upstream failures retried after the per-minute limit has had time to clear.
+
+    Returns ``(sources, context, unmeasured_reason)``; the reason is "" for a sound measurement."""
+    watch = UpstreamWatch()
+    app_logger = logging.getLogger("app.services")
+    app_logger.addHandler(watch)
+    try:
+        for wait in (*UPSTREAM_RETRY_WAITS_S, None):
+            watch.reason = ""
+            async with async_session() as session:
+                sources, context_text = await retrieve_rag_context(session, question)
+            if not watch.reason or wait is None:
+                return sources, context_text, watch.reason
+            print(f" [{watch.reason}，{wait}s 后重试]", end="", flush=True)
+            await asyncio.sleep(wait)
+    finally:
+        app_logger.removeHandler(watch)
+    raise AssertionError("unreachable")
 
 
 async def _prefetch_cited_fascicles(session, answer: str, sources: list):
@@ -166,8 +213,9 @@ async def run_single_question(
     }
 
     # Step 1: RAG retrieval
-    async with async_session() as session:
-        sources, context_text = await retrieve_rag_context(session, question)
+    sources, context_text, unmeasured = await _retrieve_measured(question)
+    if unmeasured:
+        result["unmeasured"] = unmeasured
 
     result["num_sources"] = len(sources)
     result["source_titles"] = [s.title_zh for s in sources if s.title_zh]
@@ -575,6 +623,11 @@ def compare_baseline(
 async def _run_questions(questions: list[dict], args: argparse.Namespace, test_set: dict) -> list[dict]:
     results = []
     for i, q in enumerate(questions):
+        if sum(1 for r in results if r.get("unmeasured")) > MAX_UNMEASURED:
+            print(f"  上游持续不可用，剩余 {len(questions) - i} 题不再测。")
+            break
+        if i and args.pace:
+            await asyncio.sleep(args.pace)
         print(f"  [{i+1}/{len(questions)}] {q['id']}: {q['question'][:40]}...", end="", flush=True)
         try:
             result = await run_single_question(
@@ -606,6 +659,9 @@ async def main():
                         help="LLM sampling temperature. Use 0 for a deterministic, reproducible "
                              "run when measuring a faithfulness delta (default 0.7 matches prod chat)")
     parser.add_argument("--tag", type=str, default="", help="Tag for the report")
+    parser.add_argument("--pace", type=float, default=0,
+                        help="Seconds to wait between questions, so the run does not eat the "
+                             "per-minute quota it shares with live readers")
     parser.add_argument("--baseline", type=str, help="Prior raw eval JSON to compare retrieval metrics against")
     parser.add_argument("--fail-on-regression", action="store_true",
                         help="Exit non-zero if retrieval metrics regress vs --baseline")
@@ -682,6 +738,7 @@ async def main():
     current_agg = aggregate([r["retrieval_metrics"] for r in results if r.get("retrieval_metrics")])
     current_faith = aggregate_faithfulness([r.get("faithfulness") for r in results])
     gate_failed = False
+    unmeasured = [r for r in results if r.get("unmeasured")]
 
     if args.baseline:
         regressions, error = compare_baseline(
@@ -724,6 +781,14 @@ async def main():
             shown = f"{rate:.3f}" if isinstance(rate, int | float) else "N/A（本次未生成回答）"
             print(f"\n  ⚠️  {label} {shown} 低于下限 {flag_val}")
             gate_failed = True
+
+    if unmeasured:
+        # Scores from a run that lost its upstream say nothing about retrieval quality, in
+        # either direction — report "not measured" instead of a pass or a regression.
+        print(f"\n  ⚠️  有 {len(unmeasured)} 题因上游接口故障没测成，本次不作结论："
+              f"{unmeasured[0]['unmeasured']}")
+        # Without --fail-on-regression too: this run must not be saved as a baseline.
+        sys.exit(EXIT_UNMEASURED)
 
     if gate_failed:
         sys.exit(1)
