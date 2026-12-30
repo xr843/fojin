@@ -79,6 +79,14 @@ async def test_keeps_the_row_when_the_file_cannot_be_deleted(tmp_path, monkeypat
 
 
 @pytest.mark.anyio
+async def test_refuses_to_run_when_the_upload_dir_is_missing(tmp_path):
+    db = _db([_row(1, tmp_path / "nope" / "a.txt")])
+    with pytest.raises(FileNotFoundError):
+        await purge_expired_attachments(db, tmp_path / "nope", now=NOW)
+    db.execute.assert_not_awaited()
+
+
+@pytest.mark.anyio
 async def test_dry_run_deletes_nothing(tmp_path):
     f = tmp_path / "a.txt"
     f.write_text("x")

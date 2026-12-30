@@ -339,7 +339,12 @@ async def upload_chat_attachment(
         parse_error=parse_error,
     )
     db.add(row)
-    await db.commit()
+    try:
+        await db.commit()
+    except Exception:
+        # 没有记录的文件，到期清理找不到它。
+        await asyncio.to_thread(Path(storage_path).unlink, missing_ok=True)
+        raise
     await db.refresh(row)
 
     if parse_error is not None:

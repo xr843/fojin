@@ -1,7 +1,7 @@
 """问答附件的保留期限：到期后删掉文件和提取出的文字。
 
 隐私说明（frontend/src/content/privacyLocales）写明附件保留 30 天。附件只在上传后的那一次
-提问里用到（``consumed_at`` 使它不能再用），对话里也只存提问原文，所以删掉不影响旧对话。
+提问里用到（答成后 ``consumed_at`` 使它不能再用），对话里也只存提问原文，所以删掉不影响旧对话。
 改期限要连同隐私说明一起改。
 """
 from __future__ import annotations
@@ -33,7 +33,11 @@ async def purge_expired_attachments(
     db: AsyncSession, upload_dir: Path, *, now: datetime | None = None, dry_run: bool = False
 ) -> PurgeResult:
     """删除超过保留期限的附件。先删文件再删记录：文件没删成就留着记录，下次再试，
-    免得磁盘上剩下谁也不知道的文件。只动 ``upload_dir`` 里的文件。"""
+    免得磁盘上剩下谁也不知道的文件。只动 ``upload_dir`` 里的文件。
+
+    目录不在（例如数据盘没挂上）就报错：否则每个文件都会被当成「早就删了」，只删掉记录。"""
+    if not upload_dir.is_dir():
+        raise FileNotFoundError(f"upload dir missing: {upload_dir}")
     cutoff = (now or datetime.now(UTC)) - timedelta(days=ATTACHMENT_RETENTION_DAYS)
     rows = (
         await db.execute(

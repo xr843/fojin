@@ -236,6 +236,11 @@ async def test_attachment_parse_failure_renders_error_marker():
 async def test_guest_upload_gets_an_unguessable_id(client, tmp_path, monkeypatch, logged_in):
     from app.api import chat as chat_api
     from app.core.deps import get_optional_user
+
+
+@pytest.mark.anyio
+async def test_upload_leaves_no_file_behind_when_the_row_cannot_be_saved(client, tmp_path, monkeypatch):
+    from app.api import chat as chat_api
     from app.database import get_db as real_get_db
     from app.main import app
 
@@ -294,3 +299,15 @@ async def test_guest_stream_consumes_the_attachment_once_answered(answer, consum
         mark.assert_not_awaited()  # 没答成，留着让读者重试
     else:
         assert mark.await_args.args[1] == consumed
+
+
+    mock_db = AsyncMock()
+    mock_db.add = MagicMock()
+    mock_db.commit = AsyncMock(side_effect=RuntimeError("db down"))
+    app.dependency_overrides[real_get_db] = lambda: mock_db
+    try:
+        with pytest.raises(RuntimeError):
+            await client.post("/api/chat/attachments", files={"file": ("a.txt", b"hi there\n", "text/plain")})
+    finally:
+        app.dependency_overrides.pop(real_get_db, None)
+    assert list(tmp_path.iterdir()) == []

@@ -1,3 +1,4 @@
+import { trackedText } from "../../utils/trackedText";
 import { memo } from "react";
 import { Tag, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
@@ -231,11 +232,11 @@ function SourceCard({ source: s, searchQuery, overflow = false }: SourceCardProp
             rel="noopener noreferrer"
             className="source-btn source-btn-search"
             onClick={() =>
-              trackSourceClick(s.code, "search", { query: searchQuery.slice(0, 30) })
+              trackSourceClick(s.code, "search", trackedText("query", searchQuery))
             }
             onAuxClick={(e) => {
               if (e.button === 1) {
-                trackSourceClick(s.code, "search", { query: searchQuery.slice(0, 30) });
+                trackSourceClick(s.code, "search", trackedText("query", searchQuery));
               }
             }}
           >
