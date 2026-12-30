@@ -42,11 +42,13 @@ echo "$OUT"
 if [ "$CODE" -ne 0 ]; then
     echo "[$(date)] eval regression gate FAILED (exit ${CODE})"
     if [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ]; then
+        HEAD="🔴 FoJin 答案质量回归门失败 (exit ${CODE})"
+        [ "$CODE" -eq 2 ] && HEAD="🟡 FoJin 夜间质量检查没测成：检索接口多次重试仍失败，不代表检索变差"
         TAIL=$(printf '%s' "$OUT" | tail -c 1500)
         if curl -fsS -m 20 -X POST \
             "${TELEGRAM_API_BASE}/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
-            --data-urlencode "text=🔴 FoJin 答案质量回归门失败 (exit ${CODE})
+            --data-urlencode "text=${HEAD}
 
 ${TAIL}" >/dev/null; then
             echo "[$(date)] telegram alert sent"

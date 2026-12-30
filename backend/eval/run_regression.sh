@@ -7,7 +7,8 @@
 # reachable (prod cron via `docker compose exec -T backend eval/run_regression.sh`),
 # NOT in CI. The metric LOGIC is unit-tested in CI (tests/test_retrieval_metrics.py,
 # tests/test_rag_rerank_merge.py) so the measurement tool itself can't rot.
-# Exits non-zero on regression; the thin prod wrapper handles Telegram alerting
+# Exits 1 on regression, 2 when the upstream embedding/rerank service kept failing and
+# nothing can be concluded; the thin prod wrapper handles Telegram alerting
 # (creds stay out of the repo).
 #
 # Usage (inside the backend container, cwd /app):
@@ -58,6 +59,7 @@ if [ -n "${LLM:-}" ]; then
 else
     ARGS=(--no-llm)
 fi
+ARGS+=(--pace "${PACE:-2}")
 ARGS+=(--baseline "$BASELINE" --fail-on-regression --regression-tolerance "$TOLERANCE")
 [ -n "${MIN_RECALL5:-}" ] && ARGS+=(--min-recall5 "$MIN_RECALL5")
 
