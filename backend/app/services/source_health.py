@@ -285,8 +285,9 @@ def _is_moved(requested_url: str, final_url: str | None) -> bool:
 _TAKEOVER_RE = re.compile(
     r"casino|\bslots?\b|\bbetting\b|sportsbook|\bpoker\b|baccarat|gacor|\btogel\b|\bjudi\b"
     r"|\bporn|\bescorts?\b|คาสิโน|บาคาร่า|สล็อต|แทงบอล|เว็บพนัน|카지노|オンラインカジノ"
-    r"|赌场|赌博|博彩|娱乐城|百家乐|成人视频|cá cược|nhà cái"
-    r"|domain (?:name )?(?:is |may be )?for sale|buy this domain|hugedomains|域名(?:出售|转让)",
+    r"|赌场|賭場|赌博|賭博|博彩|娱乐城|娛樂城|百家乐|百家樂|老虎机|老虎機|成人视频|成人影片|cá cược|nhà cái"
+    r"|domain (?:name )?(?:is |may be )?for sale|\.[a-z]{2,6} is for sale|buy this domain|hugedomains"
+    r"|域名(?:出售|转让)|網域(?:出售|轉讓)",
     re.IGNORECASE,
 )
 _TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)

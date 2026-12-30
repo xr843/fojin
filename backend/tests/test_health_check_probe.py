@@ -357,3 +357,25 @@ def test_alert_lines_report_takeovers_daily_and_moves_once():
         "ALERT new_destination just-moved new.example",
         "ALERT new_destination moved-again third.example",
     ]
+
+
+async def test_probe_flags_a_takeover_even_when_the_hijacker_times_out():
+    hop = FakeResp(301, location="https://www.casino-example.com/")
+    client = FakeClient(hop, httpx.ReadTimeout("slow"), hop, httpx.ReadTimeout("slow"))
+    verdict = await hc.probe(client, FakeClient(), "src", URL)
+    assert verdict["status"] == "unreachable"
+    assert verdict["taken_over_by"] == "www.casino-example.com"
+
+
+@pytest.mark.parametrize("title", ["線上賭場｜娛樂城推薦", "百家樂", "example.org is for sale", "網域出售"])
+def test_takeover_titles_in_traditional_chinese_and_for_sale_pages(title):
+    from app.services.source_health import looks_taken_over
+
+    assert looks_taken_over(URL, title)
+
+
+@pytest.mark.parametrize("title", ["佛學圖書館", "Book sale — Buddhist library", "臺灣佛教數位典藏", ""])
+def test_ordinary_titles_are_not_takeovers(title):
+    from app.services.source_health import looks_taken_over
+
+    assert not looks_taken_over(URL, title)

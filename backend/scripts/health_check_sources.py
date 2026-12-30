@@ -342,10 +342,11 @@ async def _probe_once(
         detail = f"{kind}: {str(exc)[:160]}"
         if cert is not None:
             detail = f"{detail} [leaf: {cert}]"
-        return (
-            _verdict(code, status, detail, probe_confidence(status=status, error=kind, cert=cert)),
-            kind in ("timeout", "connect"),
-        )
+        verdict = _verdict(code, status, detail, probe_confidence(status=status, error=kind, cert=cert))
+        # Redirected to a casino that then timed out: the hop's name alone is enough to tell.
+        if current != url and looks_taken_over(current, ""):
+            verdict["taken_over_by"] = urlsplit(current).hostname
+        return verdict, kind in ("timeout", "connect")
 
 
 async def probe(
