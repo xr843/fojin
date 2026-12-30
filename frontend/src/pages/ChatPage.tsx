@@ -9,6 +9,7 @@ import { MARKDOWN_REMARK_PLUGINS } from "../utils/markdownPlugins";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import { CITATION_URL_SCHEME, injectCitationLinks, parseCitationHref } from "../utils/citationLinks";
 import { localizeTitle } from "../utils/hanScript";
+import { versionSuffix } from "../utils/versionLabel";
 import ChatRelatedTerms from "../components/ChatRelatedTerms";
 import { fetchSessionMessagesWithRetry, sessionLoadFailureKind } from "../utils/sessionLoad";
 import { mergeFreshIntoCopy, readSessionCopy, removeSessionCopy, saveSessionCopy, type SessionCopy } from "../utils/sessionCopies";
@@ -531,7 +532,7 @@ function MessageBubbleInner({
                     {sourceChips.map((s) => (
                       <SourceChipButton
                         key={`${s.text_id}:${s.juan_num}`}
-                        label={t("reader.citation.title_with_juan", { title: localizeTitle(s.title_zh ?? "", lang), n: s.juan_num })}
+                        label={t("reader.citation.title_with_juan", { title: localizeTitle(s.title_zh ?? "", lang), n: s.juan_num }) + versionSuffix(s.urn, lang)}
                         onClick={() => onSourceClick(s)}
                       />
                     ))}
@@ -2025,7 +2026,7 @@ export default function ChatPage() {
               // 刚看到的 chip 一致，否则文件里的《雜阿含經》对不上页面的《杂阿含经》。
               ? t("chat.export_source_titled", { title: localizeTitle(s.title_zh, i18n.language), n: s.juan_num })
               : t("chat.export_source_untitled", { id: s.text_id, n: s.juan_num });
-            md += `- 📖 ${title} (${Math.round(s.score * 100)}%)\n`;
+            md += `- 📖 ${title}${versionSuffix(s.urn, i18n.language)} (${Math.round(s.score * 100)}%)\n`;
           }
           md += "\n";
         }

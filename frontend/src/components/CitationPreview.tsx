@@ -5,6 +5,7 @@ import type { ChatSource } from "../api/client";
 import type { ParsedCitation } from "../utils/citationLinks";
 import { isCheckedQuote } from "../utils/answerCitations";
 import { localizeTitle } from "../utils/hanScript";
+import { urnOf, versionSuffix } from "../utils/versionLabel";
 import { CitationPreviewContext } from "./citationPreviewContext";
 import CitationLineHead from "./CitationLineHead";
 import "../styles/chat-citation-preview.css";
@@ -238,6 +239,7 @@ export function InlineCitation({ parsed, children, onOpen }: InlineCitationProps
         >
           <div className="chat-cite-preview-title">
             {t("reader.citation.title_with_juan", { title, n: parsed.juanNum })}
+            {versionSuffix(urnOf(data?.sources, parsed.textId), i18n.language)}
           </div>
           {parsed.quote ? (
             <div className="chat-cite-preview-quote">{t("chat.cite_preview.quote", { q: parsed.quote })}</div>

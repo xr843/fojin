@@ -5,6 +5,7 @@ import {
   pickSourceForQuote,
 } from "./citationMatch";
 import { localizeTitle } from "./hanScript";
+import { versionLabel } from "./versionLabel";
 
 /**
  * Custom URL scheme for citation links. Lives here rather than in ChatPage so
@@ -88,7 +89,7 @@ export function injectCitationLinks(
     simplifiedTitle: string,
     juanHint: number | null,
     quote: string | null,
-  ): { url: string; juan: number; parsed: ParsedCitation } => {
+  ): { url: string; juan: number; parsed: ParsedCitation; version: string } => {
     const candidates = titleSources.get(simplifiedTitle) ?? [];
     const picked = pickSourceForQuote(candidates, quote);
     // No quote to anchor on: take a retrieved chunk of the cited fascicle when
@@ -115,8 +116,14 @@ export function injectCitationLinks(
     const parsed: ParsedCitation = {
       textId: source.text_id, juanNum: juan, chunkIndex: chunkIdx, titleZh: simplifiedTitle, quote: quote ?? undefined,
     };
-    return { url, juan, parsed };
+    // 檢索同時取到幾個同名本子、又沒有引句能對上其中一本時，鏈接只是擇一打開，
+    // 不能替回答斷定引的是誰譯的——不標。
+    const guessed = !picked && candidates.some((c) => c.text_id !== source.text_id);
+    return { url, juan, parsed, version: guessed ? "" : versionLabel(source.urn, language) };
   };
+
+  // 同一本書在一條回答裡常引好幾次：首次標譯作者，之後只在換了本子時再標。
+  const lastShown = new Map<string, number>();
 
   // Pass 1 — explicit 【《title》…】 markers. The replace callback receives the
   // marker's offset in the original string; the text just before it carries
@@ -134,14 +141,16 @@ export function injectCitationLinks(
       const juanMatch = tail.match(/第(\d+)卷/);
       const juanHint = juanMatch ? parseInt(juanMatch[1], 10) : null;
       const quote = extractPrecedingQuote(full.slice(0, offset));
-      const { url, juan, parsed } = buildCitation(source, simplifiedTitle, juanHint, quote);
+      const { url, juan, parsed, version } = buildCitation(source, simplifiedTitle, juanHint, quote);
       onExplicit?.(offset + _match.length, parsed);
       // Rewrite the fascicle slot in the visible label to the resolved juan
       // so the label matches the link target — this also turns a literal
       // 第N卷 placeholder the LLM left unsubstituted into a real number.
       // Non-卷 qualifiers (卷上, 第十八愿) carry no 第…卷 slot and are kept.
       const label = tail.replace(/第[^】卷]*卷/, `第${juan}卷`); // i18n-exempt — rewrites the LLM's Chinese citation marker, must match answer text
-      return `[【《${localizeTitle(title, language)}》${label}】](${url})`;
+      const showVersion = version && lastShown.get(simplifiedTitle) !== parsed.textId;
+      if (version) lastShown.set(simplifiedTitle, parsed.textId);
+      return `[【《${localizeTitle(title, language)}》${label}${showVersion ? ` · ${version}` : ""}】](${url})`;
     },
   );
 

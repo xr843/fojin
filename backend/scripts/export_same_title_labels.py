@@ -1,0 +1,103 @@
+"""Export who translated / wrote each of the works that share a title with another work.
+
+同名异译、同名异撰的典籍 → 「誰譯／誰撰」短標，供問答引文區分版本。
+
+An answer cites 【《大般涅槃經》第12卷】, but three different works carry that title. The frontend
+shows the label from this table next to the title. It is a reviewed static file rather than a
+live lookup: the `translator` column mixes bare names, roles and commentators, so every line was
+read before shipping. Re-run after importing texts and read the diff.
+
+    docker exec -i fojin-backend python scripts/export_same_title_labels.py > sameTitleLabels.json
+"""
+
+import asyncio
+import json
+import os
+import re
+import sys
+from collections import defaultdict
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from opencc import OpenCC
+from sqlalchemy import text
+
+from app.database import async_session
+
+ROLE = "譯著|譯述|譯經|撰述|撰集|集記|改治|整理|註解|詮註|補註|節要|科註|重編|重校|撰|述|著|造|作|說|註|注|集|編|譯|纂|釋|解義|鈔|略|參訂|分會"
+ROLE_TAIL = re.compile(rf"(?:{ROLE})(?:記|並著語)?$|頌並著語$")
+DYNASTY = re.compile(
+    r"^(?:東漢|後漢|三國|曹魏|吳|西晉|東晉|晉|十六國|前秦|姚秦|後秦|乞伏秦|前涼|北涼|涼|南朝|劉宋|宋|齊|梁|陳|"
+    r"北魏|後魏|元魏|魏|北齊|北周|隋|唐|元|明|清|民國|日本|新羅|印度|中天竺|胡|界)$"
+)
+UNKNOWN = {"失", "闕", "失譯", "佚名"}
+TITLE_RANGE = re.compile(r"\s*[（(]第\d+卷-第\d+卷[)）]\s*$")
+
+# 資料庫寫法不成一句話的，逐條改寫。
+OVERRIDES = {
+    "T0375": "慧嚴等改治",  # 庫中作「慧嚴等依泥洹經加之」，即南本
+    "T0142": "",  # 庫中只有年代「265-316」
+    "T2865": "",  # 「界　比丘道真」是寫經題記，不是譯者
+    "X0842": "",  # 「某補作」，作者不詳
+    "K1482": "安慧造·惟淨等譯",  # 與 T1567 同一部
+    "C1821": "楊彥國詮註",  # 庫中連經文譯者一併列出
+}
+
+
+def is_translated_canon(cbeta_id: str) -> bool:
+    """大正藏 T0001–T1692 是譯經部分，房山石經、漢譯南傳等亦然；其後的疏鈔、語錄、日本撰述是著作。"""
+    number = re.match(r"([A-Z]+)(\d+)", cbeta_id)
+    if not number:
+        return False
+    return number[1] in {"F", "N", "B", "G", "ZW"} or (number[1] == "T" and int(number[2]) <= 1692)
+
+
+def label_for(translator: str | None, bare_role: str) -> str:
+    """「世親菩薩造　唐 玄奘」→「世親造·玄奘譯」；「窺基撰」→「窺基撰」；「玄奘」→「玄奘譯」。
+
+    ``bare_role`` 補給只有人名、沒寫職分的記錄。"""
+    raw = (translator or "").replace("\u3000", "  ").strip()
+    if not raw or raw in UNKNOWN or re.search(r"\d", raw):
+        return ""
+    parts = []
+    for chunk in re.split(r"\s{2,}", raw):
+        words = [w for w in chunk.split(" ") if w and not DYNASTY.match(w)]
+        if not words:
+            continue
+        name = re.sub(r"菩薩|大士|沙門|比丘(?!尼)|^\((?:傳法|嗣法)\)|（依駒本印）", "", " ".join(words)).strip()
+        name = name.replace(", ", "、")
+        parts.append(name if ROLE_TAIL.search(name) else f"{name}{bare_role}")
+    return "·".join(parts)
+
+
+async def main() -> None:
+    t2s = OpenCC("t2s")
+    async with async_session() as session:
+        rows = (
+            await session.execute(
+                text(
+                    "SELECT cbeta_id, title_zh, translator FROM buddhist_texts "
+                    "WHERE lang = 'lzh' AND title_zh IS NOT NULL AND cbeta_id IS NOT NULL ORDER BY cbeta_id"
+                )
+            )
+        ).all()
+    groups = defaultdict(list)
+    for cbeta_id, title, translator in rows:
+        bare_role = "譯" if is_translated_canon(cbeta_id) else "撰"
+        label = OVERRIDES.get(cbeta_id, label_for(translator, bare_role))
+        groups[t2s.convert(TITLE_RANGE.sub("", title)).strip()].append((cbeta_id, label))
+    out: dict[str, str] = {}
+    for works in groups.values():
+        # T0235 / T0235b are one work filed twice — a letter suffix alone is not another version.
+        if len({re.sub(r"[a-z]$", "", c) for c, _ in works}) < 2:
+            continue
+        # Nothing to tell apart when every version carries the same name (or none does).
+        if len({label for _, label in works}) < 2:
+            continue
+        out |= {c: label for c, label in works if label}
+    json.dump(dict(sorted(out.items())), sys.stdout, ensure_ascii=False, indent=1)
+    print()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

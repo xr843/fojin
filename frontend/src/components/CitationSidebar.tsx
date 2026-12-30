@@ -7,6 +7,7 @@ import CitationPanel from "./CitationPanel";
 import { useNarrowViewport } from "../hooks/useNarrowViewport";
 import { findAnswerForTarget, isExplicitCitationOf, type AnswerCitation } from "../utils/answerCitations";
 import "../styles/chat-citation-panel.css";
+import { urnOf, versionSuffix } from "../utils/versionLabel";
 
 const CitationDrawer = lazy(() => import("./CitationDrawer"));
 
@@ -186,7 +187,11 @@ export default function CitationSidebar({
           <ArrowLeftOutlined /> {t("chat.cpanel.back_to_list")}
         </button>
         <Suspense fallback={<div style={{ padding: 40, textAlign: "center" }}>…</div>}>
-          <CitationDrawer target={target} onClose={close} />
+          <CitationDrawer
+            target={target}
+            titleSuffix={versionSuffix(urnOf(messages.flatMap((m) => m.sources ?? []), target.textId), lang)}
+            onClose={close}
+          />
         </Suspense>
       </>,
     );
