@@ -8,7 +8,7 @@ designed to pass without Postgres.
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -226,3 +226,71 @@ async def test_attachment_parse_failure_renders_error_marker():
     prefix, _ = await _load_and_render_attachments(db, [8], user_id=None)
     assert "解析失败" in prefix
     assert "PDF 文件损坏" in prefix
+
+
+# ---------------------------------------------------------------------------
+# 游客附件：编号就是凭证——猜不到，且用过即失效
+# ---------------------------------------------------------------------------
+@pytest.mark.anyio
+@pytest.mark.parametrize("logged_in", [False, True])
+async def test_guest_upload_gets_an_unguessable_id(client, tmp_path, monkeypatch, logged_in):
+    from app.api import chat as chat_api
+    from app.core.deps import get_optional_user
+    from app.database import get_db as real_get_db
+    from app.main import app
+
+    monkeypatch.setattr(chat_api.settings, "upload_dir", str(tmp_path))
+    rows = []
+
+    async def fake_refresh(obj):
+        obj.id = obj.id or 226  # 自增序列给的编号
+
+    mock_db = AsyncMock()
+    mock_db.add = MagicMock(side_effect=rows.append)
+    mock_db.refresh = AsyncMock(side_effect=fake_refresh)
+    app.dependency_overrides[real_get_db] = lambda: mock_db
+    app.dependency_overrides[get_optional_user] = lambda: MagicMock(id=7) if logged_in else None
+    try:
+        ids = []
+        for _ in range(2):
+            resp = await client.post("/api/chat/attachments", files={"file": ("a.txt", b"hi there\n", "text/plain")})
+            assert resp.status_code == 201, resp.text
+            ids.append(resp.json()["id"])
+    finally:
+        app.dependency_overrides.pop(real_get_db, None)
+        app.dependency_overrides.pop(get_optional_user, None)
+    if logged_in:
+        assert ids == [226, 226]
+    else:
+        assert all(2**30 <= i < 2**31 for i in ids)  # 放得进 int4，也不会撞上序列
+        assert abs(ids[0] - ids[1]) > 1
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(("answer", "consumed"), [("色不异空，空不异色。", [2**30 + 5]), ("", None)])
+async def test_guest_stream_consumes_the_attachment_once_answered(answer, consumed):
+    from app.services import chat as chat_service
+    from tests.test_chat_stream_session_lifecycle import (
+        _CountingSessionmaker,
+        _make_mock_httpx_client,
+        _make_prepare_chat_return,
+    )
+
+    prep = list(_make_prepare_chat_return([]))
+    prep[0] = None  # 游客没有会话
+    prep[-1] = [MagicMock(id=2**30 + 5, consumed_at=None)]
+    mark = AsyncMock()
+    with (
+        patch.object(chat_service, "_prepare_chat", AsyncMock(return_value=tuple(prep))),
+        patch.object(chat_service.httpx, "AsyncClient", _make_mock_httpx_client([answer])),
+        patch.object(chat_service, "_record_anonymous_message", AsyncMock()),
+        patch.object(chat_service, "_mark_attachments_consumed", mark),
+    ):
+        async for _ in chat_service.send_message_stream(
+            user_id=None, message="这个附件说什么？", sessionmaker=_CountingSessionmaker(),
+        ):
+            pass
+    if consumed is None:
+        mark.assert_not_awaited()  # 没答成，留着让读者重试
+    else:
+        assert mark.await_args.args[1] == consumed

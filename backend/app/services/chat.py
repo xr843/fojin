@@ -821,6 +821,9 @@ async def send_message(
         quote_mutations=_quote_mutations,
     )
 
+    # Rows are still bound to this request session here, so reading
+    # .id/.consumed_at is safe (unlike the streaming save phase).
+    pending_attachment_ids = [a.id for a in attachments if a.consumed_at is None]
     if chat_session:
         assistant_msg_id = await _save_messages(db, chat_session.id, message, answer, sources)
         if assistant_msg_id is not None:
@@ -840,11 +843,7 @@ async def send_message(
                     "Failed to persist chat answer diagnostics (message_id=%s)",
                     assistant_msg_id,
                 )
-        # Rows are still bound to this request session here, so reading
-        # .id/.consumed_at is safe (unlike the streaming save phase).
-        await _mark_attachments_consumed(
-            db, [a.id for a in attachments if a.consumed_at is None]
-        )
+        await _mark_attachments_consumed(db, pending_attachment_ids)
 
         # Auto-generate a better session title for new sessions (first message)
         if chat_session.title == message[:50]:
@@ -852,6 +851,8 @@ async def send_message(
             if title:
                 chat_session.title = title
                 await db.commit()
+    elif not _is_failed_answer(answer):
+        await _mark_attachments_consumed(db, pending_attachment_ids)
 
     return ChatResponse(
         session_id=chat_session.id if chat_session else 0,
@@ -1727,6 +1728,13 @@ async def send_message_stream(
             )
     else:
         await _record_anonymous_message(sessionmaker, corrected_answer)
+        # 游客的附件同样只用一次。没答成的不标，好让读者带着原附件重试。
+        if pending_attachment_ids and not _is_failed_answer(corrected_answer):
+            try:
+                async with sessionmaker() as db_save:
+                    await _mark_attachments_consumed(db_save, pending_attachment_ids)
+            except Exception:
+                logger.exception("Failed to mark guest attachments consumed")
         if guest_result_id and not _is_failed_answer(corrected_answer):
             await stash_guest_result(
                 redis,

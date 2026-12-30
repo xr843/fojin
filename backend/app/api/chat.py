@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import secrets
 from pathlib import Path
 from uuid import uuid4
 
@@ -248,6 +249,9 @@ async def chat_guest_result(
     return result
 
 
+GUEST_ATTACHMENT_ID_MIN = 2**30
+
+
 @router.post("/attachments", status_code=201)
 async def upload_chat_attachment(
     file: UploadFile = File(...),
@@ -323,6 +327,9 @@ async def upload_chat_attachment(
         logger.exception("Unexpected parser error")
 
     row = ChatAttachment(
+        # 游客的附件没有主人可核对，编号就是唯一的凭证，不能用连号。登录用户的由 user_id 把关，
+        # 留给自增序列。区间在 32 位整数上半段，与序列不会相撞，前端也不用改。
+        id=None if user else GUEST_ATTACHMENT_ID_MIN + secrets.randbelow(GUEST_ATTACHMENT_ID_MIN),
         user_id=user.id if user else None,
         filename=filename[:255],
         content_type=(file.content_type or "application/octet-stream")[:100],
