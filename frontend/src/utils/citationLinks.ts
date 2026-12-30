@@ -119,12 +119,13 @@ export function injectCitationLinks(
       source.juan_num === juan ? (source.chunk_index ?? -1) : -1;
     const tail = quote ? `/${encodeURIComponent(quote)}` : "";
     // 譯作者只在認得準時才標：引句逐字見於這一本、且不同時見於另一個同名本子；沒有引句的，
-    // 則要求取到的同名書只此一本、且正是所標的那一卷。其餘情形鏈接只是擇一打開，不替回答斷定。
+    // 則要求取到的同名書只此一本、且正是所標的那一卷。引句所在的卷與回答所標的不符，也可能是
+    // 另一個沒檢索到的本子，同樣不標。其餘情形鏈接只是擇一打開，不替回答斷定。
     const version = versionOf(source.urn);
-    const pool = picked && picked.juan_num === juanHint ? inCitedJuan : candidates;
-    const rivals = quote ? pool.filter((c) => pickSourceForQuote([c], quote)) : pool;
+    const pool = juanHint != null ? inCitedJuan : candidates;
+    const rivals = quote ? pool.filter((c) => pickSourceForQuote([c], quote)) : candidates;
     const versionSure =
-      version !== "" && (quote ? picked !== null : sameJuan !== undefined) &&
+      version !== "" && (quote ? rivals.length > 0 : sameJuan !== undefined) &&
       rivals.every((c) => versionOf(c.urn) === version);
     const url = `${CITATION_URL_SCHEME}://${source.text_id}/${juan}/${chunkIdx}/${encodeURIComponent(simplifiedTitle)}${tail}${versionSure ? VERSION_SURE_FLAG : ""}`;
     const parsed: ParsedCitation = {

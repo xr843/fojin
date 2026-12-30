@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ChatSource } from "../api/client";
+import type { ChatCheckedQuote, ChatSource } from "../api/client";
 import type { TextId } from "../types/branded";
 import labels from "../data/sameTitleLabels.json";
 import { extractAnswerCitations } from "./answerCitations";
@@ -69,6 +69,29 @@ describe("inline citations of same-title works", () => {
   it("does not guess when both hold it and the cited fascicle fits neither", () => {
     const md = injectCitationLinks(`${quoteN}【《大般涅槃经》第30卷】`, [NORTH, SOUTH_SAME], "zh");
     expect(labelsOf(md)[0]).not.toContain("·");
+  });
+
+  // 只檢索到南本第 25 卷、回答標的卻是第 27 卷：很可能引的是沒檢索到的北本。
+  it("does not vouch when the sentence sits in another fascicle than the cited one", () => {
+    const md = injectCitationLinks(`${quoteN}【《大般涅槃经》第27卷】`, [SOUTH_SAME], "zh");
+    expect(labelsOf(md)[0]).not.toContain("·");
+  });
+
+  it("does not pass one quote's version on to another quote in the list", () => {
+    const other = "尔时佛告诸比丘，汝等当知是事如是。";
+    const checked = [{ title: "大般涅槃经", juan: 12, quote: other }] as ChatCheckedQuote[];
+    const rows = extractAnswerCitations(`「${other}」又${quoteN}【《大般涅槃经》第12卷】`, [NORTH, SOUTH], "zh", checked);
+    expect(rows.map((r) => [r.target.quote, r.target.versionSure])).toEqual([
+      ["一切众生悉有佛性，如来常住无有变易。", true],
+      [other, undefined],
+    ]);
+  });
+
+  it("keeps the surer of two mentions of the same passage", () => {
+    const rows = extractAnswerCitations(
+      `${quoteN}【《大般涅槃经》】\n\n${quoteN}【《大般涅槃经》第12卷】`, [{ ...NORTH, score: 0.99 }, SOUTH_SAME], "zh",
+    );
+    expect(rows.map((r) => [r.target.textId, r.target.versionSure])).toEqual([[15, true]]);
   });
 
   it("does not guess when two versions were retrieved and there is no quote", () => {
