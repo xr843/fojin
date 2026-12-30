@@ -5,13 +5,20 @@ import { isShortText } from "./utils/trackedText";
 const url = import.meta.env.VITE_UMAMI_URL;
 const websiteId = import.meta.env.VITE_UMAMI_WEBSITE_ID;
 
-// Free text a visitor typed must not land in the analytics database. Umami
-// records the whole URL, and /chat?q=<the question>, a passage pasted into
-// search, or a citation's ?quote= carry exactly that (found 2026-11-22). Values
-// of these params longer than this are dropped before sending; short ones —
-// search terms, dictionary words — stay, as do utm_* and every other param. On
-// /chat the text is a question, so it goes however short it is.
-const FREE_TEXT_PARAMS = ["q", "quote"];
+// Nothing a visitor typed may land in the analytics database beyond a short
+// search term; the privacy page promises it. Umami records the whole URL, and
+// questions, pasted passages and quotes travel in it under many names (q, context,
+// try, quote, …), so the rule is by length, not by name: any value longer than a
+// search term is dropped. On /chat the text is a question however short, so only
+// the params listed here stay. The fragment always goes: it can hold a
+// password-reset token.
+const CHAT_PARAMS_KEPT = new Set(["master", "s", "send", "lang"]);
+
+function keepParam(isChat: boolean, name: string, value: string): boolean {
+  if (name.startsWith("utm_")) return true;
+  if (name === "token") return false;
+  return isChat ? CHAT_PARAMS_KEPT.has(name) : isShortText(value);
+}
 
 // Only these hosts report. A copy of the built bundle carries the website id, and
 // lobster-ai.net ran one (2026-04/05) that sent 142 events into fojin's stats;
@@ -29,31 +36,23 @@ export function scrubTrackedUrl(raw: string): string {
   } catch {
     return raw;
   }
-  let changed = false;
-  for (const name of FREE_TEXT_PARAMS) {
-    const v = u.searchParams.get(name);
-    if (v !== null && (u.pathname === "/chat" || !isShortText(v))) {
-      u.searchParams.delete(name);
-      changed = true;
-    }
-  }
-  if (!changed) return raw;
-  return raw.startsWith("/") ? u.pathname + u.search + u.hash : u.toString();
+  const isChat = u.pathname.replace(/\/+$/, "") === "/chat";
+  const all = [...u.searchParams];
+  const kept = all.filter(([name, value]) => keepParam(isChat, name, value));
+  if (kept.length === all.length && !u.hash) return raw;
+  if (kept.length !== all.length) u.search = new URLSearchParams(kept).toString();
+  u.hash = "";
+  return raw.startsWith("/") ? u.pathname + u.search : u.toString();
 }
 
 type UmamiPayload = { url?: string; referrer?: string; [key: string]: unknown };
 
 /** Umami's data-before-send hook (called by name on window). */
 export function beforeSend(_type: string, payload: UmamiPayload): UmamiPayload {
-  if (typeof payload.url === "string") {
-    const scrubbed = scrubTrackedUrl(payload.url);
-    // The search page puts the query in its title too (Umami stores page titles).
-    // A shared answer's title is the question itself.
-    if (typeof payload.title === "string" && (scrubbed !== payload.url || scrubbed.includes("/share/qa/"))) {
-      payload.title = "";
-    }
-    payload.url = scrubbed;
-  }
+  // Titles repeat the search query or a shared question, and on a page change the
+  // old title can go out with the new URL, so the URL cannot tell which are safe.
+  if (typeof payload.title === "string") payload.title = "";
+  if (typeof payload.url === "string") payload.url = scrubTrackedUrl(payload.url);
   if (typeof payload.referrer === "string") payload.referrer = scrubTrackedUrl(payload.referrer);
   return payload;
 }

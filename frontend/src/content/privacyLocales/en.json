@@ -20,11 +20,11 @@
       "lead": "FoJin stores:",
       "items": [
         { "term": "Account details", "text": "your username, email address and a hashed password. If you sign in with GitHub or Google, we also store the account ID and basic profile details they provide." },
-        { "term": "Your content", "text": "conversations with XiaoJin, bookmarks, excerpts, notes, annotations, reading history, and any error reports or contact details you send us. Attachments are likewise deleted after 30 days." },
+        { "term": "Your content", "text": "conversations with XiaoJin, bookmarks, excerpts, notes, annotations, reading history, and any error reports, suggested sources or contact details you send us. Attachments are likewise deleted after 30 days." },
         { "term": "Your own API key, if you add one", "text": "stored encrypted and used only to call the model you choose." },
         { "term": "Security records", "text": "the time, IP address and browser type when you change your password or sign out of all devices." }
       ],
-      "paragraphs": ["Study memory lets XiaoJin take into account the texts you read recently, topics you have studied and your excerpts. You can turn it off at any time."]
+      "paragraphs": ["Study memory lets XiaoJin take into account the texts you read recently, topics you have studied, your excerpts and any answer preferences you have written. You can turn it off at any time."]
     },
     {
       "id": "processors",
@@ -52,8 +52,8 @@
       "id": "analytics",
       "title": "Usage statistics",
       "paragraphs": [
-        "FoJin runs the analytics tool Umami on its own server to learn which features are used. It records the pages visited, browser and device type and approximate location (country, region, city), and, when you are signed in, a code that lets maintainers see how often an account uses each feature. The text of your questions is not included; search terms are included only if they are 20 characters or shorter. Umami uses no cookies and does not track you across websites. FoJin sets one short-lived cookie, only when you sign in with GitHub or Google, to keep the sign-in secure.",
-        "Server access logs contain IP addresses and the URLs visited, which may include search terms. They are used to fix problems and prevent abuse, and are deleted after about 10 days. The application's own logs may contain fragments of questions and are overwritten as they fill up."
+        "FoJin runs the analytics tool Umami on its own server to learn which features are used. It records the pages visited, browser and device type and approximate location (country, region, city), and, when you are signed in, a code that lets maintainers see how often an account uses each feature. The text of your questions is not included; search terms are included only if they are 20 characters or shorter. These records are kept long term. Umami uses no cookies and does not track you across websites. FoJin sets one short-lived cookie, only when you sign in with GitHub or Google, to keep the sign-in secure.",
+        "Server access logs contain IP addresses and the URLs visited, which may include search terms or questions. They are used to fix problems and prevent abuse, and are deleted after about 10 days. The application's own logs may contain fragments of questions and are overwritten as they fill up."
       ]
     },
     {
