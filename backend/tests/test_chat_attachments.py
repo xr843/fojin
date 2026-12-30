@@ -236,11 +236,6 @@ async def test_attachment_parse_failure_renders_error_marker():
 async def test_guest_upload_gets_an_unguessable_id(client, tmp_path, monkeypatch, logged_in):
     from app.api import chat as chat_api
     from app.core.deps import get_optional_user
-
-
-@pytest.mark.anyio
-async def test_upload_leaves_no_file_behind_when_the_row_cannot_be_saved(client, tmp_path, monkeypatch):
-    from app.api import chat as chat_api
     from app.database import get_db as real_get_db
     from app.main import app
 
@@ -301,6 +296,13 @@ async def test_guest_stream_consumes_the_attachment_once_answered(answer, consum
         assert mark.await_args.args[1] == consumed
 
 
+@pytest.mark.anyio
+async def test_upload_leaves_no_file_behind_when_the_row_cannot_be_saved(client, tmp_path, monkeypatch):
+    from app.api import chat as chat_api
+    from app.database import get_db as real_get_db
+    from app.main import app
+
+    monkeypatch.setattr(chat_api.settings, "upload_dir", str(tmp_path))
     mock_db = AsyncMock()
     mock_db.add = MagicMock()
     mock_db.commit = AsyncMock(side_effect=RuntimeError("db down"))
