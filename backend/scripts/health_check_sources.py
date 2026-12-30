@@ -48,6 +48,9 @@ from app.services.source_health import (
     classify_health,
     classify_host,
     is_incomplete_chain_error,
+    is_new_destination,
+    looks_taken_over,
+    page_title,
     probe_confidence,
     resolve_unreachable_since,
 )
@@ -299,7 +302,10 @@ async def _probe_once(
                 detail = f"HTTP {resp.status_code}"
             # A 5xx is the one HTTP outcome worth retrying; ok / moved / degraded
             # and the 4xx the classifier already reads as reachable are stable.
-            return _verdict(code, status, detail), status == "unreachable" and resp.status_code >= 500
+            verdict = _verdict(code, status, detail)
+            if looks_taken_over(current, page_title(getattr(resp, "text", ""))):
+                verdict["taken_over_by"] = urlsplit(current).hostname
+            return verdict, status == "unreachable" and resp.status_code >= 500
 
         # Redirect budget exhausted.
         status = classify_health(
@@ -336,10 +342,11 @@ async def _probe_once(
         detail = f"{kind}: {str(exc)[:160]}"
         if cert is not None:
             detail = f"{detail} [leaf: {cert}]"
-        return (
-            _verdict(code, status, detail, probe_confidence(status=status, error=kind, cert=cert)),
-            kind in ("timeout", "connect"),
-        )
+        verdict = _verdict(code, status, detail, probe_confidence(status=status, error=kind, cert=cert))
+        # Redirected to a casino that then timed out: the hop's name alone is enough to tell.
+        if current != url and looks_taken_over(current, ""):
+            verdict["taken_over_by"] = urlsplit(current).hostname
+        return verdict, kind in ("timeout", "connect")
 
 
 async def probe(
@@ -362,6 +369,22 @@ async def probe(
     return verdict
 
 
+def alert_lines(
+    verdicts: list[dict], prev_health: dict[str, tuple[str | None, str | None]]
+) -> list[str]:
+    """One ``ALERT`` line per source a person must look at; the host's morning digest greps these.
+
+    A taken-over domain repeats daily until someone retires it: suanmokkh.org sent readers to an
+    online casino for eleven days in December 2026 because the verdict was only ever logged."""
+    lines = []
+    for r in sorted(verdicts, key=lambda x: x["code"]):
+        if host := r.get("taken_over_by"):
+            lines.append(f"ALERT taken_over {r['code']} {host}")
+        elif is_new_destination(r["status"], r["detail"], *prev_health.get(r["code"], (None, None))):
+            lines.append(f"ALERT new_destination {r['code']} {urlsplit(r['detail'] or '').hostname}")
+    return lines
+
+
 async def main(dry_run: bool) -> None:
     engine = create_async_engine(settings.database_url)
     async_session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
@@ -370,7 +393,7 @@ async def main(dry_run: bool) -> None:
         rows = (
             await session.execute(
                 text(
-                    "SELECT code, base_url, unreachable_since FROM data_sources "
+                    "SELECT code, base_url, unreachable_since, health_status, health_detail FROM data_sources "
                     "WHERE is_active = true ORDER BY code"
                 )
             )
@@ -379,6 +402,7 @@ async def main(dry_run: bool) -> None:
     # Streak start per source, read once up front: resolve_unreachable_since
     # needs the prior value to decide whether to start, keep or clear the streak.
     prev_unreachable: dict[str, datetime | None] = {r[0]: r[2] for r in rows}
+    prev_health: dict[str, tuple[str | None, str | None]] = {r[0]: (r[3], r[4]) for r in rows}
 
     print(
         f"Health-checking {len(rows)} active sources "
@@ -472,6 +496,9 @@ async def main(dry_run: bool) -> None:
         for r in sorted(bucket, key=lambda x: x["code"]):
             print(f"  {r['code']:36s} {r['detail'] or ''}")
         print()
+
+    for line in alert_lines(verdicts, prev_health):
+        print(line)
 
     if skipped:
         print(f"SKIPPED — no base_url ({len(skipped)}): {', '.join(s['code'] for s in skipped)}\n")
