@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { ChatSource } from "../api/client";
 import type { TextId } from "../types/branded";
 import labels from "../data/sameTitleLabels.json";
+import { extractAnswerCitations } from "./answerCitations";
 import { injectCitationLinks } from "./citationLinks";
-import { versionLabel, versionSuffix } from "./versionLabel";
+import { versionSuffix } from "./versionLabel";
 
 const src = (text_id: number, cbeta: string, title_zh: string, juan_num = 1, chunk_text = "", score = 0.5): ChatSource => ({
   text_id: text_id as TextId, juan_num, chunk_index: 0, chunk_text, score, title_zh, urn: `fojin:cbeta/${cbeta}.${juan_num}`,
@@ -14,8 +15,9 @@ const labelsOf = (md: string) => [...md.matchAll(/\[(【[^\]]*】)\]/g)].map((m)
 
 describe("versionLabel", () => {
   it("names the translator in the reader's script", () => {
-    expect(versionLabel("fojin:cbeta/T0235.1", "zh")).toBe("鸠摩罗什译");
-    expect(versionLabel("fojin:cbeta/T0235.1", "zh-Hant")).toBe("鳩摩羅什譯");
+    expect(versionSuffix("fojin:cbeta/T0235.1", "zh")).toBe(" · 鸠摩罗什译");
+    expect(versionSuffix("fojin:cbeta/T0235.1", "zh-Hant")).toBe(" · 鳩摩羅什譯");
+    expect(versionSuffix("fojin:cbeta/X1505.1", "zh-Hant")).toBe(" · 仁岳述"); // 不改成「仁嶽」
     expect(versionSuffix("fojin:cbeta/T1598.3", "zh")).toBe(" · 无性造·玄奘译");
   });
 
@@ -44,22 +46,47 @@ describe("versionLabel", () => {
 });
 
 describe("inline citations of same-title works", () => {
-  it("labels the first citation of a version, not every repeat", () => {
-    const md = injectCitationLinks("甲【《大般涅槃经》第12卷】乙【《大般涅槃经》第12卷】", [NORTH], "zh");
-    expect(labelsOf(md)).toEqual(["【《大般涅槃经》第12卷 · 昙无谶译】", "【《大般涅槃经》第12卷】"]);
-  });
+  const quoteN = "「一切众生悉有佛性，如来常住无有变易。」";
 
-  it("labels again when the answer switches version, by the quoted sentence", () => {
+  it("names the version whose text holds the quoted sentence", () => {
     const md = injectCitationLinks(
-      "「一切众生悉有佛性，如来常住无有变易。」【《大般涅槃经》第12卷】又「尔时佛告诸比丘，汝等当知是事如是。」【《大般涅槃经》第11卷】",
+      `${quoteN}【《大般涅槃经》第12卷】又「尔时佛告诸比丘，汝等当知是事如是。」【《大般涅槃经》第11卷】`,
       [NORTH, SOUTH], "zh",
     );
     expect(labelsOf(md)).toEqual(["【《大般涅槃经》第12卷 · 昙无谶译】", "【《大般涅槃经》第11卷 · 慧严等改治】"]);
   });
 
-  it("does not guess when two versions were retrieved and no quote settles it", () => {
+  // 南本多承北本，同一句兩本都有：以回答所標的卷為準，不能按檢索分擇一。
+  const SHARED = "一切眾生悉有佛性，如來常住無有變易。";
+  const SOUTH_SAME = src(16, "T0375", "大般涅槃經", 25, SHARED, 0.95);
+
+  it("follows the cited fascicle when both versions hold the sentence", () => {
+    const md = injectCitationLinks(`${quoteN}【《大般涅槃经》第12卷】`, [NORTH, SOUTH_SAME], "zh");
+    expect(labelsOf(md)).toEqual(["【《大般涅槃经》第12卷 · 昙无谶译】"]);
+    expect(md).toContain("://15/12/");
+  });
+
+  it("does not guess when both hold it and the cited fascicle fits neither", () => {
+    const md = injectCitationLinks(`${quoteN}【《大般涅槃经》第30卷】`, [NORTH, SOUTH_SAME], "zh");
+    expect(labelsOf(md)[0]).not.toContain("·");
+  });
+
+  it("does not guess when two versions were retrieved and there is no quote", () => {
     const md = injectCitationLinks("如来常住【《大般涅槃经》第12卷】", [NORTH, SOUTH], "zh");
     expect(labelsOf(md)).toEqual(["【《大般涅槃经》第12卷】"]);
+  });
+
+  it("does not vouch for a fascicle or a sentence the retrieved text does not have", () => {
+    const only = [SOUTH];
+    expect(labelsOf(injectCitationLinks("如来常住【《大般涅槃经》第39卷】", only, "zh"))).toEqual(["【《大般涅槃经》第39卷】"]);
+    expect(labelsOf(injectCitationLinks(`${quoteN}【《大般涅槃经》第11卷】`, only, "zh"))).toEqual(["【《大般涅槃经》第11卷】"]);
+  });
+
+  it("tells the side panel which rows are sure, without disturbing the quote", () => {
+    const rows = extractAnswerCitations(`${quoteN}【《大般涅槃经》第12卷】`, [NORTH, SOUTH], "zh");
+    expect(rows[0].target).toMatchObject({ textId: 15, juanNum: 12, versionSure: true, quote: "一切众生悉有佛性，如来常住无有变易。" });
+    const unsure = extractAnswerCitations("如来常住【《大般涅槃经》第12卷】", [NORTH, SOUTH], "zh");
+    expect(unsure[0].target.versionSure).toBeUndefined();
   });
 
   it("leaves ordinary titles exactly as before", () => {

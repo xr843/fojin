@@ -39,6 +39,8 @@ export interface CitationTarget {
   /** The quoted passage, when the citation came from a 「…」 quote — lets the
    *  drawer highlight the exact sentence inside the cited chunk. */
   quote?: string;
+  /** 見 ParsedCitation.versionSure。 */
+  versionSure?: boolean;
 }
 
 // Map ISO language codes from alignment_pairs to display labels + font classes.

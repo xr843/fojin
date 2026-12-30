@@ -108,7 +108,7 @@ export default function CitationPanel({
                           title: localizeTitle(c.target.titleZh, lang),
                           n: c.target.juanNum,
                         })}
-                        {versionSuffix(urnOf(message?.sources, c.target.textId), lang)}
+                        {c.target.versionSure && versionSuffix(urnOf(message?.sources, c.target.textId), lang)}
                       </span>
                       {c.target.quote && (
                         <span className="chat-cpanel-item-quote">

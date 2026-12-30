@@ -8,7 +8,7 @@ import { MARKDOWN_REMARK_PLUGINS } from "../utils/markdownPlugins";
 import rehypeSanitize from "rehype-sanitize";
 import { useTranslation } from "react-i18next";
 import { getSharedQA, type SharedQA } from "../api/client";
-import { versionSuffix } from "../utils/versionLabel";
+import { rawVersionSuffix } from "../utils/versionOf";
 
 function dateLocale(language: string): string {
   if (language.startsWith("zh-Hant")) return "zh-Hant";
@@ -204,11 +204,11 @@ export default function SharedQAPage() {
                     to={`/texts/${s.text_id}/read?juan=${s.juan_num}`}
                     style={{ color: "var(--fj-ink-light, #5c4f3d)" }}
                   >
-                    《{s.title_zh}》{s.juan_num > 0 ? t("shareCard.fascicle", { n: s.juan_num }) : ""}{versionSuffix(s.urn, i18n.language)}
+                    《{s.title_zh}》{s.juan_num > 0 ? t("shareCard.fascicle", { n: s.juan_num }) : ""}{rawVersionSuffix(s.urn)}
                   </Link>
                 ) : (
                   <span>
-                    《{s.title_zh}》{s.juan_num > 0 ? t("shareCard.fascicle", { n: s.juan_num }) : ""}{versionSuffix(s.urn, i18n.language)}
+                    《{s.title_zh}》{s.juan_num > 0 ? t("shareCard.fascicle", { n: s.juan_num }) : ""}{rawVersionSuffix(s.urn)}
                   </span>
                 )}
               </div>

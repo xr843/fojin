@@ -239,7 +239,7 @@ export function InlineCitation({ parsed, children, onOpen }: InlineCitationProps
         >
           <div className="chat-cite-preview-title">
             {t("reader.citation.title_with_juan", { title, n: parsed.juanNum })}
-            {versionSuffix(urnOf(data?.sources, parsed.textId), i18n.language)}
+            {parsed.versionSure && versionSuffix(urnOf(data?.sources, parsed.textId), i18n.language)}
           </div>
           {parsed.quote ? (
             <div className="chat-cite-preview-quote">{t("chat.cite_preview.quote", { q: parsed.quote })}</div>
