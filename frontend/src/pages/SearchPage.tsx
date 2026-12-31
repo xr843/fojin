@@ -1,3 +1,4 @@
+import { trackedText } from "../utils/trackedText";
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useSearchParams, useNavigate, Link } from "react-router";
 import { Helmet } from "react-helmet-async";
@@ -237,9 +238,9 @@ export default function SearchPage() {
     setPage(1);
     updateUrl({ q: value });
     saveSearchHistory(value);
-    // Umami: track search keyword
+    // Umami: track search keyword (short ones only)
     if (typeof umami !== "undefined" && value) {
-      umami.track("search", { keyword: value });
+      umami.track("search", trackedText("keyword", value));
     }
   };
 

@@ -237,15 +237,14 @@ describe("XiaojinPet", () => {
     await waitFor(() => expect(vi.mocked(sendChatMessageStream).mock.calls.length).toBe(2));
   });
 
-  it("发送时打 xiaojin_chat 的 Umami 事件，问题截断 30 字（与 /chat 同隐私口径）", async () => {
+  it("发送时打 xiaojin_chat 的 Umami 事件，只记字数、不记提问文字（与 /chat 同口径，隐私说明有承诺）", async () => {
     const track = vi.fn();
     vi.stubGlobal("umami", { track });
     renderPet();
     openBubble();
     const long = "这是一条非常长的问题".repeat(5); // 50 字
     await askAndGetCallbacks(long);
-    expect(track).toHaveBeenCalledWith("xiaojin_chat", { question: long.slice(0, 30) });
-    expect((track.mock.calls[0][1] as { question: string }).question.length).toBe(30);
+    expect(track).toHaveBeenCalledWith("xiaojin_chat", { chars: 50 });
     vi.unstubAllGlobals();
   });
 

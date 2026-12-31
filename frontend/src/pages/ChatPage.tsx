@@ -1410,12 +1410,12 @@ export default function ChatPage() {
     const effectiveModelId = options?.modelOverride ?? modelId;
     const hotQuestionId = options?.hotQuestionId ?? null;
 
-    // Umami: 只有用户主动发的新问题才记 "chat"（问题截前 30 字）。重试走的是同一条
+    // Umami: 只有用户主动发的新问题才记 "chat"（只记字数，不记提问文字）。重试走的是同一条
     // 函数，此前也无条件记一次 —— 30 天里 94 次 chat_retry 每次都把「提问数」多灌
     // 一次，而重发率、断流率的分母正是 chat。派生动作各记各的事件（见 CHAT_EVENTS）。
     if (typeof umami !== "undefined" && !options?.origin) {
       umami.track("chat", {
-        question: msg.slice(0, 30),
+        chars: msg.length,
         master: activeMasterId ?? "none",
         ...(activeMasterId ? { master_via: masterViaRef.current ?? "gallery" } : {}),
       });
