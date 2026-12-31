@@ -2069,3 +2069,7 @@ body:has(.chat-shell) .ant-layout-footer { display: none; }
     transform: translate(-50%, -50%);
   }
 }
+
+/* 板块图标用在导航、底部栏（components/HomeFeatureIcons.tsx 的 nav 变体）：画面比 antd 的图标
+   留白多，同样 1em 看着小一圈，放大一档与原来的图标视觉等大。 */
+.fj-nav-icon { font-size: 1.2em; }
