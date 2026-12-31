@@ -201,3 +201,24 @@
     grid-column: 2;
   }
 }
+
+/* 「没有核对到的引文」「读这些数字时请注意」：一条一句的短列表 */
+.transparency-list {
+  margin: 0;
+  padding-left: 1.3em;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--fj-ink);
+}
+.transparency-list li + li {
+  margin-top: 4px;
+}
+
+/* 折行时各行等长，不剩一两个字单独一行（手机上尤其多）。超过六行的长段浏览器不处理，表现照旧。 */
+.transparency-list li,
+.transparency-how li,
+.transparency-defs dd,
+.transparency-section > p,
+.transparency-headline {
+  text-wrap: balance;
+}
