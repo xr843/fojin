@@ -37,6 +37,7 @@ const REPORT: VerificationReport = {
   timezone: "Asia/Shanghai",
   small_sample_threshold: 30,
   months: [
+    month("2026-08"), // 最早的月份没有记录：不显示（表尾的「无记录」像没做完）
     month("2026-09", {
       answers: 1441,
       answers_with_citations: 1049,
@@ -101,15 +102,15 @@ describe("AI 问答核对率报告页", () => {
     renderPage();
 
     expect(screen.getByRole("heading", { level: 1, name: "AI 问答核对率报告" })).toBeInTheDocument();
-    // 讲清楚：对不上的引文不会当作原文端给读者
-    expect(screen.getByText(/对不上的不会被当作原文端给读者/)).toBeInTheDocument();
+    // 讲清楚核对的范围（引号后紧跟出处、12 字以上）和时机（写完那一刻，不是「读者看到之前」）
+    expect(screen.getByText(/引号后紧跟出处、12 字以上的引文都逐字核对过，对不上的会去掉引号。回答是边写边显示的，核对在写完的那一刻进行/)).toBeInTheDocument();
 
     const table = await screen.findByRole("table");
     const rows = within(table).getAllByRole("row").slice(1); // drop header
     expect(rows.map((r) => within(r).getByRole("rowheader").textContent)).toEqual([
       "2026-12本月至今样本少",
       "2026-11",
-      "2026-10", // empty month: no rule-fix tag either
+      "2026-10", // empty month in the middle stays: no rule-fix tag either
       "2026-09规则修正前", // verifier rules changed in 2026-10 — not comparable
     ]);
     expect(screen.getByText(/标「规则修正前」的月份.*不宜直接比较/)).toBeInTheDocument();
@@ -129,7 +130,7 @@ describe("AI 问答核对率报告页", () => {
     expect(within(rows[2]).queryByText(/%/)).toBeNull();
 
     // 合计一句话
-    expect(screen.getByText(/护栏核对过的 5,123 段引文里，95\.3% 与所引经卷原文逐字一致；另外 240 段/)).toBeInTheDocument();
+    expect(screen.getByText(/核对过的 5,123 段引文里，95\.3% 与所引经卷原文逐字一致；另外 240 段/)).toBeInTheDocument();
     expect(screen.getByText(/回答不足 30 条/)).toBeInTheDocument();
     expect(screen.getByText(/数据更新于 2026\/12\/3 12:00:00/)).toBeInTheDocument();
   });

@@ -131,12 +131,12 @@
   },
   "transparency": {
     "title": "AI 问答核对率报告 — 每月公开 | 佛津 FoJin",
-    "desc": "佛津 AI 问答里带出处的引文，送到读者面前之前都先与所引经卷原文逐字比对。这里按月公开：模型自己写对了多少，护栏改正了多少。",
-    "noscript": "<h1>AI 问答核对率报告</h1><p>佛津 AI 问答里每段带出处、12 字以上的引文，都先与所引经卷原文逐字比对；对不上的去掉引号、改作转述，不会被当作原文端给读者。本页按月公开统计数字，只有汇总数，不含任何提问内容或用户信息。</p><ul><li>逐字一致率：模型写下的带出处引文里，与原文逐字一致的比例</li><li>出处改正率：模型标的出处里，被护栏去掉或改正卷号的比例</li></ul><a href=\"/\">返回首页</a>",
+    "desc": "佛津 AI 问答里，引号后紧跟出处、12 字以上的引文都与所引经卷原文逐字比对，对不上的改作转述。这里按月公开：模型自己写对了多少，核对程序改正了多少。",
+    "noscript": "<h1>AI 问答核对率报告</h1><p>佛津 AI 问答里，引号后紧跟出处、12 字以上的引文都与所引经卷原文逐字比对；对不上的去掉引号、改作转述。本页按月公开统计数字，只有汇总数，不含任何提问内容或用户信息。</p><ul><li>逐字一致率：核对过的引文里，与原文逐字一致的比例</li><li>出处改正率：模型标的出处里，被核对程序去掉或改正卷号的比例</li></ul><a href=\"/\">返回首页</a>",
     "en": {
       "title": "AI Q&A verification report — published monthly | FoJin",
-      "desc": "Every cited quote in a FoJin AI answer is compared word for word with the cited fascicle before the reader sees it. Each month we publish how often the model got it right on its own, and how much the safeguards corrected.",
-      "noscript": "<h1>AI Q&amp;A verification report</h1><p>Every cited quote of 12+ characters in a FoJin AI answer is compared word for word with the cited fascicle; a quote that does not match loses its quotation marks and is shown as a paraphrase, never as the original. This page publishes the monthly figures — aggregate numbers only, no questions and no user data.</p><a href=\"/?lang=en\">Back to home</a>"
+      "desc": "In FoJin AI answers, a quote of 12+ characters immediately followed by its citation is compared word for word with the cited fascicle, and turned into a paraphrase if it does not match. Each month we publish how often the model got it right on its own, and how much the checker corrected.",
+      "noscript": "<h1>AI Q&amp;A verification report</h1><p>In FoJin AI answers, a quote of 12+ characters immediately followed by its citation is compared word for word with the cited fascicle; a quote that does not match loses its quotation marks and is shown as a paraphrase. This page publishes the monthly figures — aggregate numbers only, no questions and no user data.</p><a href=\"/?lang=en\">Back to home</a>"
     }
   },
   "privacy": {
