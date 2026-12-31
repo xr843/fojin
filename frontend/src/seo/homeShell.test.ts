@@ -163,7 +163,12 @@ describe("withHomeSkeleton", () => {
       new RegExp(`(?:^|[}\\s])${selector.replace(".", "\\.")}\\s*\\{[^}]*?(?<=[;{\\s])${name}:\\s*([^;}]+)`).exec(css)?.[1].trim();
     const tiers: [string, string, string][] = [
       ["base", homeCss, bootCss],
-      ...["@media (min-width: 769px) and (max-height: 820px)", "@media (max-width: 768px)", "@media (max-width: 480px)"].map(
+      ...[
+        "@media (min-width: 769px) and (max-height: 820px)",
+        "@media (min-width: 1500px) and (min-height: 900px)",
+        "@media (max-width: 768px)",
+        "@media (max-width: 480px)",
+      ].map(
         (m) => [m, block(homeCss, m), block(bootCss, m.replace(/: /g, ":"))] as [string, string, string],
       ),
     ];

@@ -951,7 +951,7 @@
    1536×864、1440×900 这类笔记本不到 820 高，走上面矮屏那套，不受影响。上下留白收一点，
    把放大多占的高度还回来。改这里的高度要同步 seo/homeShell.ts 的骨架。 */
 @media (min-width: 1500px) and (min-height: 900px) {
-  .home-hero { padding-top: 44px; padding-bottom: 36px; }
+  .home-hero { padding: 44px 24px 36px; }
   .search-combo,
   .home-stats,
   .home-features,
