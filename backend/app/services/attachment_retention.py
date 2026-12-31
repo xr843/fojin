@@ -1,8 +1,7 @@
 """问答附件的保留期限：到期后删掉文件和提取出的文字。
 
-隐私说明（frontend/src/content/privacyLocales）写明附件保留 30 天。附件只在上传后的那一次
+附件保留 30 天（见 ATTACHMENT_RETENTION_DAYS）。附件只在上传后的那一次
 提问里用到（答成后 ``consumed_at`` 使它不能再用），对话里也只存提问原文，所以删掉不影响旧对话。
-改期限要连同隐私说明一起改。
 """
 from __future__ import annotations
 

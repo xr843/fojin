@@ -1,7 +1,7 @@
 /**
  * What a visitor typed may enter the analytics only when it is short — a search
  * term or a dictionary word. Anything longer may be a question or something
- * personal. The privacy page (content/privacyLocales) promises this.
+ * personal.
  */
 export const FREE_TEXT_MAX_CHARS = 20;
 

@@ -506,10 +506,6 @@ export default function Layout() {
             <Link to="/transparency" style={{ color: "inherit" }}>
               {t("footer.transparency")}
             </Link>
-            <span style={{ margin: "0 8px", opacity: 0.4 }}>|</span>
-            <Link to="/privacy" style={{ color: "inherit" }}>
-              {t("footer.privacy")}
-            </Link>
           </>
         )}
         <span style={{ margin: "0 8px", opacity: 0.4 }}>|</span>

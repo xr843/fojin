@@ -1,7 +1,6 @@
 """附件到期清理：删文件也删记录；删不掉的留着下次再试；绝不碰上传目录以外的文件。"""
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from sqlalchemy.dialects import postgresql
 
-from app.services.attachment_retention import ATTACHMENT_RETENTION_DAYS, purge_expired_attachments
+from app.services.attachment_retention import purge_expired_attachments
 
 NOW = datetime(2027, 1, 7, tzinfo=UTC)
 
@@ -94,12 +93,3 @@ async def test_dry_run_deletes_nothing(tmp_path):
     r = await purge_expired_attachments(db, tmp_path, now=NOW, dry_run=True)
     assert f.exists() and (r.expired, r.deleted) == (1, 0)
     assert db.execute.await_count == 1
-
-
-def test_the_privacy_page_promises_the_same_period():
-    root = Path(__file__).resolve().parents[2] / "frontend/src/content/privacyLocales"
-    if not root.exists():
-        pytest.skip("frontend not checked out")
-    for name, phrase in (("zh", "{} 天后自动删除"), ("zh-Hant", "{} 天後自動刪除"), ("en", "after {} days")):
-        text = json.dumps(json.loads((root / f"{name}.json").read_text(encoding="utf-8")), ensure_ascii=False)
-        assert phrase.format(ATTACHMENT_RETENTION_DAYS) in text

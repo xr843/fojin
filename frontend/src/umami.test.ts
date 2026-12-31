@@ -27,8 +27,8 @@ describe("scrubTrackedUrl", () => {
   });
 });
 
-// 隐私说明承诺：提问的文字不进统计，搜索词只有 20 字以内的会。
-describe("privacy promise", () => {
+// 提问的文字不进统计，搜索词只有 20 字以内的会。
+describe("读者输入的文字不进统计", () => {
   it("问答页的提问再短也不留", () => {
     expect(scrubTrackedUrl(href(`/chat?q=${encodeURIComponent("什么是空")}`))).toBe(href("/chat"));
   });
