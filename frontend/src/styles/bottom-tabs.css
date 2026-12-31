@@ -77,3 +77,6 @@ html.fj-has-bottom-tabs .history-page--sheet .history-event-panel {
 html.fj-has-bottom-tabs .header-login-btn {
   display: none !important;
 }
+/* 板块图标比 antd 的大一档（见 global.css 的 .fj-nav-icon），上下各收回多出的那一点，
+   四格的文字仍在一条线上 */
+.bottom-tab-icon .fj-nav-icon { margin: -0.1em 0; }

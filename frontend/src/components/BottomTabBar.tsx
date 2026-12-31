@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { Link, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
-import { HomeOutlined, ReadOutlined, RobotOutlined, UserOutlined } from "@ant-design/icons";
+import { HomeOutlined, UserOutlined } from "@ant-design/icons";
+import { AskIcon, ReadIcon } from "./HomeFeatureIcons";
 import { useAuthStore } from "../stores/authStore";
 import { PHONE_VIEWPORT_QUERY, useNarrowViewport } from "../hooks/useNarrowViewport";
 import { trackWhenReady } from "../analyticsSignals";
@@ -35,8 +36,8 @@ export default function BottomTabBar() {
   const active = activeBottomTab(pathname);
   const tabs: Array<{ key: BottomTabKey; to: string; icon: React.ReactNode; label: string; onClick?: () => void }> = [
     { key: "home", to: "/", icon: <HomeOutlined />, label: t("nav.tab_home") },
-    { key: "read", to: "/read", icon: <ReadOutlined />, label: t("nav.read") },
-    { key: "chat", to: "/chat", icon: <RobotOutlined />, label: t("nav.tab_chat") },
+    { key: "read", to: "/read", icon: <ReadIcon nav />, label: t("nav.read") },
+    { key: "chat", to: "/chat", icon: <AskIcon nav />, label: t("nav.tab_chat") },
     {
       key: "me",
       to: user ? "/profile" : "/login",

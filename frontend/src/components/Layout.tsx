@@ -13,13 +13,8 @@ import {
   LogoutOutlined,
   HeartOutlined,
   LoginOutlined,
-  ApartmentOutlined,
-  DatabaseOutlined,
-  ReadOutlined,
-  FileTextOutlined,
   MenuOutlined,
   DashboardOutlined,
-  RobotOutlined,
   // SafetyCertificateOutlined,  // verify nav hidden (2026-10-16 用户要求暂撤；路由仍可直达 /verify)
   GithubOutlined,
   GlobalOutlined,
@@ -31,6 +26,7 @@ import {
   // FieldTimeOutlined,  // timeline nav deferred (pending polish)
   // NotificationOutlined,  // activity nav deferred (empty Source-Updates subtab)
 } from "@ant-design/icons";
+import { AskIcon, DictIcon, HistoryIcon, ReadIcon, SourcesIcon } from "./HomeFeatureIcons";
 import { useTranslation } from "react-i18next";
 import { currentUILang } from "../i18n";
 import { rememberUILang } from "../i18nDetect";
@@ -113,10 +109,10 @@ export default function Layout() {
   }> = [
     // 顺序按 2026-11 Umami 30 天真实使用：问答（959 访客、40 人 ≥4 天回访）· 读经（阅读页 1,669 访客，
     // 原导航无入口）· 辞典 595 · 数据源 393 · 图谱 220。首页功能卡与此一一对应、同顺序，改一处要同步改另一处。
-    { icon: <RobotOutlined />, label: t("nav.chat"), path: "/chat" },
-    { icon: <ReadOutlined />, label: t("nav.read"), path: "/read" },
-    { icon: <FileTextOutlined />, label: t("nav.dictionary"), path: "/dictionary" },
-    { icon: <DatabaseOutlined />, label: t("nav.sources"), path: "/sources" },
+    { icon: <AskIcon nav />, label: t("nav.chat"), path: "/chat" },
+    { icon: <ReadIcon nav />, label: t("nav.read"), path: "/read" },
+    { icon: <DictIcon nav />, label: t("nav.dictionary"), path: "/dictionary" },
+    { icon: <SourcesIcon nav />, label: t("nav.sources"), path: "/sources" },
     // 「这句经，佛真的说过吗？」核对页（全球增长子项目 ②）：2026-10-16 用户要求暂从导航撤下。
     // 路由 /verify 仍可直达（首页卡片、分享链接、SEO 收录不受影响），恢复时取消下一行注释。
     // { icon: <SafetyCertificateOutlined />, label: t("nav.verify"), path: "/verify" },
@@ -129,7 +125,7 @@ export default function Layout() {
     // fojin-mcp 保留，/research 路由仍可直达。
     // { icon: <ExperimentOutlined />, label: t("nav.research"), path: "/research" },
     // 2026-11-26 用户定：知识图谱板块改为「中国佛教史长卷」（/history），关系图保留为长卷页上的切换视图（/kg）。
-    { icon: <ApartmentOutlined />, label: t("nav.history"), path: "/history" },
+    { icon: <HistoryIcon nav />, label: t("nav.history"), path: "/history" },
     // 佛教地理暂从导航撤下（2026-10-17 用户要求）。路由 /map 仍可直达（首页卡片、分享链接、
     // SEO 收录不受影响），恢复时取消下一行注释。
     // { icon: <GlobalOutlined />, label: t("nav.geo"), path: "/map" },
