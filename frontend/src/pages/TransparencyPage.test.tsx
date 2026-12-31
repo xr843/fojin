@@ -114,6 +114,14 @@ describe("AI 问答核对率报告页", () => {
       "2026-09规则修正前", // verifier rules changed in 2026-10 — not comparable
     ]);
     expect(screen.getByText(/标「规则修正前」的月份.*不宜直接比较/)).toBeInTheDocument();
+    // 局限分两组短句列出：没核对到的引文 6 条、读数字时的提醒 5 条（原先是一整段）
+    const lists = [...document.querySelectorAll<HTMLElement>(".transparency-list")];
+    expect(lists).toHaveLength(2);
+    expect(within(lists[0]).getAllByRole("listitem")).toHaveLength(6);
+    expect(within(lists[0]).getByText("两段引文共用一条出处时，只核对其中一段。")).toBeInTheDocument();
+    expect(within(lists[1]).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(lists[1]).getByText(/逐字一致只说明这段话确实见于所引经典，不代表解释一定正确/)).toBeInTheDocument();
+    expect(screen.queryByText(/统计范围与局限/)).toBeNull();
     // 回答数只含登录用户，定义里写明
     expect(screen.getByText(/游客的回答不保存，不在统计内/)).toBeInTheDocument();
 

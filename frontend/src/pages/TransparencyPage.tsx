@@ -21,6 +21,11 @@ function formatRate(rate: number | null): string {
  */
 const RULES_FIXED_FROM = "2026-10";
 
+/** i18next 的 returnObjects：语言包还没到时返回的是键名字符串，不是数组。 */
+function list(v: unknown): string[] {
+  return Array.isArray(v) ? (v as string[]) : [];
+}
+
 function isBeforeRuleFix(m: VerificationMonth): boolean {
   return m.answers > 0 && m.month < RULES_FIXED_FROM;
 }
@@ -184,7 +189,26 @@ export default function TransparencyPage() {
           <dt>{t("transparency.col_with_citations")}</dt>
           <dd>{t("transparency.def_with_citations")}</dd>
         </dl>
-        <p className="transparency-note">{t("transparency.limits")}</p>
+      </section>
+
+      {/* 原先是一整段四百多字，十几件事用分号连着（2026-12-31：读不下去）。分成两组短句：
+          哪些引文没核对到、读数字时要注意什么。与上面「定义」和表下说明重复的内容不再写。 */}
+      <section className="transparency-section">
+        <h2>{t("transparency.unchecked_title")}</h2>
+        <ul className="transparency-list">
+          {list(t("transparency.unchecked_items", { returnObjects: true })).map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="transparency-section">
+        <h2>{t("transparency.notes_title")}</h2>
+        <ul className="transparency-list">
+          {list(t("transparency.notes_items", { returnObjects: true })).map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
         <p className="transparency-note">
           {t("transparency.try_verify")} <Link to="/verify">{t("transparency.try_verify_link")}</Link>
         </p>
