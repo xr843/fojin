@@ -102,8 +102,8 @@ describe("AI 问答核对率报告页", () => {
     renderPage();
 
     expect(screen.getByRole("heading", { level: 1, name: "AI 问答核对率报告" })).toBeInTheDocument();
-    // 讲清楚：核对的范围（12 字以上、带出处），对不上的引文不会当作原文呈现给读者
-    expect(screen.getByText(/12 字以上、带出处的引号文字都已逐字核对过，对不上的不会被当作原文呈现给读者/)).toBeInTheDocument();
+    // 讲清楚核对的范围（引号后紧跟出处、12 字以上）和时机（写完那一刻，不是「读者看到之前」）
+    expect(screen.getByText(/引号后紧跟出处、12 字以上的引文都逐字核对过，对不上的会去掉引号。回答是边写边显示的，核对在写完的那一刻进行/)).toBeInTheDocument();
 
     const table = await screen.findByRole("table");
     const rows = within(table).getAllByRole("row").slice(1); // drop header

@@ -59,7 +59,7 @@
     {
       "id": "storage",
       "title": "存放在哪裡",
-      "paragraphs": ["資料存放在新加坡的伺服器上，網站連線經過 Cloudflare。資料庫每天備份，加密後存放在阿里雲（杭州），60 天後自動刪除。"]
+      "paragraphs": ["資料存放在新加坡的伺服器上，網站連線經過 Cloudflare。備份經過加密，60 天後自動刪除。"]
     },
     {
       "id": "deletion",

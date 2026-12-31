@@ -59,7 +59,7 @@
     {
       "id": "storage",
       "title": "Where data is kept",
-      "paragraphs": ["Data is kept on a server in Singapore, and visits to the site pass through Cloudflare. The database is backed up daily; backups are encrypted, stored with Alibaba Cloud in Hangzhou, China, and deleted after 60 days."]
+      "paragraphs": ["Data is kept on a server in Singapore, and visits to the site pass through Cloudflare. Backups are encrypted and deleted after 60 days."]
     },
     {
       "id": "deletion",
