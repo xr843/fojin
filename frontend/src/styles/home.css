@@ -96,9 +96,7 @@
 }
 /* 2560 宽的屏上副标题整行压在月轮上，用 #ded4c1 只有 4.28:1 */
 :root[data-theme="dark"] .home-subtitle { color: #e9e0cf; }
-:root[data-theme="dark"] .home-stat-lbl { color: #d8cdb8; }
 /* 浅色给字加的宣纸色光晕，到深色会变成一圈白雾 */
-:root[data-theme="dark"] .home-stat-num,
 :root[data-theme="dark"] .home-recent,
 :root[data-theme="dark"] .home-daily-source { text-shadow: none; }
 
@@ -376,8 +374,10 @@
   padding: 8px 14px;
   font-size: 12px;
   color: var(--fj-ink-light);
-  background: rgba(217, 208, 193, 0.25);
-  border: 1px solid rgba(217, 208, 193, 0.5);
+  /* 与功能卡同一张纸、淡一档。原先是半透明灰底配同色细边：落在天空上几乎看不见，落在
+     山上却露出半截边框，像没画完 */
+  background: rgba(253, 251, 246, 0.62);
+  border: 1px solid rgba(160, 140, 110, 0.22);
   border-radius: 6px;
   line-height: 1.6;
 }
@@ -439,63 +439,6 @@
 
 .home-trust-link:hover {
   opacity: 0.7;
-}
-
-/* ---------- 统计数据 ---------- */
-.home-stats {
-  display: flex;
-  justify-content: center;
-  gap: 0;
-  width: 100%;
-  max-width: 920px;
-  margin-bottom: 0;
-}
-
-.home-stat-item {
-  flex: 1;
-  text-align: center;
-  padding: 0 20px;
-  position: relative;
-}
-
-/* 竖线分隔符 — 用传统线条 */
-.home-stat-item:not(:last-child)::after {
-  content: "";
-  position: absolute;
-  right: 0;
-  top: 10%;
-  height: 80%;
-  width: 1px;
-  background: var(--fj-border);
-}
-
-:root[data-theme="dark"] .home-stat-item:not(:last-child)::after { background: rgba(222, 212, 193, 0.22); }
-
-.home-stat-num {
-  font-family: "Noto Serif SC", serif;
-  font-size: 36px;
-  font-weight: 700;
-  color: var(--fj-ink);
-  line-height: 1;
-  margin-bottom: 10px;
-  /* 一圈宣纸色晕：数字后面是山脊线和雾，字边更利落。深色主题在上面取消。 */
-  text-shadow: 0 0 6px rgba(248, 245, 239, 0.95), 0 0 2px rgba(248, 245, 239, 0.95);
-}
-
-.home-stat-lbl {
-  font-family: "Noto Serif SC", serif;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--fj-ink-light);
-  letter-spacing: 2px;
-}
-
-.home-stat-sub {
-  font-size: 10px;
-  color: var(--fj-ink-muted);
-  margin-top: 6px;
-  opacity: 0.7;
-  letter-spacing: 0.5px;
 }
 
 /* ---------- 外部数据源搜索链接 ---------- */
@@ -712,7 +655,6 @@
   .home-subtitle { margin-bottom: 20px; }
   .search-combo { margin-bottom: 14px; }
   .home-recent { margin: -14px auto 22px; }
-  .home-stat-num { font-size: 30px; margin-bottom: 6px; }
   .home-features { margin-top: 18px; }
   .home-feature-card { padding: 14px 14px; }
   .home-feature-icon { font-size: 26px; margin-bottom: 6px; }
@@ -750,10 +692,6 @@
   .home-recent-item:nth-child(n + 3) { display: none; }
   .home-recent-title { max-width: 7em; }
 
-  .home-stats { flex-direction: row; max-width: 100%; gap: 0; margin-bottom: 0; }
-  .home-stat-item { padding: 8px 12px; }
-  .home-stat-num { font-size: 24px; margin-bottom: 4px; }
-  .home-stat-lbl { font-size: 12px; letter-spacing: 1px; }
 
   /* 手机：五张卡排成一组列表，左边图标，右边名称在上、说明在下。原先是两列方块、说明藏掉，
      链接却仍带着它——点「AI 问答」进去，输入框里预填着一句没见过的问题。
@@ -817,7 +755,9 @@
     padding: 8px 6px 8px 12px;
   }
 
-  .home-trust { margin-top: 16px; font-size: 12px; text-wrap: balance; }
+  /* 两侧各让出小津的宽度（它 fixed 在右下，滚到底时正好停在这一行）：带数字的那句更长，
+     英文窄屏上行尾的「→」会被它的关闭钮压住，点上去关掉的是小津。两侧同宽，文字仍居中 */
+  .home-trust { margin-top: 16px; padding: 0 56px; font-size: 12px; text-wrap: balance; }
   .home-trust-link { white-space: nowrap; }
 }
 
@@ -832,9 +772,6 @@
   .search-combo-btn { padding: 0 14px; }
   .search-combo-input { padding: 0 14px; font-size: 14px; }
 
-  .home-stat-item { padding: 6px 8px; }
-  .home-stat-num { font-size: 20px; }
-  .home-stat-lbl { font-size: 12px; letter-spacing: 0; }
 
   .home-features { max-width: 100%; margin-top: 16px; }
 }
@@ -930,7 +867,6 @@
   .home-recent { font-size: 14px; }
   .home-recent-meta,
   .home-recent-clear { font-size: 13px; }
-  .home-stat-lbl { font-size: 14px; }
   .home-feature-title { font-size: 16px; }
   .home-feature-desc { font-size: 13px; height: 38px; }
   .home-trust { font-size: 13px; }
@@ -939,6 +875,46 @@
 @media (min-width: 981px) and (max-height: 820px) {
   .home-hero { padding-top: 24px; padding-bottom: 20px; }
   .home-subtitle { margin-bottom: 18px; }
-  .home-stat-num { margin-bottom: 4px; }
   .home-feature-card { padding-top: 11px; padding-bottom: 11px; }
+}
+
+/* ---------- 大屏：整体放大一档 ----------
+   电脑访客里 1920×1080 最多（2026-12 首页真人访客约四成），内容列却只有 920 宽、卡片说明
+   13px，四周空着一大圈。只给又宽又高的可视区（1920×1080 扣掉任务栏和浏览器栏约 910–970 高）：
+   1536×864、1440×900 这类笔记本不到 820 高，走上面矮屏那套，不受影响。上下留白收一点，
+   把放大多占的高度还回来。改这里的高度要同步 seo/homeShell.ts 的骨架。 */
+@media (min-width: 1500px) and (min-height: 900px) {
+  .home-hero { padding: 44px 24px 36px; }
+  .search-combo,
+  .home-features,
+  .home-recent { max-width: 1080px; }
+  .home-subtitle { font-size: 17px; }
+  .search-combo-bar { height: 60px; }
+  .search-combo-input { padding: 0 26px; font-size: 17px; }
+  .search-combo-input::placeholder { font-size: 16px; }
+  .search-combo-btn { padding: 0 28px; font-size: 16px; }
+  .home-daily { max-width: 1000px; }
+  .home-daily-label { font-size: 13px; }
+  .home-daily-text { font-size: 24px; }
+  .home-daily-source { font-size: 15px; }
+  .home-recent { font-size: 15px; }
+  .home-recent-meta,
+  .home-recent-clear { font-size: 14px; }
+  .home-features { gap: 20px; }
+  .home-feature-card { padding: 24px 20px; }
+  .home-feature-icon { font-size: 34px; margin-bottom: 10px; }
+  .home-feature-title { font-size: 18px; margin-bottom: 6px; }
+  .home-feature-desc { font-size: 14px; height: 41px; }
+  .home-tip { max-width: 680px; font-size: 13px; }
+  .home-trust { font-size: 14px; }
+}
+
+/* ---------- 非中文界面：经句那一行放宽到与内容列同宽 ----------
+   「Today's passage」比「今日经句」宽一倍，820 宽时二十来个字的经句就放不下，末一分句
+   连同经名掉到第二行，剩半句孤零零。 */
+@media (min-width: 769px) {
+  html:not(:lang(zh)) .home-daily { max-width: 920px; }
+}
+@media (min-width: 1500px) and (min-height: 900px) {
+  html:not(:lang(zh)) .home-daily { max-width: 1080px; }
 }

@@ -85,7 +85,7 @@ function bootCss(lang: SeoLang, copy: HomeCopy, { day, night }: HeroAssets): str
     `.fj-boot-search{box-sizing:border-box;flex:none;display:flex;align-items:center;justify-content:space-between;width:100%;max-width:920px;height: 56px;border:1px solid #d9d0c1;border-radius:8px;overflow:hidden;background:#fff;color:#746958;font-size:15px}`,
     `.fj-boot-search>span{padding-left:22px}.fj-boot-search i{width:103px;height:100%;background:#8b2500}`,
     `.fj-boot-short{display:none}`,
-    `.fj-boot-rest{flex:none;height:422px}`,
+    `.fj-boot-rest{flex:none;height:356px}`,
     // 纯 CSS 延时：骨架看着像正常页面，程序迟迟没加载下来时要告诉读者，不然像是点了没反应。
     // 文字写在 content 里而不是正文里：百度不执行脚本，正文里有这句就会被当成首页摘要
     `.fj-boot-slow{margin:0;padding-top:18px;text-align:center;font-size:14px;line-height:22px;color:#5c4f3d;opacity:0;animation:fj-boot-slow .4s 8s forwards}`,
@@ -94,7 +94,7 @@ function bootCss(lang: SeoLang, copy: HomeCopy, { day, night }: HeroAssets): str
     `.fj-boot-tabs{display:none}`,
     en("title", "font-size:72px;letter-spacing:8px;padding-left:8px") +
       en("tagline", "letter-spacing:2px;padding-left:2px") +
-      en("rest", "height:476px"),
+      en("rest", "height:410px"),
     // 深色
     `html[data-theme="dark"] .fj-boot{background:#2f2820;color:#efe8db}`,
     `html[data-theme="dark"] .fj-boot-head{background:#4a4133}`,
@@ -108,10 +108,11 @@ function bootCss(lang: SeoLang, copy: HomeCopy, { day, night }: HeroAssets): str
     `html[data-theme="dark"] .fj-boot-search{background:#4a4133;border-color:#60553f;color:#c6bca6}`,
     `html[data-theme="dark"] .fj-boot-search i{background:#e5764a}`,
     // 断点与 home.css 同序
-    `@media (min-width:769px) and (max-height:820px){.fj-boot-hero{padding: 28px 24px 24px}.fj-boot-title{font-size: 64px;margin-bottom:2px}.fj-boot-tagline{margin-bottom:20px}.fj-boot-rest{height:347px}${en("rest", "height:401px")}}`,
-    `@media (min-width:769px) and (max-width:900px){.fj-boot-rest{height:446px}}`,
-    `@media (max-width:768px){.fj-boot-head{padding:0 12px}.fj-boot-hero{padding: 40px 16px 32px}.fj-boot-title{font-size: 48px;letter-spacing: 12px;padding-left:12px}.fj-boot-tagline{font-size:12px;line-height:17px;letter-spacing:4px;padding-left:4px;margin-bottom:20px}.fj-boot-search{height: 48px;font-size:13px}.fj-boot-search>span{padding-left:16px}.fj-boot-search i{width:84px}.fj-boot-long{display:none}.fj-boot-short{display:inline}.fj-boot-rest{height:569px}${en("title", "font-size:40px;letter-spacing:4px;padding-left:4px")}${en("tagline", "letter-spacing:1px;padding-left:1px")}${en("rest", "height:596px")}.fj-boot-tabs{display:block;position:fixed;left:0;right:0;bottom:0;height:56px;background:#f8f5ef;border-top:1px solid #d9d0c1}html[data-theme="dark"] .fj-boot-tabs{background:#2f2820;border-color:#60553f}}`,
-    `@media (max-width:480px){.fj-boot-hero{padding: 24px 14px 24px}.fj-boot-title{font-size: 40px;letter-spacing: 8px;padding-left:8px;margin-bottom:4px}.fj-boot-tagline{letter-spacing:3px;padding-left:3px;margin-bottom:16px}.fj-boot-search{height: 44px;border-radius:6px}.fj-boot-search>span{padding-left:14px}.fj-boot-search i{width:42px}.fj-boot-rest{height:615px}${en("rest", "height:670px")}}`,
+    `@media (min-width:769px) and (max-height:820px){.fj-boot-hero{padding: 28px 24px 24px}.fj-boot-title{font-size: 64px;margin-bottom:2px}.fj-boot-tagline{margin-bottom:20px}.fj-boot-rest{height:293px}${en("rest", "height:347px")}}`,
+    `@media (min-width:1500px) and (min-height:900px){.fj-boot-hero{padding: 44px 24px 36px}.fj-boot-search{max-width:1080px;height: 60px;font-size:16px}.fj-boot-search>span{padding-left:26px}.fj-boot-search i{width:113px}.fj-boot-tagline{font-size:17px;line-height:25px}.fj-boot-rest{height:393px}${en("rest", "height:433px")}}`,
+    `@media (min-width:769px) and (max-width:900px){.fj-boot-rest{height:383px}}`,
+    `@media (max-width:768px){.fj-boot-head{padding:0 12px}.fj-boot-hero{padding: 40px 16px 32px}.fj-boot-title{font-size: 48px;letter-spacing: 12px;padding-left:12px}.fj-boot-tagline{font-size:12px;line-height:17px;letter-spacing:4px;padding-left:4px;margin-bottom:20px}.fj-boot-search{height: 48px;font-size:13px}.fj-boot-search>span{padding-left:16px}.fj-boot-search i{width:84px}.fj-boot-long{display:none}.fj-boot-short{display:inline}.fj-boot-rest{height:508px}${en("title", "font-size:40px;letter-spacing:4px;padding-left:4px")}${en("tagline", "letter-spacing:1px;padding-left:1px")}${en("rest", "height:535px")}.fj-boot-tabs{display:block;position:fixed;left:0;right:0;bottom:0;height:56px;background:#f8f5ef;border-top:1px solid #d9d0c1}html[data-theme="dark"] .fj-boot-tabs{background:#2f2820;border-color:#60553f}}`,
+    `@media (max-width:480px){.fj-boot-hero{padding: 24px 14px 24px}.fj-boot-title{font-size: 40px;letter-spacing: 8px;padding-left:8px;margin-bottom:4px}.fj-boot-tagline{letter-spacing:3px;padding-left:3px;margin-bottom:16px}.fj-boot-search{height: 44px;border-radius:6px}.fj-boot-search>span{padding-left:14px}.fj-boot-search i{width:42px}.fj-boot-rest{height:562px}${en("rest", "height:617px")}}`,
   ].join("\n");
 }
 
