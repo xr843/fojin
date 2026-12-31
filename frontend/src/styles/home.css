@@ -376,8 +376,10 @@
   padding: 8px 14px;
   font-size: 12px;
   color: var(--fj-ink-light);
-  background: rgba(217, 208, 193, 0.25);
-  border: 1px solid rgba(217, 208, 193, 0.5);
+  /* 与功能卡同一张纸、淡一档。原先是半透明灰底配同色细边：落在天空上几乎看不见，落在
+     山上却露出半截边框，像没画完 */
+  background: rgba(253, 251, 246, 0.62);
+  border: 1px solid rgba(160, 140, 110, 0.22);
   border-radius: 6px;
   line-height: 1.6;
 }
@@ -941,4 +943,48 @@
   .home-subtitle { margin-bottom: 18px; }
   .home-stat-num { margin-bottom: 4px; }
   .home-feature-card { padding-top: 11px; padding-bottom: 11px; }
+}
+
+/* ---------- 大屏：整体放大一档 ----------
+   电脑访客里 1920×1080 最多（2026-12 首页真人访客约四成），内容列却只有 920 宽、卡片说明
+   13px，四周空着一大圈。只给又宽又高的可视区（1920×1080 扣掉任务栏和浏览器栏约 910–970 高）：
+   1536×864、1440×900 这类笔记本不到 820 高，走上面矮屏那套，不受影响。上下留白收一点，
+   把放大多占的高度还回来。改这里的高度要同步 seo/homeShell.ts 的骨架。 */
+@media (min-width: 1500px) and (min-height: 900px) {
+  .home-hero { padding: 44px 24px 36px; }
+  .search-combo,
+  .home-stats,
+  .home-features,
+  .home-recent { max-width: 1080px; }
+  .home-subtitle { font-size: 17px; }
+  .search-combo-bar { height: 60px; }
+  .search-combo-input { padding: 0 26px; font-size: 17px; }
+  .search-combo-input::placeholder { font-size: 16px; }
+  .search-combo-btn { padding: 0 28px; font-size: 16px; }
+  .home-daily { max-width: 1000px; }
+  .home-daily-label { font-size: 13px; }
+  .home-daily-text { font-size: 24px; }
+  .home-daily-source { font-size: 15px; }
+  .home-recent { font-size: 15px; }
+  .home-recent-meta,
+  .home-recent-clear { font-size: 14px; }
+  .home-stat-num { font-size: 40px; }
+  .home-stat-lbl { font-size: 15px; }
+  .home-features { gap: 20px; }
+  .home-feature-card { padding: 24px 20px; }
+  .home-feature-icon { font-size: 34px; margin-bottom: 10px; }
+  .home-feature-title { font-size: 18px; margin-bottom: 6px; }
+  .home-feature-desc { font-size: 14px; height: 41px; }
+  .home-tip { max-width: 680px; font-size: 13px; }
+  .home-trust { font-size: 14px; }
+}
+
+/* ---------- 非中文界面：经句那一行放宽到与内容列同宽 ----------
+   「Today's passage」比「今日经句」宽一倍，820 宽时二十来个字的经句就放不下，末一分句
+   连同经名掉到第二行，剩半句孤零零。 */
+@media (min-width: 769px) {
+  html:not(:lang(zh)) .home-daily { max-width: 920px; }
+}
+@media (min-width: 1500px) and (min-height: 900px) {
+  html:not(:lang(zh)) .home-daily { max-width: 1080px; }
 }
