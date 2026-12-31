@@ -26,7 +26,11 @@
   font-size: 14px;
   color: var(--fj-ink-muted);
   margin: 0 0 10px;
+  /* 折成两行时两行等长，不剩一两个字孤零零一行（五个页面共用这条样式） */
+  text-wrap: balance;
 }
+/* components/SentenceLines：一句一块，只在句与句之间换行 */
+.fj-sentence { display: inline-block; }
 
 /* ---------- 顶部能力 chip ---------- */
 .sources-cap-chips {
