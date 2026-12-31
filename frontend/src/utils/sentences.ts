@@ -1,7 +1,11 @@
 const CJK_END = "。！？";
 const CLOSERS = "」』”’）";
 
-/** 按句切开：中文在 。！？ 之后，西文在 . ! ? 加空格之后（「92.5%」「e.g.」里的点不算）。 */
+/**
+ * 按句切开：中文在 。！？ 之后，西文在 . ! ? 加空格之后（「92.5%」这类后面不跟空格的点不算）。
+ * 只用来决定哪里可以换行，不求分得准：「e.g. the」「Dr. Smith」会被多切一刀，后果只是那个
+ * 空格处多一个换行点。中文句末标点后面若跟着空格，那个空格不保留。
+ */
 export function splitSentences(text: string): string[] {
   const out: string[] = [];
   let cur = "";

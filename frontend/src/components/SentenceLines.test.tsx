@@ -12,7 +12,7 @@ describe("splitSentences", () => {
     expect(splitSentences("他说：「如是我闻。」然后离开。")).toEqual(["他说：「如是我闻。」", "然后离开。"]);
   });
 
-  it("西文在句点加空格后切开，小数点和缩写里的点不算", () => {
+  it("西文在句点加空格后切开，后面不跟空格的点（小数点）不算", () => {
     expect(splitSentences("Published monthly: 92.5% matched, e.g.quotes. Aggregate numbers only.")).toEqual([
       "Published monthly: 92.5% matched, e.g.quotes.",
       "Aggregate numbers only.",
