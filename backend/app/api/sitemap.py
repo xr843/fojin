@@ -33,8 +33,7 @@ STATIC_PAGES = [
     ("/chat", "weekly", "0.6"),
     # 「这句经，佛真的说过吗？」核对页（入口页可收录；?q= 结果页 noindex）。
     ("/verify", "monthly", "0.8"),
-    # AI 问答核对率报告（月度汇总数字，每小时刷新）。
-    ("/transparency", "monthly", "0.6"),
+    # (/transparency 核对率报告 2026-12-31 起暂不展示入口：不进站点地图，nginx 给它加了 noindex。)
     # (/agents left this sitemap on 2026-11-17: the developer portal now lives
     # at https://fojin.ai/developers and fojin.app/agents 301s there; it is
     # listed in fojin.ai's own sitemap instead.)

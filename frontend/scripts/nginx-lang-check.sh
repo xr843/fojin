@@ -85,5 +85,7 @@ robots_hdr() { # path expected-X-Robots-Tag ("" = header must be absent)
 robots_hdr "/verify"                     ""
 robots_hdr "/verify?lang=en"             ""
 robots_hdr "/verify?q=x"                 "noindex, follow"
+robots_hdr "/transparency"               "noindex, follow"
+robots_hdr "/transparency?lang=en"       "noindex, follow"
 nocache "/verify?q=x"
 exit $fail
