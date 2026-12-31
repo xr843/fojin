@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { Layout as AntLayout, Typography, Button, Dropdown, Space, Drawer, Modal, Badge } from "antd";
-import { Link, Outlet, useNavigate, useLocation } from "react-router";
+import { Outlet, useNavigate, useLocation } from "react-router";
 import SwUpdateNotice from "./SwUpdateNotice";
 import BottomTabBar from "./BottomTabBar";
 import InstallBanner from "./InstallBanner";
@@ -498,16 +498,8 @@ export default function Layout() {
             </button>
           </>
         )}
-        {/* 页脚高度写死一行（--fj-footer-h）。「唤回小津」露出时几项在 390px 英文下放不下，
-            会折成两行溢出，所以那时让出位置——它只在首页、本次浏览退出小津后才出现。 */}
-        {!(isHome && xiaojinHidden) && (
-          <>
-            <span style={{ margin: "0 8px", opacity: 0.4 }}>|</span>
-            <Link to="/transparency" style={{ color: "inherit" }}>
-              {t("footer.transparency")}
-            </Link>
-          </>
-        )}
+        {/* 「核对率报告」入口 2026-12-31 起暂不展示（页面 /transparency 仍在，恢复时把链接加回这里；
+            页脚高度写死一行，「唤回小津」露出时要让位，否则 390px 英文下会折成两行溢出）。 */}
         <span style={{ margin: "0 8px", opacity: 0.4 }}>|</span>
         <a
           href="https://github.com/xr843/fojin"

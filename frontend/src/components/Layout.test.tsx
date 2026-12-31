@@ -93,16 +93,12 @@ describe("页脚的「唤回小津」", () => {
     expect(screen.queryByText("唤回小津")).not.toBeInTheDocument();
   });
 
-  it("「唤回小津」露出时核对率报告入口让位（一行放不下会溢出 50px 页脚），收起后回来", () => {
+  it("页脚暂不展示「核对率报告」入口（2026-12-31 起；页面本身仍在）", () => {
     renderLayout("/sources");
-    expect(screen.getByRole("link", { name: "核对率报告" })).toHaveAttribute("href", "/transparency");
-
-    useXiaojinStore.setState({ hidden: true });
-    renderLayout();
-    expect(screen.getByText("唤回小津")).toBeInTheDocument();
-    expect(screen.queryAllByRole("link", { name: "核对率报告" })).toHaveLength(1); // only the /sources render
-    fireEvent.click(screen.getByText("唤回小津"));
-    expect(screen.queryAllByRole("link", { name: "核对率报告" })).toHaveLength(2);
+    expect(screen.queryByRole("link", { name: "核对率报告" })).toBeNull();
+    expect(document.querySelector('a[href="/transparency"]')).toBeNull();
+    // 页脚其余入口不受影响
+    expect(document.querySelector('footer a[href="https://github.com/xr843/fojin"]')).not.toBeNull();
   });
 });
 
