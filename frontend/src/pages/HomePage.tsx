@@ -10,9 +10,8 @@ import PhraseText from "../components/PhraseText";
 import XiaojinPet from "../components/XiaojinPet";
 import HomeRecentReading from "../components/HomeRecentReading";
 import HomeDaily from "../components/HomeDaily";
-import { getStats, getFilters, getSearchSuggestItems, getHomeShowcase } from "../api/client";
+import { getStats, getSearchSuggestItems, getHomeShowcase } from "../api/client";
 import { askQueryFrom, buildHomeSuggestOptions, itemsFromSuggestResponse, type SuggestGroup } from "./homeSuggest";
-import { getLangName } from "../utils/sourceUrls";
 import { getReadingHistory } from "../utils/readingHistory";
 import { fitSourceNames, isChineseUI, pickHan, questionPool, sourceNamePool, staticQuery } from "./homeShowcase";
 import { useAuthStore } from "../stores/authStore";
@@ -58,7 +57,6 @@ export default function HomePage() {
   const phone = useNarrowViewport(PHONE_VIEWPORT_QUERY);
 
   const { data: stats } = useQuery({ queryKey: ["stats"], queryFn: getStats });
-  const { data: filters } = useQuery({ queryKey: ["filters"], queryFn: getFilters });
 
   // Dynamic hero-card content. Best-effort: on error/loading, `showcase` is
   // undefined and each card renders its static `feature_*_desc` fallback.
@@ -136,9 +134,6 @@ export default function HomePage() {
     if (e.key === "Enter") handleSearch();
   };
 
-  const langAllCount = filters?.languages_all
-    ? new Set(filters.languages_all.map(getLangName)).size
-    : 0;
   const srcCount = stats?.source_count ?? 0;
   const rawTags = t("home.hot_tags", { returnObjects: true });
   const hotTags: string[] = Array.isArray(rawTags) ? rawTags : [];
@@ -272,23 +267,6 @@ export default function HomePage() {
         {/* 最近阅读：有本地阅读记录才出现（对标 CBETA Online 首页「最近操作」） */}
         {!phone && <HomeRecentReading initial={recentReading} onChange={setRecentReading} />}
 
-        <div className="home-stats" role="group" aria-label={t("home.stat_label")}>
-          <div className="home-stat-item">
-            <div className="home-stat-num">
-              {stats ? stats.total_texts.toLocaleString() : "—"}
-            </div>
-            <div className="home-stat-lbl">{t("home.stat_texts")}</div>
-          </div>
-          <div className="home-stat-item">
-            <div className="home-stat-num">{srcCount || "—"}</div>
-            <div className="home-stat-lbl">{t("home.stat_sources")}</div>
-          </div>
-          <div className="home-stat-item">
-            <div className="home-stat-num">{langAllCount || "—"}</div>
-            <div className="home-stat-lbl">{t("home.stat_langs")}</div>
-          </div>
-        </div>
-
         <div className="home-features">
           {cards.map((c) => (
             <Link
@@ -321,7 +299,12 @@ export default function HomePage() {
         )}
 
         <div className="home-trust">
-          {t("home.trust")} ·{" "}
+          {/* 收录数原是首屏中间三个大数字（不能点，「数据来源」又与下面的卡片重复），2026-12-31
+              并进这一行。数字没到之前先用不带数字的那句，不留「—」 */}
+          {stats && srcCount
+            ? t("home.trust_stats", { texts: stats.total_texts.toLocaleString(), sources: srcCount.toLocaleString() })
+            : t("home.trust")}{" "}
+          ·{" "}
           <Link className="home-trust-link" to="/sources">{t("home.trust_link")}</Link>
         </div>
 

@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter } from "react-router";
 import HomePage from "./HomePage";
+import { getStats } from "../api/client";
 
 vi.mock("../api/client", async () => {
   const actual = await vi.importActual<typeof import("../api/client")>("../api/client");
@@ -59,6 +60,18 @@ describe("HomePage 无障碍与记忆", () => {
 
     const second = renderHome();
     expect(second.container.querySelector(".home-tip")).toBeNull();
+  });
+
+  it("收录数写在底部那一行；数字没到之前用不带数字的那句，不留占位符", async () => {
+    const pending = renderHome();
+    expect(pending.container.querySelector(".home-trust")?.textContent).toMatch(/^每条数据都可追溯到原站/);
+    expect(pending.container.querySelector(".home-stats")).toBeNull();
+    pending.unmount();
+
+    vi.mocked(getStats).mockResolvedValueOnce({ total_texts: 11648, source_count: 666 } as Awaited<ReturnType<typeof getStats>>);
+    const loaded = renderHome();
+    expect(await screen.findByText(/收录 11,648 部典籍、666 个来源，每条都可追溯到原站/)).toBeTruthy();
+    expect(loaded.container.querySelector(".home-trust")?.textContent).not.toContain("{{");
   });
 
   it("热门检索不再单占一行：输入框为空时点开，下拉里列出热门词", async () => {
