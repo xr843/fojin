@@ -477,10 +477,6 @@
     "禅宗",
     "天台宗"
   ],
-  "home.stat_texts": "收录典籍",
-  "home.stat_sources": "数据来源",
-  "home.stat_langs": "关联语种",
-  "home.stat_label": "平台数据统计",
   "home.feature_sources_title": "数据源",
   "home.feature_sources_desc": "汇聚 CBETA、SuttaCentral 等全球数字佛典资源",
   "home.sc_sources_names": "{{sources}} 个来源 · {{names}}",
@@ -497,6 +493,7 @@
   "home.feature_geo_title": "佛教地理",
   "home.feature_geo_desc": "例如：那烂陀寺、菩提伽耶、五台山尽在一图",
   "home.trust": "每条数据都可追溯到原站，外站链接每日自动巡检",
+  "home.trust_stats": "收录 {{texts}} 部典籍、{{sources}} 个来源，每条都可追溯到原站",
   "home.trust_link": "了解数据来源 →",
   "home.guest_tip.before": "无需注册即可搜索、阅读、提问；",
   "home.guest_tip.login": "登录",
