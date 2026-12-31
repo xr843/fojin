@@ -85,8 +85,11 @@ export default function TransparencyPage() {
     retry: 1,
   });
   const data = report.data;
-  // Newest first: the month readers care about sits at the top.
+  // Newest first: the month readers care about sits at the top. Months before the first one
+  // with any record are dropped — a trailing "no records" row reads as an unfinished table.
+  // A gap between months with records stays, so the timeline has no silent hole.
   const months = data ? [...data.months].reverse() : [];
+  while (months.length && months[months.length - 1].answers === 0) months.pop();
   const totals = data?.totals;
   const updated = data
     ? new Date(data.generated_at).toLocaleString(lang, { timeZone: "Asia/Shanghai", hour12: false })
