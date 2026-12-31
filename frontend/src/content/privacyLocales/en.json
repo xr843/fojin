@@ -1,6 +1,6 @@
 {
   "title": "Privacy",
-  "updatedLabel": "Last updated: 30 December 2026",
+  "updatedLabel": "Last updated: 31 December 2026",
   "intro": "FoJin collects as little about you as it can, shows no ads and does not sell your data. This page explains what is recorded, who processes it, and how to have it deleted.",
   "sections": [
     {
@@ -68,7 +68,7 @@
         { "term": "Conversations", "text": "delete them at any time from XiaoJin's conversation list." },
         { "term": "Excerpts and your own API key", "text": "delete them in your profile." },
         { "term": "Bookmarks", "text": "remove the bookmark on that text's page." },
-        { "term": "Attachments, shared links, annotations, reading history, error reports or your whole account", "text": "write to us at {email}. Once we have confirmed it is you, we will delete them within 15 days." }
+        { "term": "Attachments, shared links, annotations, reading history, error reports or your whole account", "text": "write to us at {email}. Once we have confirmed it is you, we will delete them within 30 days." }
       ],
       "paragraphs": ["Deleting a conversation does not remove answers you have shared or questions already kept in the separate sample. Write to us if you want those removed too.", "Copies may remain in older backups for up to 60 days after deletion."]
     },
