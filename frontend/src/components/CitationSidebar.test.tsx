@@ -160,7 +160,7 @@ describe("CitationSidebar", () => {
     expect(panel()).toBeNull();
   });
 
-  it("引文面板暂不展示核对率报告入口（2026-12-31 起），「已逐字核对」的说明照旧", () => {
+  it("引文面板暂不展示核对率报告入口（2026-12-31 起），面板本身照常打开", () => {
     const first = answer({ id: 10, created_at: "2026-10-16T01:00:00.000Z" });
     const { rerender } = render(<Harness messages={[first]} />);
     rerender(<Harness messages={[first]} request={req(first)} />);
