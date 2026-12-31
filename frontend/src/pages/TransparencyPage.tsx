@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { Helmet } from "react-helmet-async";
+import SentenceLines from "../components/SentenceLines";
 import { Alert, Spin } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -105,7 +106,9 @@ export default function TransparencyPage() {
 
       <div className="sources-header">
         <h1 className="sources-title">{t("transparency.title")}</h1>
-        <p className="sources-desc">{t("transparency.subtitle")}</p>
+        <p className="sources-desc">
+          <SentenceLines text={t("transparency.subtitle")} />
+        </p>
       </div>
 
       <section className="transparency-section">
