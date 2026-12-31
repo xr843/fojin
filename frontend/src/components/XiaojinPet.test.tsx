@@ -237,7 +237,7 @@ describe("XiaojinPet", () => {
     await waitFor(() => expect(vi.mocked(sendChatMessageStream).mock.calls.length).toBe(2));
   });
 
-  it("发送时打 xiaojin_chat 的 Umami 事件，只记字数、不记提问文字（与 /chat 同口径，隐私说明有承诺）", async () => {
+  it("发送时打 xiaojin_chat 的 Umami 事件，只记字数、不记提问文字（与 /chat 同口径）", async () => {
     const track = vi.fn();
     vi.stubGlobal("umami", { track });
     renderPet();

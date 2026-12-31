@@ -6,7 +6,7 @@ const url = import.meta.env.VITE_UMAMI_URL;
 const websiteId = import.meta.env.VITE_UMAMI_WEBSITE_ID;
 
 // Nothing a visitor typed may land in the analytics database beyond a short
-// search term; the privacy page promises it. Umami records the whole URL, and
+// search term. Umami records the whole URL, and
 // questions, pasted passages and quotes travel in it under many names (q, context,
 // try, quote, …), so the rule is by length, not by name: any value longer than a
 // search term is dropped. On /chat the text is a question however short, so only
