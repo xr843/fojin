@@ -755,7 +755,9 @@
     padding: 8px 6px 8px 12px;
   }
 
-  .home-trust { margin-top: 16px; font-size: 12px; text-wrap: balance; }
+  /* 两侧各让出小津的宽度（它 fixed 在右下，滚到底时正好停在这一行）：带数字的那句更长，
+     英文窄屏上行尾的「→」会被它的关闭钮压住，点上去关掉的是小津。两侧同宽，文字仍居中 */
+  .home-trust { margin-top: 16px; padding: 0 56px; font-size: 12px; text-wrap: balance; }
   .home-trust-link { white-space: nowrap; }
 }
 

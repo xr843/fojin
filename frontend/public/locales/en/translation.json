@@ -493,7 +493,7 @@
   "home.feature_geo_title": "Buddhist Geography",
   "home.feature_geo_desc": "e.g. Nālandā, Bodh Gayā, Mount Wutai on one map",
   "home.trust": "Every record traces back to its original site; external links are checked automatically every day",
-  "home.trust_stats": "{{texts}} texts from {{sources}} sources, each traceable to its original site",
+  "home.trust_stats": "{{texts}} texts and {{sources}} sources, each traceable to its original site",
   "home.trust_link": "About our sources →",
   "home.guest_tip.before": "Search, read and ask the AI freely, no account needed. ",
   "home.guest_tip.login": "Sign in",

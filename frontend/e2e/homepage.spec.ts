@@ -21,11 +21,11 @@ test.describe("首页", () => {
     await expect(featureCards).toHaveCount(5);
   });
 
-  test("页面包含统计数据区域", async ({ page }) => {
+  test("底部说明里写着收录数", async ({ page }) => {
     await page.goto("/");
 
-    const statsGroup = page.locator('[role="group"]');
-    await expect(statsGroup).toBeVisible();
+    // 2026-12-31 起首屏中间不再有三个统计数字，收录数并进最下面那一行
+    await expect(page.locator(".home-trust")).toContainText(/\d[\d,]* 部典籍/);
   });
 
   test("导航栏显示站点标题", async ({ page }) => {

@@ -302,7 +302,7 @@ export default function HomePage() {
           {/* 收录数原是首屏中间三个大数字（不能点，「数据来源」又与下面的卡片重复），2026-12-31
               并进这一行。数字没到之前先用不带数字的那句，不留「—」 */}
           {stats && srcCount
-            ? t("home.trust_stats", { texts: stats.total_texts.toLocaleString(), sources: srcCount.toLocaleString() })
+            ? t("home.trust_stats", { texts: stats.total_texts.toLocaleString(lang), sources: srcCount.toLocaleString(lang) })
             : t("home.trust")}{" "}
           ·{" "}
           <Link className="home-trust-link" to="/sources">{t("home.trust_link")}</Link>
