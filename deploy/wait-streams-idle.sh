@@ -48,9 +48,19 @@ fi
 MAX_MISSES=3
 
 # 在容器里问后端自己（接口只认回环地址，见 backend/app/api/chat.py chat_streams_active）
-# -k 2：到点先发终止信号，2 秒后还不退出就强杀（docker 命令行不理会终止信号时，光有超时没用）
+# -k 2：到点先发终止信号，2 秒后还不退出就强杀（docker 命令行不理会终止信号时，光有超时没用）。
+# 输出写临时文件而不是用 $(…) 接管道：被强杀的命令若留下还握着管道的子进程，$(…) 会一直等到它结束
+# （CI 上的 coreutils 强杀时不连带子进程，实测多等了 20 秒）；写文件就只等 timeout 自己返回。
+out="$(mktemp 2>/dev/null)" || out=""
+if [ -z "$out" ]; then
+  echo "!!! $container: 建不了临时文件，没法查询正在生成的回答数 — 不等，直接重启。" >&2
+  exit 0
+fi
+trap 'rm -f "$out"' EXIT
 active_streams() {
-  timeout -k 2 "$exec_timeout_s" docker exec "$container" python -c 'import json, urllib.request; print(json.load(urllib.request.urlopen("http://127.0.0.1:8000/api/chat/stream/active", timeout=3))["active"])' 2>/dev/null
+  : > "$out"
+  timeout -k 2 "$exec_timeout_s" docker exec "$container" python -c 'import json, urllib.request; print(json.load(urllib.request.urlopen("http://127.0.0.1:8000/api/chat/stream/active", timeout=3))["active"])' > "$out" 2>/dev/null || return 1
+  cat "$out"
 }
 
 # 用毫秒算经过的时间：bash 的 $SECONDS 在整秒处跳，起点落在秒尾时会少等将近一秒

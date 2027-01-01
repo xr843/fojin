@@ -107,7 +107,8 @@ def _fake_docker(tmp_path: Path, answers: list[str]) -> Path:
     """假 docker：第 N 次被调用时打印 answers[N]（用完后一直重复最后一个）。
 
     "FAIL" = 以非零退出；"HANG" = 20 秒不返回（docker 守护进程或容器里的 python 挂住）；
-    "STUBBORN" = 20 秒不返回且不理会终止信号（较新的 docker 命令行自己接管 SIGTERM）。"""
+    "STUBBORN" = 20 秒不返回且不理会终止信号（较新的 docker 命令行自己接管 SIGTERM）；
+    "ORPHAN" = 挂住，并留下一个脱离进程组、还握着输出管道的子进程（超时杀不到它）。"""
     bindir = tmp_path / "bin"
     bindir.mkdir()
     (tmp_path / "answers").write_text("\n".join(answers) + "\n")
@@ -123,6 +124,7 @@ def _fake_docker(tmp_path: Path, answers: list[str]) -> Path:
         '[ "$a" = FAIL ] && exit 1\n'
         '[ "$a" = HANG ] && { sleep 20; exit 0; }\n'
         "[ \"$a\" = STUBBORN ] && { trap '' TERM; sleep 20; exit 0; }\n"
+        '[ "$a" = ORPHAN ] && { setsid sleep 20 & sleep 20; exit 0; }\n'
         'echo "$a"\n'
     )
     script.chmod(script.stat().st_mode | stat.S_IXUSR)
@@ -228,6 +230,18 @@ def test_docker_exec_that_ignores_sigterm_is_killed(tmp_path):
     assert proc.returncode == 0
     assert calls == 1
     assert time.monotonic() - started < 12  # 1 秒超时 + 2 秒后强杀，而不是 20 秒
+    assert "查不到" in proc.stdout
+
+
+def test_leftover_child_holding_the_pipe_cannot_stall_the_deploy(tmp_path):
+    """被杀的查询留下的子进程若还握着输出管道，用 $(…) 接输出会一直等到它结束。
+
+    CI 上实际发生过：那里的 timeout 强杀时不连带子进程，脚本多等了 20 秒。输出必须写文件。"""
+    started = time.monotonic()
+    proc, calls = _run_wait(tmp_path, ["ORPHAN"], exec_timeout_s="1")
+    assert proc.returncode == 0
+    assert calls == 1
+    assert time.monotonic() - started < 12
     assert "查不到" in proc.stdout
 
 
