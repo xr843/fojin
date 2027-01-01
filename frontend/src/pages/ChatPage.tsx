@@ -1400,7 +1400,14 @@ export default function ChatPage() {
     text: string,
     // modelOverride：只作用于这一次请求（「换模型重答」），不写回 modelId state、
     // 不落 localStorage —— 输入框里那个默认模型是用户的长期选择，一次试探不该改它。
-    options?: { hotQuestionId?: number | null; origin?: SendOrigin; modelOverride?: string; detail?: boolean },
+    // replacedAnswerId：「重新生成 / 详细回答」要替换的那条旧回答，断流后回库找回时要排除它（chatRecovery.ts）。
+    options?: {
+      hotQuestionId?: number | null;
+      origin?: SendOrigin;
+      modelOverride?: string;
+      detail?: boolean;
+      replacedAnswerId?: number;
+    },
   ) => {
     const msg = text.trim();
     if (!msg || sending) return;
@@ -1712,7 +1719,7 @@ export default function ChatPage() {
           message.info(t("chat.stream.recovering"));
           void (async () => {
             const sid = await findSavedAnswer(
-              { question: msg, sessionId: sessionIdAtSend, startedAt },
+              { question: msg, sessionId: sessionIdAtSend, startedAt, replacedAnswerId: options?.replacedAnswerId },
               {
                 getSessions: getChatSessions,
                 getLatestMessages: async (id) => (await getChatSessionMessages(id, 1, 50)).messages,
@@ -1869,7 +1876,7 @@ export default function ChatPage() {
       umami.track("chat_regenerate", modelOverride ? { model: modelOverride } : undefined);
     }
     setMessages((prev) => prev.filter((x) => x.id !== m.id && x.id !== userMsg.id));
-    handleSendMessage(userMsg.content, { origin: "regenerate", modelOverride });
+    handleSendMessage(userMsg.content, { origin: "regenerate", modelOverride, replacedAnswerId: m.id });
   }, [messages, handleSendMessage]);
 
   // 「详细回答」：同一问题用详细模式重答（替换语义同「重新生成」）。12-03 盲评质量明显更好但更慢，
@@ -1882,7 +1889,7 @@ export default function ChatPage() {
       umami.track("chat_detail");
     }
     setMessages((prev) => prev.filter((x) => x.id !== m.id && x.id !== userMsg.id));
-    handleSendMessage(userMsg.content, { origin: "regenerate", detail: true });
+    handleSendMessage(userMsg.content, { origin: "regenerate", detail: true, replacedAnswerId: m.id });
   }, [messages, handleSendMessage]);
 
   const handleContinueMessage = useCallback((m: ChatMessageItem) => {
