@@ -87,10 +87,14 @@ function ExcerptRow({ item }: { item: ExcerptItem }) {
 export default function ExcerptsList() {
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isFetching } = useQuery({
     queryKey: ["excerpts", "mine", page],
     queryFn: () => listExcerpts({ page, size: PAGE_SIZE }),
   });
+  // 删掉最后一页仅剩的一条后退回还有内容的那一页，否则会误显示「还没有摘录」。
+  // 取数途中不判：手上可能是旧缓存，按旧总数会把刚点开的新一页弹回去。
+  const lastPage = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
+  if (data && !isFetching && page > lastPage) setPage(lastPage);
   if (isLoading) {
     return (
       <div style={{ textAlign: "center", padding: 40 }}>

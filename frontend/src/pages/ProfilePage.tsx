@@ -6,6 +6,7 @@ import { Typography, Card, Tabs, List, Tag, Empty, Spin, Descriptions, Button, S
 import { BookOutlined, HistoryOutlined, UserOutlined, ReadOutlined, KeyOutlined, DeleteOutlined, CheckCircleOutlined, LockOutlined, ArrowLeftOutlined, HighlightOutlined, BulbOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { useAuthStore } from "../stores/authStore";
+import BookmarkRemoveButton from "../components/BookmarkRemoveButton";
 import ExcerptsList from "../components/ExcerptsList";
 import StudyMemoryPanel from "../components/StudyMemoryPanel";
 import { getBookmarks, getHistory, getApiKeyStatus, getChatQuota, saveApiKey, deleteApiKey, changePassword, logoutAllDevices } from "../api/client";
@@ -225,11 +226,15 @@ export default function ProfilePage() {
     }
   };
 
-  const { data: bookmarksData, isLoading: bmLoading } = useQuery({
+  const { data: bookmarksData, isLoading: bmLoading, isFetching: bmFetching } = useQuery({
     queryKey: ["bookmarks", bmPage],
     queryFn: () => getBookmarks(bmPage),
     enabled: !!user,
   });
+  // 删掉最后一页仅剩的一条后退回还有内容的那一页，否则会误显示「暂无收藏」。
+  // 取数途中不判：手上可能是旧缓存，按旧总数会把刚点开的新一页弹回去。
+  const bmLastPage = Math.max(1, Math.ceil((bookmarksData?.total ?? 0) / 20));
+  if (bookmarksData && !bmFetching && bmPage > bmLastPage) setBmPage(bmLastPage);
 
   const { data: historyData, isLoading: histLoading } = useQuery({
     queryKey: ["history", histPage],
@@ -322,6 +327,7 @@ export default function ProfilePage() {
                         onClick={() => navigate(`/texts/${item.text_id}`)}
                         actions={[
                           <Tag>{item.cbeta_id}</Tag>,
+                          <BookmarkRemoveButton textId={item.text_id} />,
                         ]}
                       >
                         <List.Item.Meta

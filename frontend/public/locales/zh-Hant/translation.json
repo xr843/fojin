@@ -358,6 +358,7 @@
   "profile.joined": "註冊時間",
   "profile.no_bookmarks": "暫無收藏",
   "profile.bookmarked_at": "收藏於 {{date}}",
+  "profile.bookmark_delete_confirm": "刪除這條收藏？",
   "profile.no_history": "暫無閱讀記錄",
   "profile.view_details": "查看詳情",
   "profile.history_description": "{{cbetaId}} · 第{{n}}卷 · {{date}}",
