@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router";
 import type { ReactNode } from "react";
@@ -13,6 +13,7 @@ import {
   getChatQuota,
   getHistory,
   logoutAllDevices,
+  removeBookmark,
 } from "../api/client";
 
 vi.mock("../api/client", () => ({
@@ -24,6 +25,7 @@ vi.mock("../api/client", () => ({
   deleteApiKey: vi.fn(),
   changePassword: vi.fn(),
   logoutAllDevices: vi.fn(),
+  removeBookmark: vi.fn(),
 }));
 
 /** 把当前 URL 渲染出来，好断言返回按钮跳去了哪。 */
@@ -117,6 +119,65 @@ describe("ProfilePage", () => {
     expect(screen.getByText("Display name")).toBeInTheDocument();
     expect(screen.getByText("Email")).toBeInTheDocument();
     expect(screen.getByText("Joined")).toBeInTheDocument();
+  });
+
+  // ── 我的收藏：在列表里直接删除 ─────────────────────────────────────
+
+  const READER = {
+    id: 1, username: "reader", email: "reader@example.com", display_name: null,
+    role: "user", is_active: true, created_at: "2026-01-10T00:00:00Z",
+  } as const;
+  const bookmark = (n: number) => ({
+    id: n, text_id: 1000 + n, title_zh: `T-${n}`, cbeta_id: `T${n}`, note: null,
+    created_at: "2026-06-26T00:00:00Z",
+  });
+  type Bookmarks = Awaited<ReturnType<typeof getBookmarks>>;
+
+  it("收藏可以在列表里删除：先确认，且点删除不会跳去经文页", async () => {
+    useAuthStore.setState({ token: "token", user: { ...READER } });
+    let items = [bookmark(1), bookmark(2)];
+    vi.mocked(getBookmarks).mockImplementation(async () =>
+      ({ total: items.length, page: 1, size: 20, items }) as unknown as Bookmarks);
+    vi.mocked(removeBookmark).mockImplementation(async (textId: number) => {
+      items = items.filter((i) => i.text_id !== textId);
+    });
+    renderPage(<ProfilePage />, "/profile?tab=bookmarks");
+
+    const row = (await screen.findByText("T-1")).closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: /Delete/ }));
+    const popup = (await screen.findByText("Remove this bookmark?")).closest<HTMLElement>(".ant-popover")!;
+    expect(removeBookmark).not.toHaveBeenCalled();
+
+    fireEvent.click(within(popup).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(screen.queryByText("T-1")).not.toBeInTheDocument());
+    expect(vi.mocked(removeBookmark).mock.calls.map((c) => c[0])).toEqual([1001]);
+    expect(screen.getByText("T-2")).toBeInTheDocument();
+    expect(screen.getByTestId("loc")).toHaveTextContent("/profile?tab=bookmarks");
+
+    // 整行点击仍然是打开这部经
+    fireEvent.click(screen.getByText("T-2"));
+    expect(screen.getByTestId("loc")).toHaveTextContent("/texts/1002");
+  });
+
+  it("删掉最后一页仅剩的一条后退回前一页，而不是显示「暂无收藏」", async () => {
+    useAuthStore.setState({ token: "token", user: { ...READER } });
+    let items = Array.from({ length: 21 }, (_, i) => bookmark(i + 1));
+    vi.mocked(getBookmarks).mockImplementation(async (page = 1) =>
+      ({ total: items.length, page, size: 20, items: items.slice((page - 1) * 20, page * 20) }) as unknown as Bookmarks);
+    vi.mocked(removeBookmark).mockImplementation(async (textId: number) => {
+      items = items.filter((i) => i.text_id !== textId);
+    });
+    renderPage(<ProfilePage />, "/profile?tab=bookmarks");
+
+    await screen.findByText("T-1");
+    fireEvent.click(screen.getByTitle("2"));
+    const row = (await screen.findByText("T-21")).closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: /Delete/ }));
+    const popup = (await screen.findByText("Remove this bookmark?")).closest<HTMLElement>(".ant-popover")!;
+    fireEvent.click(within(popup).getByRole("button", { name: "Delete" }));
+
+    expect(await screen.findByText("T-1")).toBeInTheDocument();
+    expect(screen.queryByText("No bookmarks yet")).not.toBeInTheDocument();
   });
 
   // ── BYOK 说明里的额度数字 ─────────────────────────────────────────

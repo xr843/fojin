@@ -91,6 +91,9 @@ export default function ExcerptsList() {
     queryKey: ["excerpts", "mine", page],
     queryFn: () => listExcerpts({ page, size: PAGE_SIZE }),
   });
+  // 删掉最后一页仅剩的一条后退回还有内容的那一页，否则会误显示「还没有摘录」。
+  const lastPage = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
+  if (data && page > lastPage) setPage(lastPage);
   if (isLoading) {
     return (
       <div style={{ textAlign: "center", padding: 40 }}>

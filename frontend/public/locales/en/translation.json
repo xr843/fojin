@@ -358,6 +358,7 @@
   "profile.joined": "Joined",
   "profile.no_bookmarks": "No bookmarks yet",
   "profile.bookmarked_at": "Bookmarked on {{date}}",
+  "profile.bookmark_delete_confirm": "Remove this bookmark?",
   "profile.no_history": "No reading history yet",
   "profile.view_details": "View details",
   "profile.history_description": "{{cbetaId}} · Fascicle {{n}} · {{date}}",
