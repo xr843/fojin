@@ -38,6 +38,25 @@ describe("findAnswerInMessages", () => {
     const ms = [msg(1, "user", "四念处是哪四个？", T0 + 1000)];
     expect(findAnswerInMessages(ms, "四念处是哪四个？", T0)).toBe(false);
   });
+
+  // 2027-01-01：读者看完回答一分钟内点「详细回答」，新回答生成到一半连接断了。库里这时还是
+  // 刚才那一对（重新生成是「新答案写完才替换旧的」），问题一字不差、时间又在容差之内——
+  // 旧回答被当成「已找回」显示出来，新回答其实还没写完（或根本没写成）。
+  it("重新生成：库里还是被替换的那条旧回答，不算", () => {
+    const ms = [msg(1, "user", "一念三千怎么理解？", T0 - 20_000), msg(2, "assistant", "旧回答", T0 - 20_000)];
+    expect(findAnswerInMessages(ms, "一念三千怎么理解？", T0 - 120_000, 2)).toBe(false);
+  });
+
+  it("重新生成：旧的那对已被新回答替换（新编号），算找到", () => {
+    const ms = [msg(7, "user", "一念三千怎么理解？", T0 + 150_000), msg(8, "assistant", "详细回答", T0 + 150_000)];
+    expect(findAnswerInMessages(ms, "一念三千怎么理解？", T0 - 120_000, 2)).toBe(true);
+  });
+
+  it("不是重新生成（没有要替换的回答）时行为不变", () => {
+    const ms = [msg(1, "user", "一念三千怎么理解？", T0 - 20_000), msg(2, "assistant", "回答", T0 - 20_000)];
+    expect(findAnswerInMessages(ms, "一念三千怎么理解？", T0 - 120_000)).toBe(true);
+    expect(findAnswerInMessages(ms, "一念三千怎么理解？", T0 - 120_000, null)).toBe(true);
+  });
 });
 
 describe("findSavedAnswer", () => {
@@ -68,6 +87,37 @@ describe("findSavedAnswer", () => {
       ),
     });
     await expect(findSavedAnswer({ question: q, sessionId: null, startedAt: T0 }, deps)).resolves.toBe(9);
+  });
+
+  it("重新生成：一直轮询到旧回答被新回答替换才返回", async () => {
+    let calls = 0;
+    const deps = fakeDeps({
+      getLatestMessages: vi.fn(async () => {
+        calls += 1;
+        return calls < 4
+          ? [msg(1, "user", "问", T0 - 30_000), msg(2, "assistant", "旧回答", T0 - 30_000)]
+          : [msg(7, "user", "问", T0 + 15_000), msg(8, "assistant", "新回答", T0 + 15_000)];
+      }),
+    });
+    await expect(
+      findSavedAnswer({ question: "问", sessionId: 5603, startedAt: T0, replacedAnswerId: 2 }, deps),
+    ).resolves.toBe(5603);
+    expect(deps.getLatestMessages).toHaveBeenCalledTimes(4);
+  });
+
+  it("重新生成：新回答始终没写成（生成任务没了）→ 到时间返回 null，不拿旧回答充数", async () => {
+    const deps = fakeDeps({
+      getLatestMessages: vi.fn(async () => [
+        msg(1, "user", "问", T0 - 30_000),
+        msg(2, "assistant", "旧回答", T0 - 30_000),
+      ]),
+    });
+    await expect(
+      findSavedAnswer({ question: "问", sessionId: 5603, startedAt: T0, replacedAnswerId: 2 }, deps, {
+        intervalMs: 5_000,
+        timeoutMs: 30_000,
+      }),
+    ).resolves.toBeNull();
   });
 
   it("一直找不到就在截止时间后返回 null；请求出错也继续等", async () => {
