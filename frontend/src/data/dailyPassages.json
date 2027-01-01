@@ -1,32 +1,822 @@
 [
  {
-  "text": "應無所住而生其心。",
+  "text": "依法不依人，依義不依語，依智不依識。",
+  "title_zh": "大般涅槃經",
+  "cbeta_id": "T0374",
+  "text_id": 15,
+  "juan_num": 6,
+  "reader_path": "/texts/15/read?juan=6&anchor=p0401b28&hl=8562-8579",
+  "text_hans": "依法不依人，依义不依语，依智不依识。",
+  "title_hans": "大般涅槃经"
+ },
+ {
+  "text": "慈悲是佛道之根本。",
+  "title_zh": "大智度論",
+  "cbeta_id": "T1509",
+  "text_id": 39,
+  "juan_num": 27,
+  "reader_path": "/texts/39/read?juan=27&anchor=p0256c16&hl=744-752",
+  "text_hans": "慈悲是佛道之根本。",
+  "title_hans": "大智度论"
+ },
+ {
+  "text": "汝等比丘，若欲脫諸苦惱，當觀知足。",
+  "title_zh": "佛垂般涅槃略說教誡經",
+  "cbeta_id": "T0389",
+  "text_id": 21,
+  "juan_num": 1,
+  "reader_path": "/texts/21/read?juan=1&anchor=p1111c05&hl=1541-1557",
+  "text_hans": "汝等比丘，若欲脱诸苦恼，当观知足。",
+  "title_hans": "佛垂般涅槃略说教诫经"
+ },
+ {
+  "text": "心為法本，心尊心使，中心念善，即行即為，受其善報，如影隨形。",
+  "title_zh": "增壹阿含經",
+  "cbeta_id": "T0125",
+  "text_id": 4,
+  "juan_num": 51,
+  "reader_path": "/texts/4/read?juan=51&anchor=p0827b15&hl=3146-3177",
+  "text_hans": "心为法本，心尊心使，中心念善，即行即为，受其善报，如影随形。",
+  "title_hans": "增壹阿含经"
+ },
+ {
+  "text": "當自熾燃，熾燃於法，勿他熾燃；當自歸依，歸依於法，勿他歸依。",
+  "title_zh": "長阿含經",
+  "cbeta_id": "T0001",
+  "text_id": 1,
+  "juan_num": 2,
+  "reader_path": "/texts/1/read?juan=2&anchor=p0015b06&hl=7843-7873",
+  "text_hans": "当自炽燃，炽燃于法，勿他炽燃；当自归依，归依于法，勿他归依。",
+  "title_hans": "长阿含经"
+ },
+ {
+  "text": "一切有為法，如夢幻泡影，如露亦如電，應作如是觀。",
   "title_zh": "金剛般若波羅蜜經",
   "cbeta_id": "T0235",
   "text_id": 7,
   "juan_num": 1,
-  "reader_path": "/texts/7/read?juan=1&anchor=p0749c22&hl=1949-1957",
-  "text_hans": "应无所住而生其心。",
+  "reader_path": "/texts/7/read?juan=1&anchor=p0752b28&hl=6931-6959",
+  "text_hans": "一切有为法，如梦幻泡影，如露亦如电，应作如是观。",
   "title_hans": "金刚般若波罗蜜经"
  },
  {
-  "text": "諸法從本來，常自寂滅相。佛子行道已，來世得作佛。",
+  "text": "千千為敵，一夫勝之，未若自勝，為戰中上。",
+  "title_zh": "法句經",
+  "cbeta_id": "T0210",
+  "text_id": 6467,
+  "juan_num": 1,
+  "reader_path": "/texts/6467/read?juan=1&anchor=p0564b23&hl=6860-6880",
+  "text_hans": "千千为敌，一夫胜之，未若自胜，为战中上。",
+  "title_hans": "法句经"
+ },
+ {
+  "text": "一切行無常，一切法無我，涅槃寂滅。",
+  "title_zh": "雜阿含經",
+  "cbeta_id": "T0099",
+  "text_id": 3,
+  "juan_num": 10,
+  "reader_path": "/texts/3/read?juan=10&anchor=p0066b14&hl=3805-3822",
+  "text_hans": "一切行无常，一切法无我，涅槃寂灭。",
+  "title_hans": "杂阿含经"
+ },
+ {
+  "text": "菩提心者，猶如種子，能生一切諸佛法故。",
+  "title_zh": "大方廣佛華嚴經",
+  "cbeta_id": "T0279",
+  "text_id": 12,
+  "juan_num": 78,
+  "reader_path": "/texts/12/read?juan=78&anchor=p0429b25&hl=2254-2273",
+  "text_hans": "菩提心者，犹如种子，能生一切诸佛法故。",
+  "title_hans": "大方广佛华严经"
+ },
+ {
+  "text": "縱此心者喪人善事，制之一處無事不辦。",
+  "title_zh": "佛垂般涅槃略說教誡經",
+  "cbeta_id": "T0389",
+  "text_id": 21,
+  "juan_num": 1,
+  "reader_path": "/texts/21/read?juan=1&anchor=p1111a19&hl=681-699",
+  "text_hans": "纵此心者丧人善事，制之一处无事不办。",
+  "title_hans": "佛垂般涅槃略说教诫经"
+ },
+ {
+  "text": "直心是道場，無虛假故。",
+  "title_zh": "維摩詰所說經",
+  "cbeta_id": "T0475",
+  "text_id": 28,
+  "juan_num": 1,
+  "reader_path": "/texts/28/read?juan=1&anchor=p0542c15&hl=10226-10236",
+  "text_hans": "直心是道场，无虚假故。",
+  "title_hans": "维摩诘所说经"
+ },
+ {
+  "text": "諸佛世尊唯以一大事因緣故出現於世。",
   "title_zh": "妙法蓮華經",
   "cbeta_id": "T0262",
   "text_id": 6513,
   "juan_num": 1,
-  "reader_path": "/texts/6513/read?juan=1&anchor=p0008b25&hl=9642-9665",
-  "text_hans": "诸法从本来，常自寂灭相。佛子行道已，来世得作佛。",
+  "reader_path": "/texts/6513/read?juan=1&anchor=p0007a21&hl=7742-7759",
+  "text_hans": "诸佛世尊唯以一大事因缘故出现于世。",
   "title_hans": "妙法莲华经"
  },
  {
-  "text": "心如工畫師，能畫諸世間，五蘊悉從生，無法而不造。",
+  "text": "人在世間愛欲之中，獨生、獨死，獨去、獨來，當行至趣苦樂之地，身自當之無有代者。",
+  "title_zh": "佛說無量壽經",
+  "cbeta_id": "T0360",
+  "text_id": 18,
+  "juan_num": 2,
+  "reader_path": "/texts/18/read?juan=2&anchor=p0274c24&hl=3963-4003",
+  "text_hans": "人在世间爱欲之中，独生、独死，独去、独来，当行至趣苦乐之地，身自当之无有代者。",
+  "title_hans": "佛说无量寿经"
+ },
+ {
+  "text": "是心作佛，是心是佛。",
+  "title_zh": "佛說觀無量壽佛經",
+  "cbeta_id": "T0365",
+  "text_id": 19,
+  "juan_num": 1,
+  "reader_path": "/texts/19/read?juan=1&anchor=p0343a21&hl=4004-4013",
+  "text_hans": "是心作佛，是心是佛。",
+  "title_hans": "佛说观无量寿佛经"
+ },
+ {
+  "text": "理則頓悟，乘悟併銷；事非頓除，因次第盡。",
+  "title_zh": "大佛頂如來密因修證了義諸菩薩萬行首楞嚴經",
+  "cbeta_id": "T0945",
+  "text_id": 65,
+  "juan_num": 10,
+  "reader_path": "/texts/65/read?juan=10&anchor=p0155a08&hl=6197-6217",
+  "text_hans": "理则顿悟，乘悟并销；事非顿除，因次第尽。",
+  "title_hans": "大佛顶如来密因修证了义诸菩萨万行首楞严经"
+ },
+ {
+  "text": "大慈與一切眾生樂，大悲拔一切眾生苦。",
+  "title_zh": "大智度論",
+  "cbeta_id": "T1509",
+  "text_id": 39,
+  "juan_num": 27,
+  "reader_path": "/texts/39/read?juan=27&anchor=p0256b15&hl=91-108",
+  "text_hans": "大慈与一切众生乐，大悲拔一切众生苦。",
+  "title_hans": "大智度论"
+ },
+ {
+  "text": "菩提自性，本來清淨，但用此心，直了成佛。",
+  "title_zh": "六祖大師法寶壇經",
+  "cbeta_id": "T2008",
+  "text_id": 58,
+  "juan_num": 1,
+  "reader_path": "/texts/58/read?juan=1&anchor=p0347c28&hl=254-274",
+  "text_hans": "菩提自性，本来清净，但用此心，直了成佛。",
+  "title_hans": "六祖大师法宝坛经"
+ },
+ {
+  "text": "若見緣起便見法，若見法便見緣起。",
+  "title_zh": "中阿含經",
+  "cbeta_id": "T0026",
+  "text_id": 2,
+  "juan_num": 7,
+  "reader_path": "/texts/2/read?juan=7&anchor=p0467a09&hl=10222-10239",
+  "text_hans": "若见缘起便见法，若见法便见缘起。",
+  "title_hans": "中阿含经"
+ },
+ {
+  "text": "佛世尊皆出人間，非由天而得也。",
+  "title_zh": "增壹阿含經",
+  "cbeta_id": "T0125",
+  "text_id": 4,
+  "juan_num": 26,
+  "reader_path": "/texts/4/read?juan=26&anchor=p0694a04&hl=7591-7606",
+  "text_hans": "佛世尊皆出人间，非由天而得也。",
+  "title_hans": "增壹阿含经"
+ },
+ {
+  "text": "惡人害賢者，猶仰天而唾，唾不污天，還污己身。",
+  "title_zh": "四十二章經",
+  "cbeta_id": "T0784",
+  "text_id": 7012,
+  "juan_num": 1,
+  "reader_path": "/texts/7012/read?juan=1&anchor=p0722b22&hl=782-804",
+  "text_hans": "恶人害贤者，犹仰天而唾，唾不污天，还污己身。",
+  "title_hans": "四十二章经"
+ },
+ {
+  "text": "多欲為苦，生死疲勞，從貪欲起；少欲無為，身心自在。",
+  "title_zh": "佛說八大人覺經",
+  "cbeta_id": "T0779",
+  "text_id": 7007,
+  "juan_num": 1,
+  "reader_path": "/texts/7007/read?juan=1&anchor=p0715b10&hl=107-132",
+  "text_hans": "多欲为苦，生死疲劳，从贪欲起；少欲无为，身心自在。",
+  "title_hans": "佛说八大人觉经"
+ },
+ {
+  "text": "汝是當成佛，我是已成佛，常作如是信，戒品已具足。",
+  "title_zh": "梵網經",
+  "cbeta_id": "T1484",
+  "text_id": 7672,
+  "juan_num": 2,
+  "reader_path": "/texts/7672/read?juan=2&anchor=p1004a17&hl=1163-1187",
+  "text_hans": "汝是当成佛，我是已成佛，常作如是信，戒品已具足。",
+  "title_hans": "梵网经"
+ },
+ {
+  "text": "三界之中以心為主，能觀心者究竟解脫，不能觀者究竟沈淪。",
+  "title_zh": "大乘本生心地觀經",
+  "cbeta_id": "T0159",
+  "text_id": 6416,
+  "juan_num": 8,
+  "reader_path": "/texts/6416/read?juan=8&anchor=p0327a21&hl=912-940",
+  "text_hans": "三界之中以心为主，能观心者究竟解脱，不能观者究竟沉沦。",
+  "title_hans": "大乘本生心地观经"
+ },
+ {
+  "text": "自己心為師，不隨他為師，自己為師者，獲真智人法。",
+  "title_zh": "法集要頌經",
+  "cbeta_id": "T0213",
+  "text_id": 6470,
+  "juan_num": 2,
+  "reader_path": "/texts/6470/read?juan=2&anchor=p0788c12&hl=6428-6452",
+  "text_hans": "自己心为师，不随他为师，自己为师者，获真智人法。",
+  "title_hans": "法集要颂经"
+ },
+ {
+  "text": "是諸法空相，不生不滅，不垢不淨，不增不減。",
+  "title_zh": "般若波羅蜜多心經",
+  "cbeta_id": "T0251",
+  "text_id": 9,
+  "juan_num": 1,
+  "reader_path": "/texts/9/read?juan=1",
+  "text_hans": "是诸法空相，不生不灭，不垢不净，不增不减。",
+  "title_hans": "般若波罗蜜多心经"
+ },
+ {
+  "text": "諸善男子、善女人若有信者，應當發願生彼國土。",
+  "title_zh": "佛說阿彌陀經",
+  "cbeta_id": "T0366",
+  "text_id": 20,
+  "juan_num": 1,
+  "reader_path": "/texts/20/read?juan=1&anchor=p0348a16&hl=2150-2172",
+  "text_hans": "诸善男子、善女人若有信者，应当发愿生彼国土。",
+  "title_hans": "佛说阿弥陀经"
+ },
+ {
+  "text": "居一切時不起妄念，於諸妄心亦不息滅，住妄想境不加了知，於無了知不辨真實。",
+  "title_zh": "大方廣圓覺修多羅了義經",
+  "cbeta_id": "T0842",
+  "text_id": 64,
+  "juan_num": 1,
+  "reader_path": "/texts/64/read?juan=1&anchor=p0917b09&hl=6906-6943",
+  "text_hans": "居一切时不起妄念，于诸妄心亦不息灭，住妄想境不加了知，于无了知不辨真实。",
+  "title_hans": "大方广圆觉修多罗了义经"
+ },
+ {
+  "text": "莫輕小惡，以為無罪，死後有報，纖毫受之。",
+  "title_zh": "地藏菩薩本願經",
+  "cbeta_id": "T0412",
+  "text_id": 24,
+  "juan_num": 1,
+  "reader_path": "/texts/24/read?juan=1&anchor=p0782a28&hl=8420-8440",
+  "text_hans": "莫轻小恶，以为无罪，死后有报，纤毫受之。",
+  "title_hans": "地藏菩萨本愿经"
+ },
+ {
+  "text": "一切眾生心想異故，造業亦異，由是故有諸趣輪轉。",
+  "title_zh": "十善業道經",
+  "cbeta_id": "T0600",
+  "text_id": 6832,
+  "juan_num": 1,
+  "reader_path": "/texts/6832/read?juan=1&anchor=p0157c08&hl=72-95",
+  "text_hans": "一切众生心想异故，造业亦异，由是故有诸趣轮转。",
+  "title_hans": "十善业道经"
+ },
+ {
+  "text": "生者皆歸死，容顏盡變衰，強力病所侵，無能免斯者。",
+  "title_zh": "佛說無常經",
+  "cbeta_id": "T0801",
+  "text_id": 7029,
+  "juan_num": 1,
+  "reader_path": "/texts/7029/read?juan=1&anchor=p0745b24&hl=257-281",
+  "text_hans": "生者皆归死，容颜尽变衰，强力病所侵，无能免斯者。",
+  "title_hans": "佛说无常经"
+ },
+ {
+  "text": "無量義者，從一法生；其一法者，即無相也。",
+  "title_zh": "無量義經",
+  "cbeta_id": "T0276",
+  "text_id": 6527,
+  "juan_num": 1,
+  "reader_path": "/texts/6527/read?juan=1&anchor=p0385c24&hl=2871-2891",
+  "text_hans": "无量义者，从一法生；其一法者，即无相也。",
+  "title_hans": "无量义经"
+ },
+ {
+  "text": "以有空義故，一切法得成；若無空義者，一切則不成。",
+  "title_zh": "中論",
+  "cbeta_id": "T1564",
+  "text_id": 40,
+  "juan_num": 4,
+  "reader_path": "/texts/40/read?juan=4&anchor=p0033a22&hl=5005-5030",
+  "text_hans": "以有空义故，一切法得成；若无空义者，一切则不成。",
+  "title_hans": "中论"
+ },
+ {
+  "text": "假使經百劫，所作業不亡，因緣會遇時，果報還自受。",
+  "title_zh": "大寶積經",
+  "cbeta_id": "T0310",
+  "text_id": 14,
+  "juan_num": 57,
+  "reader_path": "/texts/14/read?juan=57&anchor=p0335b14&hl=7354-7378",
+  "text_hans": "假使经百劫，所作业不亡，因缘会遇时，果报还自受。",
+  "title_hans": "大宝积经"
+ },
+ {
+  "text": "一切諸法唯依妄念而有差別，若離妄念則無一切境界之相。",
+  "title_zh": "大乘起信論",
+  "cbeta_id": "T1666",
+  "text_id": 51,
+  "juan_num": 1,
+  "reader_path": "/texts/51/read?juan=1&anchor=p0576a09&hl=992-1018",
+  "text_hans": "一切诸法唯依妄念而有差别，若离妄念则无一切境界之相。",
+  "title_hans": "大乘起信论"
+ },
+ {
+  "text": "有本自無，因緣成諸，盛者必衰，實者必虛。",
+  "title_zh": "佛說仁王般若波羅蜜經",
+  "cbeta_id": "T0245",
+  "text_id": 8,
+  "juan_num": 2,
+  "reader_path": "/texts/8/read?juan=2",
+  "text_hans": "有本自无，因缘成诸，盛者必衰，实者必虚。",
+  "title_hans": "佛说仁王般若波罗蜜经"
+ },
+ {
+  "text": "佛法有無量門，如世間道，有難、有易；陸道步行則苦，水道乘船則樂。",
+  "title_zh": "十住毘婆沙論",
+  "cbeta_id": "T1521",
+  "text_id": 7708,
+  "juan_num": 5,
+  "reader_path": "/texts/7708/read?juan=5&anchor=p0041b02&hl=577-610",
+  "text_hans": "佛法有无量门，如世间道，有难、有易；陆道步行则苦，水道乘船则乐。",
+  "title_hans": "十住毘婆沙论"
+ },
+ {
+  "text": "行亦禪、坐亦禪，語默動靜體安然；縱遇鋒刀常坦坦，假饒毒藥也閒閒。",
+  "title_zh": "永嘉證道歌",
+  "cbeta_id": "T2014",
+  "text_id": 8170,
+  "juan_num": 1,
+  "reader_path": "/texts/8170/read?juan=1&anchor=p0396a10&hl=677-711",
+  "text_hans": "行亦禅、坐亦禅，语默动静体安然；纵遇锋刀常坦坦，假饶毒药也闲闲。",
+  "title_hans": "永嘉证道歌"
+ },
+ {
+  "text": "勝則生怨、負則自鄙，去勝負心，無爭自安。",
+  "title_zh": "法句經",
+  "cbeta_id": "T0210",
+  "text_id": 6467,
+  "juan_num": 2,
+  "reader_path": "/texts/6467/read?juan=2&anchor=p0567b24&hl=715-735",
+  "text_hans": "胜则生怨、负则自鄙，去胜负心，无争自安。",
+  "title_hans": "法句经"
+ },
+ {
+  "text": "精進太急，增其掉悔，精進太緩，令人懈怠，是故汝當平等修習攝受，莫著、莫放逸、莫取相。",
+  "title_zh": "雜阿含經",
+  "cbeta_id": "T0099",
+  "text_id": 3,
+  "juan_num": 9,
+  "reader_path": "/texts/3/read?juan=9&anchor=p0062c16&hl=12025-12069",
+  "text_hans": "精进太急，增其掉悔，精进太缓，令人懈怠，是故汝当平等修习摄受，莫着、莫放逸、莫取相。",
+  "title_hans": "杂阿含经"
+ },
+ {
+  "text": "如人數他寶，自無半錢分，於法不修行，多聞亦如是。",
   "title_zh": "大方廣佛華嚴經",
   "cbeta_id": "T0279",
   "text_id": 12,
-  "juan_num": 19,
-  "reader_path": "/texts/12/read?juan=19&anchor=p0102a21&hl=3899-3922",
-  "text_hans": "心如工画师，能画诸世间，五蕴悉从生，无法而不造。",
+  "juan_num": 13,
+  "reader_path": "/texts/12/read?juan=13&anchor=p0068a25&hl=8170-8194",
+  "text_hans": "如人数他宝，自无半钱分，于法不修行，多闻亦如是。",
+  "title_hans": "大方广佛华严经"
+ },
+ {
+  "text": "佛所遊履，國邑丘聚靡不蒙化，天下和順，日月清明，風雨以時，災厲不起，國豐民安，兵戈無用，崇德興仁，務修禮讓。",
+  "title_zh": "佛說無量壽經",
+  "cbeta_id": "T0360",
+  "text_id": 18,
+  "juan_num": 2,
+  "reader_path": "/texts/18/read?juan=2&anchor=p0277c13&hl=8893-8949",
+  "text_hans": "佛所游履，国邑丘聚靡不蒙化，天下和顺，日月清明，风雨以时，灾厉不起，国丰民安，兵戈无用，崇德兴仁，务修礼让。",
+  "title_hans": "佛说无量寿经"
+ },
+ {
+  "text": "譬如高原陸地不生蓮華，卑濕淤泥乃生此華。",
+  "title_zh": "維摩詰所說經",
+  "cbeta_id": "T0475",
+  "text_id": 28,
+  "juan_num": 2,
+  "reader_path": "/texts/28/read?juan=2&anchor=p0549b06&hl=9338-9358",
+  "text_hans": "譬如高原陆地不生莲华，卑湿淤泥乃生此华。",
+  "title_hans": "维摩诘所说经"
+ },
+ {
+  "text": "忍之為德，持戒苦行所不能及。",
+  "title_zh": "佛垂般涅槃略說教誡經",
+  "cbeta_id": "T0389",
+  "text_id": 21,
+  "juan_num": 1,
+  "reader_path": "/texts/21/read?juan=1&anchor=p1111b12&hl=1097-1111",
+  "text_hans": "忍之为德，持戒苦行所不能及。",
+  "title_hans": "佛垂般涅槃略说教诫经"
+ },
+ {
+  "text": "如來室者，一切眾生中大慈悲心是；如來衣者，柔和忍辱心是；如來座者，一切法空是。",
+  "title_zh": "妙法蓮華經",
+  "cbeta_id": "T0262",
+  "text_id": 6513,
+  "juan_num": 4,
+  "reader_path": "/texts/6513/read?juan=4&anchor=p0031c25&hl=6735-6775",
+  "text_hans": "如来室者，一切众生中大慈悲心是；如来衣者，柔和忍辱心是；如来座者，一切法空是。",
+  "title_hans": "妙法莲华经"
+ },
+ {
+  "text": "諸佛心者大慈悲是，以無緣慈攝諸眾生。",
+  "title_zh": "佛說觀無量壽佛經",
+  "cbeta_id": "T0365",
+  "text_id": 19,
+  "juan_num": 1,
+  "reader_path": "/texts/19/read?juan=1&anchor=p0343c01&hl=4757-4775",
+  "text_hans": "诸佛心者大慈悲是，以无缘慈摄诸众生。",
+  "title_hans": "佛说观无量寿佛经"
+ },
+ {
+  "text": "攝心為戒、因戒生定、因定發慧，是則名為三無漏學。",
+  "title_zh": "大佛頂如來密因修證了義諸菩薩萬行首楞嚴經",
+  "cbeta_id": "T0945",
+  "text_id": 65,
+  "juan_num": 6,
+  "reader_path": "/texts/65/read?juan=6&anchor=p0131c14&hl=5044-5068",
+  "text_hans": "摄心为戒、因戒生定、因定发慧，是则名为三无漏学。",
+  "title_hans": "大佛顶如来密因修证了义诸菩萨万行首楞严经"
+ },
+ {
+  "text": "譬如一燈能除千年闇，一智能滅萬年愚。",
+  "title_zh": "六祖大師法寶壇經",
+  "cbeta_id": "T2008",
+  "text_id": 58,
+  "juan_num": 1,
+  "reader_path": "/texts/58/read?juan=1&anchor=p0354c08&hl=12481-12499",
+  "text_hans": "譬如一灯能除千年暗，一智能灭万年愚。",
+  "title_hans": "六祖大师法宝坛经"
+ },
+ {
+  "text": "慎莫念過去，亦勿願未來，過去事已滅，未來復未至。",
+  "title_zh": "中阿含經",
+  "cbeta_id": "T0026",
+  "text_id": 2,
+  "juan_num": 43,
+  "reader_path": "/texts/2/read?juan=43&anchor=p0697a18&hl=1065-1089",
+  "text_hans": "慎莫念过去，亦勿愿未来，过去事已灭，未来复未至。",
+  "title_hans": "中阿含经"
+ },
+ {
+  "text": "夫為道者，譬如持炬火入冥室中，其冥即滅而明猶在，學道見諦，愚癡都滅，得無不見。",
+  "title_zh": "四十二章經",
+  "cbeta_id": "T0784",
+  "text_id": 7012,
+  "juan_num": 1,
+  "reader_path": "/texts/7012/read?juan=1&anchor=p0723a11&hl=1532-1573",
+  "text_hans": "夫为道者，譬如持炬火入冥室中，其冥即灭而明犹在，学道见谛，愚痴都灭，得无不见。",
+  "title_hans": "四十二章经"
+ },
+ {
+  "text": "其有瞻視病者，則為瞻視我已；有看病者，則為看我已。",
+  "title_zh": "增壹阿含經",
+  "cbeta_id": "T0125",
+  "text_id": 4,
+  "juan_num": 5,
+  "reader_path": "/texts/4/read?juan=5&anchor=p0569c01&hl=5836-5861",
+  "text_hans": "其有瞻视病者，则为瞻视我已；有看病者，则为看我已。",
+  "title_hans": "增壹阿含经"
+ },
+ {
+  "text": "持戒之人，無事不得；破戒之人，一切皆失。",
+  "title_zh": "大智度論",
+  "cbeta_id": "T1509",
+  "text_id": 39,
+  "juan_num": 13,
+  "reader_path": "/texts/39/read?juan=13",
+  "text_hans": "持戒之人，无事不得；破戒之人，一切皆失。",
+  "title_hans": "大智度论"
+ },
+ {
+  "text": "懈怠墜落；常行精進，破煩惱惡，摧伏四魔，出陰界獄。",
+  "title_zh": "佛說八大人覺經",
+  "cbeta_id": "T0779",
+  "text_id": 7007,
+  "juan_num": 1,
+  "reader_path": "/texts/7007/read?juan=1&anchor=p0715b14&hl=183-208",
+  "text_hans": "懈怠坠落；常行精进，破烦恼恶，摧伏四魔，出阴界狱。",
+  "title_hans": "佛说八大人觉经"
+ },
+ {
+  "text": "孝順父母、師僧、三寶，孝順至道之法，孝名為戒，亦名制止。",
+  "title_zh": "梵網經",
+  "cbeta_id": "T1484",
+  "text_id": 7672,
+  "juan_num": 2,
+  "reader_path": "/texts/7672/read?juan=2&anchor=p1004a24&hl=1274-1303",
+  "text_hans": "孝顺父母、师僧、三宝，孝顺至道之法，孝名为戒，亦名制止。",
+  "title_hans": "梵网经"
+ },
+ {
+  "text": "雖誦千言，句義不正，不如一要，聞可滅意。",
+  "title_zh": "法句經",
+  "cbeta_id": "T0210",
+  "text_id": 6467,
+  "juan_num": 1,
+  "reader_path": "/texts/6467/read?juan=1&anchor=p0564b19&hl=6796-6816",
+  "text_hans": "虽诵千言，句义不正，不如一要，闻可灭意。",
+  "title_hans": "法句经"
+ },
+ {
+  "text": "我不與世間諍，世間與我諍。",
+  "title_zh": "雜阿含經",
+  "cbeta_id": "T0099",
+  "text_id": 3,
+  "juan_num": 2,
+  "reader_path": "/texts/3/read?juan=2&anchor=p0008b16&hl=1796-1809",
+  "text_hans": "我不与世间诤，世间与我诤。",
+  "title_hans": "杂阿含经"
+ },
+ {
+  "text": "譬如闇中寶，無燈不可見，佛法無人說，雖慧莫能了。",
+  "title_zh": "大方廣佛華嚴經",
+  "cbeta_id": "T0279",
+  "text_id": 12,
+  "juan_num": 16,
+  "reader_path": "/texts/12/read?juan=16&anchor=p0082a10&hl=1965-1989",
+  "text_hans": "譬如暗中宝，无灯不可见，佛法无人说，虽慧莫能了。",
+  "title_hans": "大方广佛华严经"
+ },
+ {
+  "text": "若勤精進則事無難者，是故汝等當勤精進，譬如小水常流則能穿石。",
+  "title_zh": "佛垂般涅槃略說教誡經",
+  "cbeta_id": "T0389",
+  "text_id": 21,
+  "juan_num": 1,
+  "reader_path": "/texts/21/read?juan=1&anchor=p1111c17&hl=1768-1798",
+  "text_hans": "若勤精进则事无难者，是故汝等当勤精进，譬如小水常流则能穿石。",
+  "title_hans": "佛垂般涅槃略说教诫经"
+ },
+ {
+  "text": "慈父悲母長養恩，一切男女皆安樂，慈父恩高如山王，悲母恩深如大海。",
+  "title_zh": "大乘本生心地觀經",
+  "cbeta_id": "T0159",
+  "text_id": 6416,
+  "juan_num": 3,
+  "reader_path": "/texts/6416/read?juan=3&anchor=p0301b26&hl=878-910",
+  "text_hans": "慈父悲母长养恩，一切男女皆安乐，慈父恩高如山王，悲母恩深如大海。",
+  "title_hans": "大乘本生心地观经"
+ },
+ {
+  "text": "譬如一燈，燃百千燈，冥者皆明，明終不盡。",
+  "title_zh": "維摩詰所說經",
+  "cbeta_id": "T0475",
+  "text_id": 28,
+  "juan_num": 1,
+  "reader_path": "/texts/28/read?juan=1",
+  "text_hans": "譬如一灯，燃百千灯，冥者皆明，明终不尽。",
+  "title_hans": "维摩诘所说经"
+ },
+ {
+  "text": "若說俗間經書、治世語言、資生業等，皆順正法。",
+  "title_zh": "妙法蓮華經",
+  "cbeta_id": "T0262",
+  "text_id": 6513,
+  "juan_num": 6,
+  "reader_path": "/texts/6513/read?juan=6&anchor=p0050a23&hl=5377-5399",
+  "text_hans": "若说俗间经书、治世语言、资生业等，皆顺正法。",
+  "title_hans": "妙法莲华经"
+ },
+ {
+  "text": "十方如來憐念眾生，如母憶子，若子逃逝，雖憶何為！",
+  "title_zh": "大佛頂如來密因修證了義諸菩薩萬行首楞嚴經",
+  "cbeta_id": "T0945",
+  "text_id": 65,
+  "juan_num": 5,
+  "reader_path": "/texts/65/read?juan=5&anchor=p0128a27&hl=6782-6806",
+  "text_hans": "十方如来怜念众生，如母忆子，若子逃逝，虽忆何为！",
+  "title_hans": "大佛顶如来密因修证了义诸菩萨万行首楞严经"
+ },
+ {
+  "text": "人有至心精進，求道不止，會當剋果，何願不得？",
+  "title_zh": "佛說無量壽經",
+  "cbeta_id": "T0360",
+  "text_id": 18,
+  "juan_num": 1,
+  "reader_path": "/texts/18/read?juan=1&anchor=p0267c01&hl=3259-3282",
+  "text_hans": "人有至心精进，求道不止，会当克果，何愿不得？",
+  "title_hans": "佛说无量寿经"
+ },
+ {
+  "text": "孝養父母，奉事師長，慈心不殺，修十善業。",
+  "title_zh": "佛說觀無量壽佛經",
+  "cbeta_id": "T0365",
+  "text_id": 19,
+  "juan_num": 1,
+  "reader_path": "/texts/19/read?juan=1&anchor=p0341c09&hl=1396-1416",
+  "text_hans": "孝养父母，奉事师长，慈心不杀，修十善业。",
+  "title_hans": "佛说观无量寿佛经"
+ },
+ {
+  "text": "若人求大善利，當堅持戒，如惜重寶，如護身命。",
+  "title_zh": "大智度論",
+  "cbeta_id": "T1509",
+  "text_id": 39,
+  "juan_num": 13,
+  "reader_path": "/texts/39/read?juan=13&anchor=p0153b22&hl=371-393",
+  "text_hans": "若人求大善利，当坚持戒，如惜重宝，如护身命。",
+  "title_hans": "大智度论"
+ },
+ {
+  "text": "不思善，不思惡，正與麼時，那箇是明上座本來面目？",
+  "title_zh": "六祖大師法寶壇經",
+  "cbeta_id": "T2008",
+  "text_id": 58,
+  "juan_num": 1,
+  "reader_path": "/texts/58/read?juan=1",
+  "text_hans": "不思善，不思恶，正与么时，那个是明上座本来面目？",
+  "title_hans": "六祖大师法宝坛经"
+ },
+ {
+  "text": "不務觀彼，作與不作，常自省身，知正不正。",
+  "title_zh": "法句經",
+  "cbeta_id": "T0210",
+  "text_id": 6467,
+  "juan_num": 1,
+  "reader_path": "/texts/6467/read?juan=1&anchor=p0563b03&hl=5339-5359",
+  "text_hans": "不务观彼，作与不作，常自省身，知正不正。",
+  "title_hans": "法句经"
+ },
+ {
+  "text": "有二淨法，能護世間。何等為二？所謂慚、愧。",
+  "title_zh": "雜阿含經",
+  "cbeta_id": "T0099",
+  "text_id": 3,
+  "juan_num": 47,
+  "reader_path": "/texts/3/read?juan=47&anchor=p0340c23&hl=1362-1383",
+  "text_hans": "有二净法，能护世间。何等为二？所谓惭、愧。",
+  "title_hans": "杂阿含经"
+ },
+ {
+  "text": "除滅一切諸心毒，思惟修習最上智，不為自己求安樂，但願眾生得離苦。",
+  "title_zh": "大方廣佛華嚴經",
+  "cbeta_id": "T0279",
+  "text_id": 12,
+  "juan_num": 23,
+  "reader_path": "/texts/12/read?juan=23&anchor=p0127a12&hl=8995-9027",
+  "text_hans": "除灭一切诸心毒，思惟修习最上智，不为自己求安乐，但愿众生得离苦。",
+  "title_hans": "大方广佛华严经"
+ },
+ {
+  "text": "慚恥之服，於諸莊嚴最為第一，慚如鐵鉤，能制人非法。",
+  "title_zh": "佛垂般涅槃略說教誡經",
+  "cbeta_id": "T0389",
+  "text_id": 21,
+  "juan_num": 1,
+  "reader_path": "/texts/21/read?juan=1&anchor=p1111b05&hl=968-993",
+  "text_hans": "惭耻之服，于诸庄严最为第一，惭如铁钩，能制人非法。",
+  "title_hans": "佛垂般涅槃略说教诫经"
+ },
+ {
+  "text": "愛欲榮華不可常保，皆當別離無可樂者。",
+  "title_zh": "佛說無量壽經",
+  "cbeta_id": "T0360",
+  "text_id": 18,
+  "juan_num": 2,
+  "reader_path": "/texts/18/read?juan=2&anchor=p0275b04&hl=4738-4756",
+  "text_hans": "爱欲荣华不可常保，皆当别离无可乐者。",
+  "title_hans": "佛说无量寿经"
+ },
+ {
+  "text": "我深敬汝等，不敢輕慢。",
+  "title_zh": "妙法蓮華經",
+  "cbeta_id": "T0262",
+  "text_id": 6513,
+  "juan_num": 6,
+  "reader_path": "/texts/6513/read?juan=6&anchor=p0050c19&hl=6337-6347",
+  "text_hans": "我深敬汝等，不敢轻慢。",
+  "title_hans": "妙法莲华经"
+ },
+ {
+  "text": "不斷煩惱而入涅槃，是為宴坐。",
+  "title_zh": "維摩詰所說經",
+  "cbeta_id": "T0475",
+  "text_id": 28,
+  "juan_num": 1,
+  "reader_path": "/texts/28/read?juan=1&anchor=p0539c25&hl=5063-5076",
+  "text_hans": "不断烦恼而入涅槃，是为宴坐。",
+  "title_hans": "维摩诘所说经"
+ },
+ {
+  "text": "莫輕小善，以為無福，水滴雖微，漸盈大器，凡福充滿，從纖纖積。",
+  "title_zh": "法句經",
+  "cbeta_id": "T0210",
+  "text_id": 6467,
+  "juan_num": 1,
+  "reader_path": "/texts/6467/read?juan=1&anchor=p0565a04&hl=7435-7466",
+  "text_hans": "莫轻小善，以为无福，水滴虽微，渐盈大器，凡福充满，从纤纤积。",
+  "title_hans": "法句经"
+ },
+ {
+  "text": "有因有緣集世間，有因有緣世間集；有因有緣滅世間，有因有緣世間滅。",
+  "title_zh": "雜阿含經",
+  "cbeta_id": "T0099",
+  "text_id": 3,
+  "juan_num": 2,
+  "reader_path": "/texts/3/read?juan=2&anchor=p0012c23&hl=9955-9989",
+  "text_hans": "有因有缘集世间，有因有缘世间集；有因有缘灭世间，有因有缘世间灭。",
+  "title_hans": "杂阿含经"
+ },
+ {
+  "text": "若令眾生生歡喜者，則令一切如來歡喜。",
+  "title_zh": "大方廣佛華嚴經",
+  "cbeta_id": "T0293",
+  "text_id": 13,
+  "juan_num": 40,
+  "reader_path": "/texts/13/read?juan=40&anchor=p0846a12&hl=2838-2855",
+  "text_hans": "若令众生生欢喜者，则令一切如来欢喜。",
+  "title_hans": "大方广佛华严经"
+ },
+ {
+  "text": "何期自性，本自清淨；何期自性，本不生滅；何期自性，本自具足；何期自性，本無動搖；何期自性，能生萬法。",
+  "title_zh": "六祖大師法寶壇經",
+  "cbeta_id": "T2008",
+  "text_id": 58,
+  "juan_num": 1,
+  "reader_path": "/texts/58/read?juan=1&anchor=p0349a19&hl=2558-2610",
+  "text_hans": "何期自性，本自清净；何期自性，本不生灭；何期自性，本自具足；何期自性，本无动摇；何期自性，能生万法。",
+  "title_hans": "六祖大师法宝坛经"
+ },
+ {
+  "text": "過去心不可得，現在心不可得，未來心不可得。",
+  "title_zh": "金剛般若波羅蜜經",
+  "cbeta_id": "T0235",
+  "text_id": 7,
+  "juan_num": 1,
+  "reader_path": "/texts/7/read?juan=1&anchor=p0751b27&hl=5144-5165",
+  "text_hans": "过去心不可得，现在心不可得，未来心不可得。",
+  "title_hans": "金刚般若波罗蜜经"
+ },
+ {
+  "text": "三界無安，猶如火宅，眾苦充滿，甚可怖畏。",
+  "title_zh": "妙法蓮華經",
+  "cbeta_id": "T0262",
+  "text_id": 6513,
+  "juan_num": 2,
+  "reader_path": "/texts/6513/read?juan=2&anchor=p0014c22&hl=6594-6614",
+  "text_hans": "三界无安，犹如火宅，众苦充满，甚可怖畏。",
+  "title_hans": "妙法莲华经"
+ },
+ {
+  "text": "不生亦不滅，不常亦不斷，不一亦不異，不來亦不出。",
+  "title_zh": "中論",
+  "cbeta_id": "T1564",
+  "text_id": 40,
+  "juan_num": 1,
+  "reader_path": "/texts/40/read?juan=1&anchor=p0001b14&hl=36-60",
+  "text_hans": "不生亦不灭，不常亦不断，不一亦不异，不来亦不出。",
+  "title_hans": "中论"
+ },
+ {
+  "text": "譬如厚石，風不能移，智者意重，毀譽不傾。",
+  "title_zh": "法句經",
+  "cbeta_id": "T0210",
+  "text_id": 6467,
+  "juan_num": 1,
+  "reader_path": "/texts/6467/read?juan=1&anchor=p0564a10&hl=6250-6270",
+  "text_hans": "譬如厚石，风不能移，智者意重，毁誉不倾。",
+  "title_hans": "法句经"
+ },
+ {
+  "text": "純一滿淨具梵行者，謂善知識。",
+  "title_zh": "雜阿含經",
+  "cbeta_id": "T0099",
+  "text_id": 3,
+  "juan_num": 28,
+  "reader_path": "/texts/3/read?juan=28&anchor=p0200c06&hl=4447-4460",
+  "text_hans": "纯一满净具梵行者，谓善知识。",
+  "title_hans": "杂阿含经"
+ },
+ {
+  "text": "我昔所造諸惡業，皆由無始貪恚癡，從身語意之所生，一切我今皆懺悔。",
+  "title_zh": "大方廣佛華嚴經",
+  "cbeta_id": "T0293",
+  "text_id": 13,
+  "juan_num": 40,
+  "reader_path": "/texts/13/read?juan=40&anchor=p0847a16&hl=4627-4659",
+  "text_hans": "我昔所造诸恶业，皆由无始贪恚痴，从身语意之所生，一切我今皆忏悔。",
   "title_hans": "大方广佛华严经"
  },
  {
@@ -35,19 +825,29 @@
   "cbeta_id": "T0475",
   "text_id": 28,
   "juan_num": 1,
-  "reader_path": "/texts/28/read?juan=1&anchor=p0538c04&hl=2854-2876",
+  "reader_path": "/texts/28/read?juan=1&anchor=p0538c04&hl=2854-2878",
   "text_hans": "若菩萨欲得净土，当净其心；随其心净，则佛土净。",
   "title_hans": "维摩诘所说经"
  },
  {
-  "text": "此有故彼有，此起故彼起。",
-  "title_zh": "雜阿含經",
-  "cbeta_id": "T0099",
-  "text_id": 3,
-  "juan_num": 12,
-  "reader_path": "/texts/3/read?juan=12&anchor=p0086a29&hl=13435-13447",
-  "text_hans": "此有故彼有，此起故彼起。",
-  "title_hans": "杂阿含经"
+  "text": "知我說法，如筏喻者，法尚應捨，何況非法。",
+  "title_zh": "金剛般若波羅蜜經",
+  "cbeta_id": "T0235",
+  "text_id": 7,
+  "juan_num": 1,
+  "reader_path": "/texts/7/read?juan=1&anchor=p0749b10&hl=1052-1073",
+  "text_hans": "知我说法，如筏喻者，法尚应舍，何况非法。",
+  "title_hans": "金刚般若波罗蜜经"
+ },
+ {
+  "text": "諸法從本來，常自寂滅相。佛子行道已，來世得作佛。",
+  "title_zh": "妙法蓮華經",
+  "cbeta_id": "T0262",
+  "text_id": 6513,
+  "juan_num": 1,
+  "reader_path": "/texts/6513/read?juan=1&anchor=p0008b25&hl=9642-9666",
+  "text_hans": "诸法从本来，常自寂灭相。佛子行道已，来世得作佛。",
+  "title_hans": "妙法莲华经"
  },
  {
   "text": "眾因緣生法，我說即是無，亦為是假名，亦是中道義。",
@@ -55,9 +855,39 @@
   "cbeta_id": "T1564",
   "text_id": 40,
   "juan_num": 4,
-  "reader_path": "/texts/40/read?juan=4&anchor=p0033b11&hl=5309-5332",
+  "reader_path": "/texts/40/read?juan=4&anchor=p0033b11&hl=5309-5333",
   "text_hans": "众因缘生法，我说即是无，亦为是假名，亦是中道义。",
   "title_hans": "中论"
+ },
+ {
+  "text": "若人壽百歲，懈怠不精進，不如生一日，勉力行精進。",
+  "title_zh": "法句經",
+  "cbeta_id": "T0210",
+  "text_id": 6467,
+  "juan_num": 1,
+  "reader_path": "/texts/6467/read?juan=1&anchor=p0564c10&hl=7092-7116",
+  "text_hans": "若人寿百岁，懈怠不精进，不如生一日，勉力行精进。",
+  "title_hans": "法句经"
+ },
+ {
+  "text": "當觀色無常，如是觀者，則為正觀。",
+  "title_zh": "雜阿含經",
+  "cbeta_id": "T0099",
+  "text_id": 3,
+  "juan_num": 1,
+  "reader_path": "/texts/3/read?juan=1&anchor=p0001a07&hl=61-77",
+  "text_hans": "当观色无常，如是观者，则为正观。",
+  "title_hans": "杂阿含经"
+ },
+ {
+  "text": "信為道元功德母，長養一切諸善法，斷除疑網出愛流，開示涅槃無上道。",
+  "title_zh": "大方廣佛華嚴經",
+  "cbeta_id": "T0279",
+  "text_id": 12,
+  "juan_num": 14,
+  "reader_path": "/texts/12/read?juan=14&anchor=p0072b18&hl=4397-4429",
+  "text_hans": "信为道元功德母，长养一切诸善法，断除疑网出爱流，开示涅槃无上道。",
+  "title_hans": "大方广佛华严经"
  },
  {
   "text": "菩提本無樹，明鏡亦非臺；本來無一物，何處惹塵埃。",
@@ -68,6 +898,16 @@
   "reader_path": "/texts/58/read?juan=1",
   "text_hans": "菩提本无树，明镜亦非台；本来无一物，何处惹尘埃。",
   "title_hans": "六祖大师法宝坛经"
+ },
+ {
+  "text": "若以色見我，以音聲求我，是人行邪道，不能見如來。",
+  "title_zh": "金剛般若波羅蜜經",
+  "cbeta_id": "T0235",
+  "text_id": 7,
+  "juan_num": 1,
+  "reader_path": "/texts/7/read?juan=1&anchor=p0752a17&hl=6109-6133",
+  "text_hans": "若以色见我，以音声求我，是人行邪道，不能见如来。",
+  "title_hans": "金刚般若波罗蜜经"
  },
  {
   "text": "知見立知，即無明本；知見無見，斯即涅槃。",
@@ -90,14 +930,34 @@
   "title_hans": "般若波罗蜜多心经"
  },
  {
+  "text": "愛喜生憂，愛喜生畏；無所愛喜，何憂？何畏？",
+  "title_zh": "法句經",
+  "cbeta_id": "T0210",
+  "text_id": 6467,
+  "juan_num": 2,
+  "reader_path": "/texts/6467/read?juan=2&anchor=p0567c18&hl=1030-1051",
+  "text_hans": "爱喜生忧，爱喜生畏；无所爱喜，何忧？何畏？",
+  "title_hans": "法句经"
+ },
+ {
   "text": "一切眾生悉有佛性。",
   "title_zh": "大般涅槃經",
   "cbeta_id": "T0374",
   "text_id": 15,
-  "juan_num": 6,
-  "reader_path": "/texts/15/read?juan=6",
+  "juan_num": 16,
+  "reader_path": "/texts/15/read?juan=16",
   "text_hans": "一切众生悉有佛性。",
   "title_hans": "大般涅槃经"
+ },
+ {
+  "text": "心如工畫師，能畫諸世間，五蘊悉從生，無法而不造。",
+  "title_zh": "大方廣佛華嚴經",
+  "cbeta_id": "T0279",
+  "text_id": 12,
+  "juan_num": 19,
+  "reader_path": "/texts/12/read?juan=19&anchor=p0102a21&hl=3899-3923",
+  "text_hans": "心如工画师，能画诸世间，五蕴悉从生，无法而不造。",
+  "title_hans": "大方广佛华严经"
  },
  {
   "text": "佛法大海，信為能入，智為能度。",
@@ -105,9 +965,29 @@
   "cbeta_id": "T1509",
   "text_id": 39,
   "juan_num": 1,
-  "reader_path": "/texts/39/read?juan=1&anchor=p0063a01&hl=8264-8278",
+  "reader_path": "/texts/39/read?juan=1&anchor=p0063a01&hl=8264-8280",
   "text_hans": "佛法大海，信为能入，智为能度。",
   "title_hans": "大智度论"
+ },
+ {
+  "text": "應無所住而生其心。",
+  "title_zh": "金剛般若波羅蜜經",
+  "cbeta_id": "T0235",
+  "text_id": 7,
+  "juan_num": 1,
+  "reader_path": "/texts/7/read?juan=1&anchor=p0749c22&hl=1949-1958",
+  "text_hans": "应无所住而生其心。",
+  "title_hans": "金刚般若波罗蜜经"
+ },
+ {
+  "text": "此有故彼有，此起故彼起。",
+  "title_zh": "雜阿含經",
+  "cbeta_id": "T0099",
+  "text_id": 3,
+  "juan_num": 12,
+  "reader_path": "/texts/3/read?juan=12&anchor=p0086a29&hl=13435-13448",
+  "text_hans": "此有故彼有，此起故彼起。",
+  "title_hans": "杂阿含经"
  },
  {
   "text": "知足之人，雖臥地上，猶為安樂。",
@@ -115,9 +995,19 @@
   "cbeta_id": "T0389",
   "text_id": 21,
   "juan_num": 1,
-  "reader_path": "/texts/21/read?juan=1&anchor=p1111c06&hl=1572-1585",
+  "reader_path": "/texts/21/read?juan=1&anchor=p1111c06&hl=1572-1586",
   "text_hans": "知足之人，虽卧地上，犹为安乐。",
   "title_hans": "佛垂般涅槃略说教诫经"
+ },
+ {
+  "text": "夫士之生，斧在口中，所以斬身，由其惡言。",
+  "title_zh": "法句經",
+  "cbeta_id": "T0210",
+  "text_id": 6467,
+  "juan_num": 1,
+  "reader_path": "/texts/6467/read?juan=1",
+  "text_hans": "夫士之生，斧在口中，所以斩身，由其恶言。",
+  "title_hans": "法句经"
  },
  {
   "text": "諸惡莫作，諸善奉行，自淨其意，是諸佛教。",
@@ -125,7 +1015,7 @@
   "cbeta_id": "T0125",
   "text_id": 4,
   "juan_num": 1,
-  "reader_path": "/texts/4/read?juan=1&anchor=p0551a13&hl=2607-2626",
+  "reader_path": "/texts/4/read?juan=1&anchor=p0551a13&hl=2607-2627",
   "text_hans": "诸恶莫作，诸善奉行，自净其意，是诸佛教。",
   "title_hans": "增壹阿含经"
  },
@@ -135,7 +1025,7 @@
   "cbeta_id": "T0278",
   "text_id": 11,
   "juan_num": 8,
-  "reader_path": "/texts/11/read?juan=8&anchor=p0449c14&hl=9760-9768",
+  "reader_path": "/texts/11/read?juan=8&anchor=p0449c14&hl=9760-9769",
   "text_hans": "初发心时，便成正觉。",
   "title_hans": "大方广佛华严经"
  },
@@ -145,19 +1035,19 @@
   "cbeta_id": "T0007",
   "text_id": 6268,
   "juan_num": 3,
-  "reader_path": "/texts/6268/read?juan=3&anchor=p0204c23&hl=4733-4752",
+  "reader_path": "/texts/6268/read?juan=3&anchor=p0204c23&hl=4733-4754",
   "text_hans": "诸行无常，是生灭法；生灭灭已，寂灭为乐。",
   "title_hans": "大般涅槃经"
  },
  {
-  "text": "當自熾燃，熾燃於法，勿他熾燃；當自歸依，歸依於法，勿他歸依。",
-  "title_zh": "長阿含經",
-  "cbeta_id": "T0001",
-  "text_id": 1,
-  "juan_num": 2,
-  "reader_path": "/texts/1/read?juan=2&anchor=p0015b06&hl=7843-7872",
-  "text_hans": "当自炽燃，炽燃于法，勿他炽燃；当自归依，归依于法，勿他归依。",
-  "title_hans": "长阿含经"
+  "text": "心無罣礙，無罣礙故，無有恐怖，遠離顛倒夢想，究竟涅槃。",
+  "title_zh": "般若波羅蜜多心經",
+  "cbeta_id": "T0251",
+  "text_id": 9,
+  "juan_num": 1,
+  "reader_path": "/texts/9/read?juan=1&anchor=p0848c14&hl=235-263",
+  "text_hans": "心无罣碍，无罣碍故，无有恐怖，远离颠倒梦想，究竟涅槃。",
+  "title_hans": "般若波罗蜜多心经"
  },
  {
   "text": "不可以少善根福德因緣，得生彼國。",
@@ -165,19 +1055,9 @@
   "cbeta_id": "T0366",
   "text_id": 20,
   "juan_num": 1,
-  "reader_path": "/texts/20/read?juan=1&anchor=p0347b09&hl=1134-1148",
+  "reader_path": "/texts/20/read?juan=1&anchor=p0347b09&hl=1134-1149",
   "text_hans": "不可以少善根福德因缘，得生彼国。",
   "title_hans": "佛说阿弥陀经"
- },
- {
-  "text": "世間無常，國土危脆；四大苦空，五陰無我。",
-  "title_zh": "佛說八大人覺經",
-  "cbeta_id": "T0779",
-  "text_id": 7007,
-  "juan_num": 1,
-  "reader_path": "/texts/7007/read?juan=1&anchor=p0715b07&hl=48-67",
-  "text_hans": "世间无常，国土危脆；四大苦空，五阴无我。",
-  "title_hans": "佛说八大人觉经"
  },
  {
   "text": "不可怨以怨，終已得休息；行忍得息怨，此名如來法。",
@@ -185,19 +1065,9 @@
   "cbeta_id": "T0212",
   "text_id": 6469,
   "juan_num": 16,
-  "reader_path": "/texts/6469/read?juan=16&anchor=p0697a04&hl=6101-6124",
+  "reader_path": "/texts/6469/read?juan=16&anchor=p0697a04&hl=6101-6125",
   "text_hans": "不可怨以怨，终已得休息；行忍得息怨，此名如来法。",
   "title_hans": "出曜经"
- },
- {
-  "text": "是日已過，命則隨減，如少水魚，斯有何樂？",
-  "title_zh": "法句經",
-  "cbeta_id": "T0210",
-  "text_id": 6467,
-  "juan_num": 1,
-  "reader_path": "/texts/6467/read?juan=1&anchor=p0559a26&hl=313-332",
-  "text_hans": "是日已过，命则随减，如少水鱼，斯有何乐？",
-  "title_hans": "法句经"
  },
  {
   "text": "由假說我法，有種種相轉，彼依識所變，此能變唯三。",
@@ -210,12 +1080,22 @@
   "title_hans": "唯识三十论颂"
  },
  {
+  "text": "世間無常，國土危脆；四大苦空，五陰無我。",
+  "title_zh": "佛說八大人覺經",
+  "cbeta_id": "T0779",
+  "text_id": 7007,
+  "juan_num": 1,
+  "reader_path": "/texts/7007/read?juan=1&anchor=p0715b07&hl=48-68",
+  "text_hans": "世间无常，国土危脆；四大苦空，五阴无我。",
+  "title_hans": "佛说八大人觉经"
+ },
+ {
   "text": "知幻即離，不作方便；離幻即覺，亦無漸次。",
   "title_zh": "大方廣圓覺修多羅了義經",
   "cbeta_id": "T0842",
   "text_id": 64,
   "juan_num": 1,
-  "reader_path": "/texts/64/read?juan=1&anchor=p0914a20&hl=1585-1604",
+  "reader_path": "/texts/64/read?juan=1&anchor=p0914a20&hl=1585-1605",
   "text_hans": "知幻即离，不作方便；离幻即觉，亦无渐次。",
   "title_hans": "大方广圆觉修多罗了义经"
  },
@@ -225,19 +1105,9 @@
   "cbeta_id": "T0277",
   "text_id": 6528,
   "juan_num": 1,
-  "reader_path": "/texts/6528/read?juan=1&anchor=p0393b10&hl=6798-6821",
+  "reader_path": "/texts/6528/read?juan=1&anchor=p0393b10&hl=6798-6822",
   "text_hans": "一切业障海，皆从妄想生，若欲忏悔者，端坐念实相。",
   "title_hans": "佛说观普贤菩萨行法经"
- },
- {
-  "text": "凡所有相，皆是虛妄。若見諸相非相，則見如來。",
-  "title_zh": "金剛般若波羅蜜經",
-  "cbeta_id": "T0235",
-  "text_id": 7,
-  "juan_num": 1,
-  "reader_path": "/texts/7/read?juan=1&anchor=p0749a24&hl=732-753",
-  "text_hans": "凡所有相，皆是虚妄。若见诸相非相，则见如来。",
-  "title_hans": "金刚般若波罗蜜经"
  },
  {
   "text": "十方佛土中，唯有一乘法，無二亦無三，除佛方便說。",
@@ -245,7 +1115,7 @@
   "cbeta_id": "T0262",
   "text_id": 6513,
   "juan_num": 1,
-  "reader_path": "/texts/6513/read?juan=1&anchor=p0008a17&hl=9161-9184",
+  "reader_path": "/texts/6513/read?juan=1&anchor=p0008a17&hl=9161-9185",
   "text_hans": "十方佛土中，唯有一乘法，无二亦无三，除佛方便说。",
   "title_hans": "妙法莲华经"
  },
@@ -255,9 +1125,29 @@
   "cbeta_id": "T0279",
   "text_id": 12,
   "juan_num": 19,
-  "reader_path": "/texts/12/read?juan=19&anchor=p0102a29&hl=4003-4026",
+  "reader_path": "/texts/12/read?juan=19&anchor=p0102a29&hl=4003-4028",
   "text_hans": "若人欲了知，三世一切佛，应观法界性，一切唯心造。",
   "title_hans": "大方广佛华严经"
+ },
+ {
+  "text": "是日已過，命則隨減，如少水魚，斯有何樂？",
+  "title_zh": "法句經",
+  "cbeta_id": "T0210",
+  "text_id": 6467,
+  "juan_num": 1,
+  "reader_path": "/texts/6467/read?juan=1&anchor=p0559a26&hl=313-333",
+  "text_hans": "是日已过，命则随减，如少水鱼，斯有何乐？",
+  "title_hans": "法句经"
+ },
+ {
+  "text": "凡所有相，皆是虛妄。若見諸相非相，則見如來。",
+  "title_zh": "金剛般若波羅蜜經",
+  "cbeta_id": "T0235",
+  "text_id": 7,
+  "juan_num": 1,
+  "reader_path": "/texts/7/read?juan=1&anchor=p0749a24&hl=732-755",
+  "text_hans": "凡所有相，皆是虚妄。若见诸相非相，则见如来。",
+  "title_hans": "金刚般若波罗蜜经"
  },
  {
   "text": "以一切眾生病，是故我病；若一切眾生病滅，則我病滅。",
@@ -265,19 +1155,9 @@
   "cbeta_id": "T0475",
   "text_id": 28,
   "juan_num": 2,
-  "reader_path": "/texts/28/read?juan=2&anchor=p0544b21&hl=512-536",
+  "reader_path": "/texts/28/read?juan=2&anchor=p0544b21&hl=512-537",
   "text_hans": "以一切众生病，是故我病；若一切众生病灭，则我病灭。",
   "title_hans": "维摩诘所说经"
- },
- {
-  "text": "心惱故眾生惱，心淨故眾生淨。",
-  "title_zh": "雜阿含經",
-  "cbeta_id": "T0099",
-  "text_id": 3,
-  "juan_num": 10,
-  "reader_path": "/texts/3/read?juan=10&anchor=p0069c12&hl=10004-10017",
-  "text_hans": "心恼故众生恼，心净故众生净。",
-  "title_hans": "杂阿含经"
  },
  {
   "text": "諸法不自生，亦不從他生，不共不無因，是故知無生。",
@@ -285,9 +1165,19 @@
   "cbeta_id": "T1564",
   "text_id": 40,
   "juan_num": 1,
-  "reader_path": "/texts/40/read?juan=1&anchor=p0002b06&hl=1515-1538",
+  "reader_path": "/texts/40/read?juan=1&anchor=p0002b06&hl=1515-1540",
   "text_hans": "诸法不自生，亦不从他生，不共不无因，是故知无生。",
   "title_hans": "中论"
+ },
+ {
+  "text": "心惱故眾生惱，心淨故眾生淨。",
+  "title_zh": "雜阿含經",
+  "cbeta_id": "T0099",
+  "text_id": 3,
+  "juan_num": 10,
+  "reader_path": "/texts/3/read?juan=10&anchor=p0069c12&hl=10004-10018",
+  "text_hans": "心恼故众生恼，心净故众生净。",
+  "title_hans": "杂阿含经"
  },
  {
   "text": "佛法在世間，不離世間覺；離世覓菩提，恰如求兔角。",
@@ -295,7 +1185,7 @@
   "cbeta_id": "T2008",
   "text_id": 58,
   "juan_num": 1,
-  "reader_path": "/texts/58/read?juan=1&anchor=p0351c09&hl=7130-7153",
+  "reader_path": "/texts/58/read?juan=1&anchor=p0351c09&hl=7130-7154",
   "text_hans": "佛法在世间，不离世间觉；离世觅菩提，恰如求兔角。",
   "title_hans": "六祖大师法宝坛经"
  },
@@ -305,168 +1195,8 @@
   "cbeta_id": "T0945",
   "text_id": 65,
   "juan_num": 6,
-  "reader_path": "/texts/65/read?juan=6&anchor=p0131a23&hl=4255-4279",
+  "reader_path": "/texts/65/read?juan=6&anchor=p0131a23&hl=4255-4280",
   "text_hans": "净极光通达，寂照含虚空，却来观世间，犹如梦中事。",
   "title_hans": "大佛顶如来密因修证了义诸菩萨万行首楞严经"
- },
- {
-  "text": "心無罣礙，無罣礙故，無有恐怖，遠離顛倒夢想，究竟涅槃。",
-  "title_zh": "般若波羅蜜多心經",
-  "cbeta_id": "T0251",
-  "text_id": 9,
-  "juan_num": 1,
-  "reader_path": "/texts/9/read?juan=1&anchor=p0848c14&hl=235-262",
-  "text_hans": "心无罣碍，无罣碍故，无有恐怖，远离颠倒梦想，究竟涅槃。",
-  "title_hans": "般若波罗蜜多心经"
- },
- {
-  "text": "依法不依人，依義不依語，依智不依識。",
-  "title_zh": "大般涅槃經",
-  "cbeta_id": "T0374",
-  "text_id": 15,
-  "juan_num": 6,
-  "reader_path": "/texts/15/read?juan=6&anchor=p0401b28&hl=8562-8578",
-  "text_hans": "依法不依人，依义不依语，依智不依识。",
-  "title_hans": "大般涅槃经"
- },
- {
-  "text": "慈悲是佛道之根本。",
-  "title_zh": "大智度論",
-  "cbeta_id": "T1509",
-  "text_id": 39,
-  "juan_num": 27,
-  "reader_path": "/texts/39/read?juan=27&anchor=p0256c16&hl=744-751",
-  "text_hans": "慈悲是佛道之根本。",
-  "title_hans": "大智度论"
- },
- {
-  "text": "汝等比丘，若欲脫諸苦惱，當觀知足。",
-  "title_zh": "佛垂般涅槃略說教誡經",
-  "cbeta_id": "T0389",
-  "text_id": 21,
-  "juan_num": 1,
-  "reader_path": "/texts/21/read?juan=1&anchor=p1111c05&hl=1541-1556",
-  "text_hans": "汝等比丘，若欲脱诸苦恼，当观知足。",
-  "title_hans": "佛垂般涅槃略说教诫经"
- },
- {
-  "text": "心為法本，心尊心使，中心念善，即行即為，受其善報，如影隨形。",
-  "title_zh": "增壹阿含經",
-  "cbeta_id": "T0125",
-  "text_id": 4,
-  "juan_num": 51,
-  "reader_path": "/texts/4/read?juan=51&anchor=p0827b15&hl=3146-3175",
-  "text_hans": "心为法本，心尊心使，中心念善，即行即为，受其善报，如影随形。",
-  "title_hans": "增壹阿含经"
- },
- {
-  "text": "一切有為法，如夢幻泡影，如露亦如電，應作如是觀。",
-  "title_zh": "金剛般若波羅蜜經",
-  "cbeta_id": "T0235",
-  "text_id": 7,
-  "juan_num": 1,
-  "reader_path": "/texts/7/read?juan=1&anchor=p0752b28&hl=6931-6957",
-  "text_hans": "一切有为法，如梦幻泡影，如露亦如电，应作如是观。",
-  "title_hans": "金刚般若波罗蜜经"
- },
- {
-  "text": "我深敬汝等，不敢輕慢。",
-  "title_zh": "妙法蓮華經",
-  "cbeta_id": "T0262",
-  "text_id": 6513,
-  "juan_num": 6,
-  "reader_path": "/texts/6513/read?juan=6&anchor=p0050c19&hl=6337-6346",
-  "text_hans": "我深敬汝等，不敢轻慢。",
-  "title_hans": "妙法莲华经"
- },
- {
-  "text": "信為道元功德母，長養一切諸善法，斷除疑網出愛流，開示涅槃無上道。",
-  "title_zh": "大方廣佛華嚴經",
-  "cbeta_id": "T0279",
-  "text_id": 12,
-  "juan_num": 14,
-  "reader_path": "/texts/12/read?juan=14&anchor=p0072b18&hl=4397-4428",
-  "text_hans": "信为道元功德母，长养一切诸善法，断除疑网出爱流，开示涅槃无上道。",
-  "title_hans": "大方广佛华严经"
- },
- {
-  "text": "不斷煩惱而入涅槃，是為宴坐。",
-  "title_zh": "維摩詰所說經",
-  "cbeta_id": "T0475",
-  "text_id": 28,
-  "juan_num": 1,
-  "reader_path": "/texts/28/read?juan=1&anchor=p0539c25&hl=5063-5075",
-  "text_hans": "不断烦恼而入涅槃，是为宴坐。",
-  "title_hans": "维摩诘所说经"
- },
- {
-  "text": "當觀色無常，如是觀者，則為正觀。",
-  "title_zh": "雜阿含經",
-  "cbeta_id": "T0099",
-  "text_id": 3,
-  "juan_num": 1,
-  "reader_path": "/texts/3/read?juan=1&anchor=p0001a07&hl=61-76",
-  "text_hans": "当观色无常，如是观者，则为正观。",
-  "title_hans": "杂阿含经"
- },
- {
-  "text": "不生亦不滅，不常亦不斷，不一亦不異，不來亦不出。",
-  "title_zh": "中論",
-  "cbeta_id": "T1564",
-  "text_id": 40,
-  "juan_num": 1,
-  "reader_path": "/texts/40/read?juan=1&anchor=p0001b14&hl=36-59",
-  "text_hans": "不生亦不灭，不常亦不断，不一亦不异，不来亦不出。",
-  "title_hans": "中论"
- },
- {
-  "text": "何期自性，本自清淨；何期自性，本不生滅；何期自性，本自具足；何期自性，本無動搖；何期自性，能生萬法。",
-  "title_zh": "六祖大師法寶壇經",
-  "cbeta_id": "T2008",
-  "text_id": 58,
-  "juan_num": 1,
-  "reader_path": "/texts/58/read?juan=1&anchor=p0349a19&hl=2558-2608",
-  "text_hans": "何期自性，本自清净；何期自性，本不生灭；何期自性，本自具足；何期自性，本无动摇；何期自性，能生万法。",
-  "title_hans": "六祖大师法宝坛经"
- },
- {
-  "text": "過去心不可得，現在心不可得，未來心不可得。",
-  "title_zh": "金剛般若波羅蜜經",
-  "cbeta_id": "T0235",
-  "text_id": 7,
-  "juan_num": 1,
-  "reader_path": "/texts/7/read?juan=1&anchor=p0751b27&hl=5144-5164",
-  "text_hans": "过去心不可得，现在心不可得，未来心不可得。",
-  "title_hans": "金刚般若波罗蜜经"
- },
- {
-  "text": "三界無安，猶如火宅，眾苦充滿，甚可怖畏。",
-  "title_zh": "妙法蓮華經",
-  "cbeta_id": "T0262",
-  "text_id": 6513,
-  "juan_num": 2,
-  "reader_path": "/texts/6513/read?juan=2&anchor=p0014c22&hl=6594-6613",
-  "text_hans": "三界无安，犹如火宅，众苦充满，甚可怖畏。",
-  "title_hans": "妙法莲华经"
- },
- {
-  "text": "知我說法，如筏喻者，法尚應捨，何況非法。",
-  "title_zh": "金剛般若波羅蜜經",
-  "cbeta_id": "T0235",
-  "text_id": 7,
-  "juan_num": 1,
-  "reader_path": "/texts/7/read?juan=1&anchor=p0749b10&hl=1052-1071",
-  "text_hans": "知我说法，如筏喻者，法尚应舍，何况非法。",
-  "title_hans": "金刚般若波罗蜜经"
- },
- {
-  "text": "若以色見我，以音聲求我，是人行邪道，不能見如來。",
-  "title_zh": "金剛般若波羅蜜經",
-  "cbeta_id": "T0235",
-  "text_id": 7,
-  "juan_num": 1,
-  "reader_path": "/texts/7/read?juan=1&anchor=p0752a17&hl=6109-6132",
-  "text_hans": "若以色见我，以音声求我，是人行邪道，不能见如来。",
-  "title_hans": "金刚般若波罗蜜经"
  }
 ]

@@ -9,16 +9,29 @@
 - 行尾写了 `|T0374` 的，必须在那部经里逐字命中才收，出处就用它（公认原出某经时用）；
 - 没写的，取第一条经部或论部（canon_class 为 sutra / treatise）的出处，没有就不收。
 
-顺序按经打散（轮流取各部经），相邻两天不落在同一部经。
+怎么排（2027-01-01 起）：
+- 同一部经（按经名算，六十/八十/四十华严算一部）至少隔 7 天，同一主题（候选行第三栏，如
+  「無常」「夢幻」）至少隔 5 天，首尾相接处也算——原先只是轮流取各部经，47 句里金刚经 6 句，
+  排到末尾全挤在一起，又和开头那句连上，连着三四天都是金刚经。
+- 扩充或改动后不打乱读者已经看过的：新句排在最前，已显示过的按「上次显示得越早越先出」排在后面，
+  所以每句离它上一次出现都尽量远。上次显示日期按改动前的 dailyPassages.json 算。
+- 页面按「2026-01-01 起的天数 % 句数」取句（frontend/src/utils/dailyPassage.ts 的 EPOCH），
+  所以这里把排好的队列转一下，让队首落在 --start 那天（默认北京时间明天）；--start 前一天
+  显示的那句留在原位，当天上线也不会中途换句。
 
 用法（只用标准库；接口有限流，每条间隔 6 秒）：
-    python backend/scripts/build_daily_passages.py              # 轮换池
+    python backend/scripts/build_daily_passages.py              # 轮换池（新队列从明天起）
+    python backend/scripts/build_daily_passages.py --start 2027-01-02
+    # 只重排、不重新核对（比如上线日期变了）：--prev 给线上还在用的那份，按它算每句上次显示的日期
+    git show origin/master:frontend/src/data/dailyPassages.json > /tmp/live.json
+    python backend/scripts/build_daily_passages.py --reorder --prev /tmp/live.json --start 2027-01-03
     python backend/scripts/build_daily_passages.py --festivals  # 佛教节日经句
 
 节日（daily_festival_candidates.txt → dailyFestivals.json）：按农历日期，当天替换轮换池那一句。
 每个节日取第一条在指定那部经里逐字核对通过的；一条都不过就不配，当天照常轮换。
 """
 
+import datetime
 import json
 import pathlib
 import sys
@@ -37,6 +50,11 @@ API = "https://fojin.app/api/verify/claim?q="
 
 PRIMARY_CLASSES = {"sutra", "treatise"}
 SENTENCE_END = "。？！"
+
+# 与 frontend/src/utils/dailyPassage.ts 的 EPOCH 一致：页面取第「距这天的天数 % 句数」句
+EPOCH = datetime.date(2026, 1, 1)
+TITLE_GAP = 7  # 同一部经至少隔几天
+THEME_GAP = 5  # 同一主题至少隔几天
 
 
 def verify(q: str, hint: str | None = None) -> dict | None:
@@ -76,7 +94,7 @@ def verify(q: str, hint: str | None = None) -> dict | None:
 def interleave(rows: list[dict]) -> list[dict]:
     groups: OrderedDict[str, list[dict]] = OrderedDict()
     for r in rows:
-        groups.setdefault(r["cbeta_id"], []).append(r)
+        groups.setdefault(r["title_zh"], []).append(r)
     queues = sorted(groups.values(), key=len, reverse=True)
     out: list[dict] = []
     while any(queues):
@@ -86,26 +104,132 @@ def interleave(rows: list[dict]) -> list[dict]:
     return out
 
 
-def main() -> None:
-    kept, dropped = [], []
+def _clash(a: dict, b: dict, dist: int) -> bool:
+    """两句隔 dist 天，算不算挨得太近。"""
+    if dist < TITLE_GAP and a["title_zh"] == b["title_zh"]:
+        return True
+    return bool(dist < THEME_GAP and a.get("theme") and a.get("theme") == b.get("theme"))
+
+
+def violations(seq: list[dict]) -> list[tuple[int, int]]:
+    """首尾相接的一圈里，挨得太近的句对（下标）。"""
+    n = len(seq)
+    bad = []
+    for i in range(n):
+        for d in range(1, min(max(TITLE_GAP, THEME_GAP), n)):
+            j = (i + d) % n
+            if i != j and _clash(seq[i], seq[j], d):
+                bad.append((i, j))
+    return bad
+
+
+def arrange(rows: list[dict], pinned_last: dict | None = None) -> list[dict]:
+    """把 rows（已按「越该先出越靠前」排好）排成一圈：尽量保持原顺序，只在撞车时往后挪。
+
+    pinned_last：必须留在队尾的那句（--start 前一天显示的），它后面紧接队首。
+    """
+    pending = [r for r in rows if r is not pinned_last]
+    out: list[dict] = []
+
+    def fits(r: dict) -> bool:
+        ctx = ([pinned_last] if pinned_last else []) + out
+        recent = ctx[-(max(TITLE_GAP, THEME_GAP) - 1) :]
+        return not any(_clash(r, x, len(recent) - k) for k, x in enumerate(recent))
+
+    while pending:
+        pick = next((r for r in pending if fits(r)), pending[0])
+        pending.remove(pick)
+        out.append(pick)
+    if pinned_last:
+        out.append(pinned_last)
+    # 贪心看不到队尾和队首相接的地方，也可能把撞车的句子剩到最后：两两对调到不撞为止
+    fixed = len(out) - 1 if pinned_last else len(out)
+    for _ in range(200):
+        bad = violations(out)
+        if not bad:
+            break
+        i = next(k for pair in bad for k in pair if k < fixed)
+        best, best_n = None, len(bad)
+        for j in range(fixed):
+            if j == i:
+                continue
+            out[i], out[j] = out[j], out[i]
+            n_bad = len(violations(out))
+            out[i], out[j] = out[j], out[i]
+            # 同样少撞车时取离得最近的，尽量不打乱「先出谁」
+            if n_bad < best_n or (n_bad == best_n and best is not None and abs(j - i) < abs(best - i)):
+                best, best_n = j, n_bad
+        if best is None:
+            break
+        out[i], out[best] = out[best], out[i]
+    return out
+
+
+def last_shown(prev: list[dict], start: datetime.date) -> dict[str, datetime.date]:
+    """改动前的池子里，每句在 start 之前最后一次显示是哪天（节日当天被节日句顶掉的不另算）。"""
+    n = len(prev)
+    last_day = (start - EPOCH).days - 1
+    return {r["text"]: EPOCH + datetime.timedelta(days=last_day - ((last_day - i) % n)) for i, r in enumerate(prev)}
+
+
+def schedule(kept: list[dict], prev: list[dict], start: datetime.date) -> list[dict]:
+    """排队并转到位：返回的列表下标 = 距 EPOCH 的天数 % 句数。"""
+    shown = last_shown(prev, start) if prev else {}
+    fresh = interleave([r for r in kept if r["text"] not in shown])
+    seen = sorted((r for r in kept if r["text"] in shown), key=lambda r: shown[r["text"]])
+    yesterday = start - datetime.timedelta(days=1)
+    pinned = next((r for r in seen if shown[r["text"]] == yesterday), None)
+    seq = arrange(fresh + seen, pinned)
+    n = len(seq)
+    first = (start - EPOCH).days % n
+    out: list[dict | None] = [None] * n
+    for k, r in enumerate(seq):
+        out[(first + k) % n] = r
+    return out  # type: ignore[return-value]
+
+
+def _candidates() -> list[tuple[str, str, str]]:
+    rows = []
     for line in CANDIDATES.read_text(encoding="utf-8").splitlines():
         line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        q, _, hint = line.partition("|")
+        if line and not line.startswith("#"):
+            q, hint, theme = [*line.split("|"), "", ""][:3]
+            rows.append((q, hint, theme))
+    return rows
+
+
+def main(start: datetime.date, prev_path: pathlib.Path | None = None, reorder: bool = False) -> None:
+    kept, dropped = [], []
+    if reorder:  # 不联网：沿用现有数据里核对过的句子，只按候选表的主题重新排队
+        themes = {q: theme for q, _, theme in _candidates()}
+        for r in json.loads(OUT.read_text(encoding="utf-8")):
+            kept.append({**r, "theme": themes.get(r["text"], "")} if themes.get(r["text"]) else r)
+    for q, hint, theme in [] if reorder else _candidates():
         if q[-1] not in SENTENCE_END:  # 每句必须是完整的自然句，以句末标点收尾
             dropped.append(q)
             print("--  （缺句末标点）" + q, flush=True)
             continue
         r = verify(q, hint or None)
+        if r and theme:
+            r["theme"] = theme
         (kept if r else dropped).append(r or q)
         print(("OK  " if r else "--  ") + q, flush=True)
         time.sleep(6)
-    rows = interleave(kept)
+    prev_file = prev_path or OUT
+    prev = json.loads(prev_file.read_text(encoding="utf-8")) if prev_file.exists() else []
+    rows = schedule(kept, prev, start)
+    bad = violations(rows)
+    if bad:  # 没排开就不写文件：宁可停下来调候选，也不把挤在一起的顺序发出去
+        print(f"⚠️ 有 {len(bad)} 处同经/同主题挨得太近，没排开，未写文件：")
+        for i, j in bad:
+            print("   ", rows[i]["title_zh"], "|", rows[i]["text"][:12], "↔", rows[j]["text"][:12])
+        sys.exit(1)
+    for r in rows:
+        r.pop("theme", None)  # 主题只用来排队，不进页面数据
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(rows, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print("⚠️ 接着在 frontend/ 下跑 node scripts/daily-hans.mjs 补简体字段（首页用）", flush=True)
-    print(f"\n收 {len(rows)} 段，丢 {len(dropped)} 段 → {OUT}")
+    print(f"\n收 {len(rows)} 段，丢 {len(dropped)} 段 → {OUT}（新队列从 {start} 起）")
     for q in dropped:
         print("  未收：", q)
 
@@ -139,5 +263,17 @@ def main_festivals() -> None:
         print("  没配上（当天照常轮换）：", key, name)
 
 
+def _start_arg(argv: list[str]) -> datetime.date:
+    if "--start" in argv:
+        return datetime.date.fromisoformat(argv[argv.index("--start") + 1])
+    beijing_today = (datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=8)).date()
+    return beijing_today + datetime.timedelta(days=1)
+
+
 if __name__ == "__main__":
-    main_festivals() if "--festivals" in sys.argv[1:] else main()
+    args = sys.argv[1:]
+    if "--festivals" in args:
+        main_festivals()
+    else:
+        prev_arg = pathlib.Path(args[args.index("--prev") + 1]) if "--prev" in args else None
+        main(_start_arg(args), prev_arg, "--reorder" in args)
