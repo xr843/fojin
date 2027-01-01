@@ -110,6 +110,11 @@ async def chat(
 _DETACHED_STREAMS: set[asyncio.Task] = set()
 
 
+def active_stream_count() -> int:
+    """本进程里还在生成的回答数：浏览器还连着的，和浏览器已断开、仍在后台跑完的，都算。"""
+    return sum(1 for task in _DETACHED_STREAMS if not task.done())
+
+
 async def _survive_disconnect(gen, recorder: StreamRecorder | None = None):
     """让回答在服务器上跑完，不跟着浏览器连接一起结束。
 
@@ -199,6 +204,22 @@ async def chat_stream(
         media_type="text/event-stream",
         headers=sse_headers,
     )
+
+
+@router.get("/stream/active", include_in_schema=False)
+async def chat_streams_active(request: Request):
+    """本进程正在生成几条回答。给部署脚本在容器里查（deploy/wait-streams-idle.sh）：重启这个副本前等它归零。
+
+    为什么（2027-01-01 生产实测）：滚动重启时容器只有 10 秒收尾，正在生成的回答被杀——既没写完也没落库，
+    读者页面去续传只能空等（stream_buffer.REPLAY_IDLE_LIMIT_S）。让部署等回答写完，比事后找回可靠。
+
+    只认回环地址：经 nginx / 端口转发进来的请求，对端是网桥地址，到不了这里（按没有这个接口回 404）。
+    看的是 TCP 对端、不看 X-Forwarded-For 之类访客自己能填的请求头。
+    """
+    peer = request.client.host if request.client else ""
+    if peer not in ("127.0.0.1", "::1"):
+        raise HTTPException(status_code=404, detail="Not Found")
+    return {"active": active_stream_count()}
 
 
 @router.get("/stream/resume/{request_id}")
