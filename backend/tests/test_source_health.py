@@ -224,6 +224,8 @@ def test_no_final_url_with_2xx_is_ok():
         "172.16.0.1",  # private
         "127.0.0.1",  # loopback
         "169.254.169.254",  # link-local (cloud metadata)
+        "100.64.0.1",  # shared address space (CGNAT / overlay networks)
+        "100.100.100.200",  # cloud metadata inside 100.64.0.0/10
         "0.0.0.0",  # unspecified
         "224.0.0.1",  # multicast
         "::1",  # IPv6 loopback

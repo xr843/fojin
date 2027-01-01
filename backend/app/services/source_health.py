@@ -69,6 +69,9 @@ def _ip_is_blocked(ip: str) -> bool:
         or addr.is_multicast
         or addr.is_reserved
         or addr.is_unspecified
+        # 100.64.0.0/10（运营商级 NAT / 云元数据 / 组网内网）既非 private 也非
+        # global，只有这一项拦得住；与 core/url_security.py 保持一致。
+        or not addr.is_global
     )
 
 
