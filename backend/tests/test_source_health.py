@@ -237,7 +237,16 @@ def test_ip_is_blocked_rejects_non_public(ip):
     assert _ip_is_blocked(ip) is True
 
 
-@pytest.mark.parametrize("ip", ["8.8.8.8", "1.1.1.1", "2001:4860:4860::8888"])
+@pytest.mark.parametrize(
+    "ip",
+    [
+        "8.8.8.8",
+        "1.1.1.1",
+        "2001:4860:4860::8888",
+        "100.63.255.255",  # 100.64.0.0/10 下边界之外
+        "100.128.0.1",  # 100.64.0.0/10 上边界之外
+    ],
+)
 def test_ip_is_blocked_allows_public(ip):
     assert _ip_is_blocked(ip) is False
 

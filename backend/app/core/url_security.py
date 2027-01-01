@@ -45,9 +45,9 @@ class PublicHttpsResolution:
 
 def _ip_is_blocked(parsed_ip: IPv4Address | IPv6Address) -> bool:
     # ``not is_global`` 不是多余的：共享地址段 100.64.0.0/10（运营商级 NAT）在
-    # Python 里既不算 private 也不算 global，前面几项都拦不住它，而云厂商元数据
-    # 地址与组网软件分配的内网地址正落在这一段。其余各项仍要保留——组播地址的
-    # is_global 是 True。
+    # Python 里既不算 private 也不算 global，前面几项都拦不住它，而部分云厂商的
+    # 元数据地址（100.100.100.200）与组网软件分配的内网地址正落在这一段。其余各项
+    # 仍要保留——组播地址的 is_global 是 True。
     return (
         parsed_ip.is_private
         or parsed_ip.is_loopback
