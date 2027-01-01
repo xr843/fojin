@@ -14,6 +14,7 @@ import os
 import re
 import stat
 import subprocess
+import time
 from pathlib import Path
 
 import httpx
@@ -102,7 +103,9 @@ async def test_endpoint_ignores_forwarded_headers():
 
 
 def _fake_docker(tmp_path: Path, answers: list[str]) -> Path:
-    """假 docker：第 N 次被调用时打印 answers[N]（用完后一直重复最后一个）；"FAIL" 表示以非零退出。"""
+    """假 docker：第 N 次被调用时打印 answers[N]（用完后一直重复最后一个）。
+
+    "FAIL" = 以非零退出；"HANG" = 20 秒不返回（docker 守护进程或容器里的 python 挂住）。"""
     bindir = tmp_path / "bin"
     bindir.mkdir()
     (tmp_path / "answers").write_text("\n".join(answers) + "\n")
@@ -116,19 +119,23 @@ def _fake_docker(tmp_path: Path, answers: list[str]) -> Path:
         '[ "$n" -gt "$total" ] && n=$total\n'
         f'a=$(sed -n "${{n}}p" "{tmp_path}/answers")\n'
         '[ "$a" = FAIL ] && exit 1\n'
+        '[ "$a" = HANG ] && { sleep 20; exit 0; }\n'
         'echo "$a"\n'
     )
     script.chmod(script.stat().st_mode | stat.S_IXUSR)
     return bindir
 
 
-def _run_wait(tmp_path: Path, answers: list[str], max_s: str = "5") -> tuple[subprocess.CompletedProcess, int]:
+def _run_wait(
+    tmp_path: Path, answers: list[str], max_s: str = "5", exec_timeout_s: str = "5"
+) -> tuple[subprocess.CompletedProcess, int]:
     bindir = _fake_docker(tmp_path, answers)
     env = {
         **os.environ,
         "PATH": f"{bindir}:{os.environ['PATH']}",
         "STREAM_DRAIN_POLL_S": "0.05",
         "STREAM_DRAIN_MAX_S": max_s,
+        "STREAM_DRAIN_EXEC_TIMEOUT_S": exec_timeout_s,
     }
     proc = subprocess.run(
         ["bash", str(WAIT_SH), "fojin-backend"], env=env, capture_output=True, text=True, timeout=30
@@ -156,6 +163,8 @@ def test_wait_asks_the_named_container(tmp_path):
     _run_wait(tmp_path, ["0"])
     call = (tmp_path / "calls").read_text().splitlines()[0]
     assert call.startswith("exec fojin-backend python -c ")
+    # 查询不许带 X-Forwarded-For：uvicorn 对回环对端采信它，带了就会被当成外部请求而 404
+    assert "Forwarded" not in call
     assert "/api/chat/stream/active" in call
 
 
@@ -179,6 +188,63 @@ def test_wait_proceeds_when_count_is_unavailable(tmp_path):
     proc, calls = _run_wait(other, ["<html>502</html>"])
     assert proc.returncode == 0
     assert calls == 1
+
+
+def test_one_failed_query_mid_wait_does_not_end_the_wait(tmp_path):
+    """已经查到有回答在生成之后，后端一时忙（查询超时）不能当成「没有回答了」而放行重启。"""
+    proc, calls = _run_wait(tmp_path, ["2", "FAIL", "garbage", "1", "0"])
+    assert proc.returncode == 0
+    assert calls == 5
+    assert "写完" in proc.stdout
+    assert proc.stderr == ""
+
+
+def test_repeated_failed_queries_mid_wait_end_it_with_the_real_reason(tmp_path):
+    """连续查不到就不再等——但日志要说是「中途查不到」，不能说成「旧版本没有这个接口」把排查带偏。"""
+    proc, calls = _run_wait(tmp_path, ["2", "FAIL"])
+    assert proc.returncode == 0
+    assert calls == 4  # 1 次查到 + 连续 3 次查不到
+    assert "连续 3 次查不到" in proc.stderr and "2 条" in proc.stderr
+    assert "旧版本" not in proc.stdout + proc.stderr
+
+
+def test_hung_docker_exec_cannot_stall_the_deploy(tmp_path):
+    """docker exec 自己不返回时（守护进程卡住、容器内存顶满起不来 python），上限管不到它——必须自带超时。"""
+    started = time.monotonic()
+    proc, calls = _run_wait(tmp_path, ["HANG"], exec_timeout_s="1")
+    assert proc.returncode == 0
+    assert calls == 1
+    assert time.monotonic() - started < 10  # 假 docker 要睡 20 秒
+    assert "查不到" in proc.stdout
+
+
+def test_hung_docker_exec_mid_wait_is_bounded_too(tmp_path):
+    started = time.monotonic()
+    proc, _calls = _run_wait(tmp_path, ["1", "HANG"], exec_timeout_s="1", max_s="60")
+    assert proc.returncode == 0
+    assert time.monotonic() - started < 15  # 3 次各 1 秒超时，而不是 3×20 秒或等满 60 秒
+    assert "连续 3 次查不到" in proc.stderr
+
+
+@pytest.mark.parametrize("bad", ["abc", "1.5", "", "-3"])
+def test_bad_cap_value_falls_back_to_default_instead_of_disabling_the_cap(tmp_path, bad):
+    """上限填错不能变成「没有上限」：一直有人问时部署会永远不走。"""
+    proc, calls = _run_wait(tmp_path, ["1", "0"], max_s=bad)
+    assert proc.returncode == 0
+    assert calls == 2
+    assert "最多 240 秒" in proc.stdout
+    assert "integer expression expected" not in proc.stderr
+
+
+def test_deploy_survives_a_missing_or_broken_wait_script():
+    """等待只是锦上添花：脚本丢了、坏了都不许让部署失败（deploy.sh 是 set -e）。"""
+    calls = [
+        line.strip()
+        for line in DEPLOY_SH.read_text().splitlines()
+        if "wait-streams-idle.sh" in line and not line.lstrip().startswith("#")
+    ]
+    assert len(calls) == 2
+    assert all(c.endswith("|| true") for c in calls), calls
 
 
 def test_deploy_waits_before_recreating_each_replica():

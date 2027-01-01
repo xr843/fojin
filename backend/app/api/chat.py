@@ -214,7 +214,9 @@ async def chat_streams_active(request: Request):
     读者页面去续传只能空等（stream_buffer.REPLAY_IDLE_LIMIT_S）。让部署等回答写完，比事后找回可靠。
 
     只认回环地址：经 nginx / 端口转发进来的请求，对端是网桥地址，到不了这里（按没有这个接口回 404）。
-    看的是 TCP 对端、不看 X-Forwarded-For 之类访客自己能填的请求头。
+    访客伪造不了：uvicorn 默认只对**回环对端**的请求采信 X-Forwarded-For（forwarded_allow_ips=127.0.0.1），
+    外面进来的请求带什么头，对端都还是网桥地址（2027-01-01 起真实 uvicorn 实测：非回环 + 伪造头 → 404）。
+    反过来，容器里的查询若自己带了 X-Forwarded-For 会被改写成那个地址而查不到——脚本不带。
     """
     peer = request.client.host if request.client else ""
     if peer not in ("127.0.0.1", "::1"):
