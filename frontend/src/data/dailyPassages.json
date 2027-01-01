@@ -90,16 +90,6 @@
   "title_hans": "大方广佛华严经"
  },
  {
-  "text": "縱此心者喪人善事，制之一處無事不辦。",
-  "title_zh": "佛垂般涅槃略說教誡經",
-  "cbeta_id": "T0389",
-  "text_id": 21,
-  "juan_num": 1,
-  "reader_path": "/texts/21/read?juan=1&anchor=p1111a19&hl=681-699",
-  "text_hans": "纵此心者丧人善事，制之一处无事不办。",
-  "title_hans": "佛垂般涅槃略说教诫经"
- },
- {
   "text": "直心是道場，無虛假故。",
   "title_zh": "維摩詰所說經",
   "cbeta_id": "T0475",
@@ -108,6 +98,16 @@
   "reader_path": "/texts/28/read?juan=1&anchor=p0542c15&hl=10226-10236",
   "text_hans": "直心是道场，无虚假故。",
   "title_hans": "维摩诘所说经"
+ },
+ {
+  "text": "縱此心者喪人善事，制之一處無事不辦。",
+  "title_zh": "佛垂般涅槃略說教誡經",
+  "cbeta_id": "T0389",
+  "text_id": 21,
+  "juan_num": 1,
+  "reader_path": "/texts/21/read?juan=1&anchor=p1111a19&hl=681-699",
+  "text_hans": "纵此心者丧人善事，制之一处无事不办。",
+  "title_hans": "佛垂般涅槃略说教诫经"
  },
  {
   "text": "諸佛世尊唯以一大事因緣故出現於世。",

@@ -296,7 +296,9 @@ https://github.com/xr843/fojin/issues
 Fonts (frontend/public/fonts/)
 ------------------------------
 - Ma Shan Zheng (马善政毛笔楷书) — SIL Open Font License 1.1, see frontend/public/fonts/OFL-MaShanZheng.txt.
-  daily-brush-v*.woff2 is a subset of it; the two glyphs it lacks (槃 罣) are borrowed from LXGW WenKai
-  and emboldened (backend/scripts/build_daily_fonts.py).
+  The per-passage files in daily/*.woff2 used by the Simplified Chinese UI are subsets of it; punctuation and
+  the glyphs it lacks (e.g. 槃 罣) are taken from LXGW WenKai, the latter emboldened
+  (backend/scripts/build_daily_fonts.py). daily-brush-v*.woff2 is an older whole-pool subset of the same font.
 - LXGW WenKai (霞鹜文楷) — SIL Open Font License 1.1, see frontend/public/fonts/OFL-LXGWWenKai.txt.
-  daily-kai-v*.woff2 is a subset of it.
+  The per-passage files in daily/*.woff2 used by the Traditional Chinese UI are subsets of it;
+  daily-kai-v*.woff2 is an older whole-pool subset.

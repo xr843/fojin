@@ -11,13 +11,14 @@
 
 怎么排（2027-01-01 起）：
 - 同一部经（按经名算，六十/八十/四十华严算一部）至少隔 7 天，同一主题（候选行第三栏，如
-  「無常」「夢幻」）至少隔 5 天，首尾相接处也算——原先只是轮流取各部经，47 句里金刚经 6 句，
+  「無常」「夢幻」）至少隔 5 天，首尾相接处、新队列与上线前几天旧句的交接处也算——原先只是轮流取各部经，47 句里金刚经 6 句，
   排到末尾全挤在一起，又和开头那句连上，连着三四天都是金刚经。
 - 扩充或改动后不打乱读者已经看过的：新句排在最前，已显示过的按「上次显示得越早越先出」排在后面，
   所以每句离它上一次出现都尽量远。上次显示日期按改动前的 dailyPassages.json 算。
 - 页面按「2026-01-01 起的天数 % 句数」取句（frontend/src/utils/dailyPassage.ts 的 EPOCH），
   所以这里把排好的队列转一下，让队首落在 --start 那天（默认北京时间明天）；--start 前一天
   显示的那句留在原位，当天上线也不会中途换句。
+- 只管轮换句：佛教节日当天顶替进来的节日句（dailyFestivals.json）不在间隔保证之内。
 
 用法（只用标准库；接口有限流，每条间隔 6 秒）：
     python backend/scripts/build_daily_passages.py              # 轮换池（新队列从明天起）
@@ -123,18 +124,38 @@ def violations(seq: list[dict]) -> list[tuple[int, int]]:
     return bad
 
 
-def arrange(rows: list[dict], pinned_last: dict | None = None) -> list[dict]:
+def handover(before: list[dict], seq: list[dict]) -> list[tuple[int, int]]:
+    """新旧交接处挨得太近的句对：before 是新队列开始前几天读者实际看到的句子（旧池子的，最近的在最后），
+    seq 是新队列。返回（before 下标, seq 下标）。队尾那句「昨天的」不在 before 里，它和队首的间隔由
+    violations 的首尾相接管。"""
+    bad = []
+    for j, old in enumerate(before):
+        for k, new in enumerate(seq[: max(TITLE_GAP, THEME_GAP)]):
+            # before[-1] 是前天（昨天是队尾那句），离新队列第 k 句隔 k + 2 天
+            if _clash(old, new, k + 1 + len(before) - j):
+                bad.append((j, k))
+    return bad
+
+
+def arrange(rows: list[dict], pinned_last: dict | None = None, before: list[dict] | None = None) -> list[dict]:
     """把 rows（已按「越该先出越靠前」排好）排成一圈：尽量保持原顺序，只在撞车时往后挪。
 
     pinned_last：必须留在队尾的那句（--start 前一天显示的），它后面紧接队首。
+    before：再往前几天读者实际看到的句子（旧池子的）。不算它们的话，新队列头几句会和
+        上周刚出过的同一部经只隔五六天——脚本自检还看不出来（2027-01-01 审查时回放日历发现）。
     """
+    before = before or []
     pending = [r for r in rows if r is not pinned_last]
     out: list[dict] = []
 
     def fits(r: dict) -> bool:
-        ctx = ([pinned_last] if pinned_last else []) + out
+        ctx = before + ([pinned_last] if pinned_last else []) + out
         recent = ctx[-(max(TITLE_GAP, THEME_GAP) - 1) :]
         return not any(_clash(r, x, len(recent) - k) for k, x in enumerate(recent))
+
+    def all_bad(seq: list[dict]) -> list[int]:
+        """撞车句在 seq 里的下标（一圈之内的，加上与 before 交接处的）。"""
+        return [k for pair in violations(seq) for k in pair] + [k for _, k in handover(before, seq)]
 
     while pending:
         pick = next((r for r in pending if fits(r)), pending[0])
@@ -145,16 +166,16 @@ def arrange(rows: list[dict], pinned_last: dict | None = None) -> list[dict]:
     # 贪心看不到队尾和队首相接的地方，也可能把撞车的句子剩到最后：两两对调到不撞为止
     fixed = len(out) - 1 if pinned_last else len(out)
     for _ in range(200):
-        bad = violations(out)
+        bad = all_bad(out)
         if not bad:
             break
-        i = next(k for pair in bad for k in pair if k < fixed)
+        i = next(k for k in bad if k < fixed)
         best, best_n = None, len(bad)
         for j in range(fixed):
             if j == i:
                 continue
             out[i], out[j] = out[j], out[i]
-            n_bad = len(violations(out))
+            n_bad = len(all_bad(out))
             out[i], out[j] = out[j], out[i]
             # 同样少撞车时取离得最近的，尽量不打乱「先出谁」
             if n_bad < best_n or (n_bad == best_n and best is not None and abs(j - i) < abs(best - i)):
@@ -172,20 +193,34 @@ def last_shown(prev: list[dict], start: datetime.date) -> dict[str, datetime.dat
     return {r["text"]: EPOCH + datetime.timedelta(days=last_day - ((last_day - i) % n)) for i, r in enumerate(prev)}
 
 
-def schedule(kept: list[dict], prev: list[dict], start: datetime.date) -> list[dict]:
-    """排队并转到位：返回的列表下标 = 距 EPOCH 的天数 % 句数。"""
+def shown_before(kept: list[dict], prev: list[dict], start: datetime.date) -> list[dict]:
+    """--start 前 2～6 天（昨天那句另算）读者实际看到的句子，最近的在最后。取 kept 里带主题的那份；
+    这次被拿掉的旧句就用旧数据里的（只有经名，够判同经）。"""
+    if not prev:
+        return []
+    by_text = {r["text"]: r for r in kept}
+    days = (start - EPOCH).days
+    span = max(TITLE_GAP, THEME_GAP) - 1
+    return [by_text.get(r["text"], r) for r in (prev[(days - back) % len(prev)] for back in range(span, 1, -1))]
+
+
+def schedule(kept: list[dict], prev: list[dict], start: datetime.date) -> tuple[list[dict], list[str]]:
+    """排队并转到位：返回（列表，没排开的说明）。列表下标 = 距 EPOCH 的天数 % 句数。"""
     shown = last_shown(prev, start) if prev else {}
     fresh = interleave([r for r in kept if r["text"] not in shown])
     seen = sorted((r for r in kept if r["text"] in shown), key=lambda r: shown[r["text"]])
     yesterday = start - datetime.timedelta(days=1)
     pinned = next((r for r in seen if shown[r["text"]] == yesterday), None)
-    seq = arrange(fresh + seen, pinned)
+    before = shown_before(kept, prev, start)
+    seq = arrange(fresh + seen, pinned, before)
+    problems = [f"{seq[i]['title_zh']}｜{seq[i]['text'][:12]} ↔ {seq[j]['text'][:12]}" for i, j in violations(seq)]
+    problems += [f"（与上线前几天）{before[j]['title_zh']}｜{before[j]['text'][:12]} ↔ {seq[k]['text'][:12]}" for j, k in handover(before, seq)]
     n = len(seq)
     first = (start - EPOCH).days % n
     out: list[dict | None] = [None] * n
     for k, r in enumerate(seq):
         out[(first + k) % n] = r
-    return out  # type: ignore[return-value]
+    return out, problems  # type: ignore[return-value]
 
 
 def _candidates() -> list[tuple[str, str, str]]:
@@ -217,12 +252,11 @@ def main(start: datetime.date, prev_path: pathlib.Path | None = None, reorder: b
         time.sleep(6)
     prev_file = prev_path or OUT
     prev = json.loads(prev_file.read_text(encoding="utf-8")) if prev_file.exists() else []
-    rows = schedule(kept, prev, start)
-    bad = violations(rows)
-    if bad:  # 没排开就不写文件：宁可停下来调候选，也不把挤在一起的顺序发出去
-        print(f"⚠️ 有 {len(bad)} 处同经/同主题挨得太近，没排开，未写文件：")
-        for i, j in bad:
-            print("   ", rows[i]["title_zh"], "|", rows[i]["text"][:12], "↔", rows[j]["text"][:12])
+    rows, problems = schedule(kept, prev, start)
+    if problems:  # 没排开就不写文件：宁可停下来调候选，也不把挤在一起的顺序发出去
+        print(f"⚠️ 有 {len(problems)} 处同经/同主题挨得太近，没排开，未写文件：")
+        for line in problems:
+            print("   ", line)
         sys.exit(1)
     for r in rows:
         r.pop("theme", None)  # 主题只用来排队，不进页面数据

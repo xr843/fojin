@@ -126,6 +126,17 @@ describe("首页经句的繁简（不经 OpenCC）", () => {
     }
   });
 
+  it("每句的小字体按 text_hans / text 裁字，而 /daily 显示的是现转的结果：两者必须逐字相同，节日句也一样", () => {
+    // 不一致的那个字不在字体里，会掉回宋体，夹在毛笔字中间（原先由「整池字体含每个字」的测试守着）
+    for (const p of [...DAILY_PASSAGES, ...DAILY_FESTIVALS]) {
+      expect(localizeHan(p.text, "zh"), p.text).toBe(p.text_hans);
+      expect(localizeHan(p.text, "en"), p.text).toBe(p.text_hans);
+      expect(localizeHan(p.text, "zh-Hant"), p.text).toBe(p.text);
+      expect(passageInScript(p, "zh").text).toBe(p.text_hans);
+      expect(passageInScript(p, "zh-Hant").text).toBe(p.text);
+    }
+  });
+
   it("繁体界面取原文，简体与英文界面取简体字段", () => {
     const p = DAILY_PASSAGES[0];
     expect(passageInScript(p, "zh-Hant")).toEqual({ text: p.text, title: p.title_zh });
