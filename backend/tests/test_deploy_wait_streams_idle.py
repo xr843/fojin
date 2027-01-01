@@ -12,6 +12,7 @@
 import asyncio
 import os
 import re
+import shutil
 import stat
 import subprocess
 import time
@@ -105,7 +106,8 @@ async def test_endpoint_ignores_forwarded_headers():
 def _fake_docker(tmp_path: Path, answers: list[str]) -> Path:
     """假 docker：第 N 次被调用时打印 answers[N]（用完后一直重复最后一个）。
 
-    "FAIL" = 以非零退出；"HANG" = 20 秒不返回（docker 守护进程或容器里的 python 挂住）。"""
+    "FAIL" = 以非零退出；"HANG" = 20 秒不返回（docker 守护进程或容器里的 python 挂住）；
+    "STUBBORN" = 20 秒不返回且不理会终止信号（较新的 docker 命令行自己接管 SIGTERM）。"""
     bindir = tmp_path / "bin"
     bindir.mkdir()
     (tmp_path / "answers").write_text("\n".join(answers) + "\n")
@@ -120,6 +122,7 @@ def _fake_docker(tmp_path: Path, answers: list[str]) -> Path:
         f'a=$(sed -n "${{n}}p" "{tmp_path}/answers")\n'
         '[ "$a" = FAIL ] && exit 1\n'
         '[ "$a" = HANG ] && { sleep 20; exit 0; }\n'
+        "[ \"$a\" = STUBBORN ] && { trap '' TERM; sleep 20; exit 0; }\n"
         'echo "$a"\n'
     )
     script.chmod(script.stat().st_mode | stat.S_IXUSR)
@@ -216,6 +219,80 @@ def test_hung_docker_exec_cannot_stall_the_deploy(tmp_path):
     assert calls == 1
     assert time.monotonic() - started < 10  # 假 docker 要睡 20 秒
     assert "查不到" in proc.stdout
+
+
+def test_docker_exec_that_ignores_sigterm_is_killed(tmp_path):
+    """光有超时不够：进程不理会终止信号时，timeout 发完信号就干等它自己结束。必须到点强杀。"""
+    started = time.monotonic()
+    proc, calls = _run_wait(tmp_path, ["STUBBORN"], exec_timeout_s="1")
+    assert proc.returncode == 0
+    assert calls == 1
+    assert time.monotonic() - started < 12  # 1 秒超时 + 2 秒后强杀，而不是 20 秒
+    assert "查不到" in proc.stdout
+
+
+@pytest.mark.parametrize("bad", ["0", "abc", "99999999999999999999"])
+def test_bad_exec_timeout_falls_back_to_default(tmp_path, bad):
+    """单次查询超时填 0（timeout 0 = 不限时）或填错：退回默认，不能变成没有超时。"""
+    script = WAIT_SH.read_text()
+    assert "timeout -k" in script
+    proc, calls = _run_wait(tmp_path, ["1", "0"], exec_timeout_s=bad)
+    assert proc.returncode == 0 and calls == 2
+    assert proc.stderr == ""
+
+
+def test_huge_cap_value_falls_back_to_default(tmp_path):
+    """20 位以上的数过得了「是不是数字」的检查，但 bash 比较会溢出报错——等于没有上限。"""
+    proc, calls = _run_wait(tmp_path, ["1", "0"], max_s="99999999999999999999")
+    assert proc.returncode == 0 and calls == 2
+    assert "最多 240 秒" in proc.stdout
+    assert "integer expression expected" not in proc.stderr
+
+
+def test_non_gnu_date_does_not_disable_the_cap(tmp_path):
+    """date 不认 %3N 时输出不是纯数字；算术报错会让上限判断恒假、一直有回答时永远不退出。"""
+    bindir = tmp_path / "datebin"
+    bindir.mkdir()
+    fake_date = bindir / "date"
+    fake_date.write_text(
+        "#!/usr/bin/env bash\n"
+        'case "$1" in\n'
+        '  +%s%3N) echo "$(/bin/date +%s)3N" ;;\n'
+        '  *) exec /bin/date "$@" ;;\n'
+        "esac\n"
+    )
+    fake_date.chmod(fake_date.stat().st_mode | stat.S_IXUSR)
+    docker_bin = _fake_docker(tmp_path, ["2"])
+    env = {
+        **os.environ,
+        "PATH": f"{bindir}:{docker_bin}:{os.environ['PATH']}",
+        "STREAM_DRAIN_POLL_S": "0.2",
+        "STREAM_DRAIN_MAX_S": "2",
+    }
+    proc = subprocess.run(["bash", str(WAIT_SH), "fojin-backend"], env=env, capture_output=True, text=True, timeout=30)
+    assert proc.returncode == 0
+    assert "打断" in proc.stderr
+    assert "value too great" not in proc.stderr and "integer expression" not in proc.stderr
+
+
+def test_missing_timeout_command_is_reported_as_such(tmp_path):
+    """没有 timeout 命令时不等（不冒卡死部署的险），但日志要说真实原因，不能说成旧版本没有接口。"""
+    bindir = tmp_path / "onlybash"
+    bindir.mkdir()
+    for tool in ("bash", "env", "date", "sleep"):
+        found = shutil.which(tool)
+        assert found, tool
+        (bindir / tool).symlink_to(found)
+    proc = subprocess.run(
+        [shutil.which("bash"), str(WAIT_SH), "fojin-backend"],
+        env={"PATH": str(bindir)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode == 0
+    assert "没有 timeout 命令" in proc.stderr
+    assert "旧版本" not in proc.stdout + proc.stderr
 
 
 def test_hung_docker_exec_mid_wait_is_bounded_too(tmp_path):

@@ -30,22 +30,37 @@ set -u
 
 container="${1:?用法: wait-streams-idle.sh <容器名>}"
 
-# 填错的值（非数字）一律退回默认：上限失效 = 一直有人问时部署永远不走
-int_or() { [[ "$1" =~ ^[0-9]+$ ]] && echo "$1" || echo "$2"; }
-num_or() { [[ "$1" =~ ^[0-9]+(\.[0-9]+)?$ ]] && echo "$1" || echo "$2"; }
+# 填错的值一律退回默认：上限失效 = 一直有人问时部署永远不走。
+# 整数最多 6 位（再长 bash 比较会溢出报错、等于没有上限）；单次查询超时不许为 0（timeout 0 = 不限时）。
+int_or() { [[ "$1" =~ ^[0-9]{1,6}$ ]] && echo "$1" || echo "$2"; }
+pos_int_or() { [[ "$1" =~ ^[0-9]{1,6}$ ]] && [ "$1" -ge 1 ] && echo "$1" || echo "$2"; }
+num_or() { [[ "$1" =~ ^[0-9]{1,6}(\.[0-9]{1,3})?$ ]] && echo "$1" || echo "$2"; }
 max_s="$(int_or "${STREAM_DRAIN_MAX_S:-}" 240)"
 poll_s="$(num_or "${STREAM_DRAIN_POLL_S:-}" 2)"
-exec_timeout_s="$(int_or "${STREAM_DRAIN_EXEC_TIMEOUT_S:-}" 10)"
+exec_timeout_s="$(pos_int_or "${STREAM_DRAIN_EXEC_TIMEOUT_S:-}" 10)"
+
+# 没有 timeout 命令就没法给查询设超时——宁可不等，也不冒把部署卡死的险；日志写明真实原因
+if ! command -v timeout >/dev/null 2>&1; then
+  echo "!!! $container: 这台机器没有 timeout 命令，没法安全地查询正在生成的回答数 — 不等，直接重启。" >&2
+  exit 0
+fi
 # 已经在等的时候，连续这么多次查不到才放行
 MAX_MISSES=3
 
 # 在容器里问后端自己（接口只认回环地址，见 backend/app/api/chat.py chat_streams_active）
+# -k 2：到点先发终止信号，2 秒后还不退出就强杀（docker 命令行不理会终止信号时，光有超时没用）
 active_streams() {
-  timeout "$exec_timeout_s" docker exec "$container" python -c 'import json, urllib.request; print(json.load(urllib.request.urlopen("http://127.0.0.1:8000/api/chat/stream/active", timeout=3))["active"])' 2>/dev/null
+  timeout -k 2 "$exec_timeout_s" docker exec "$container" python -c 'import json, urllib.request; print(json.load(urllib.request.urlopen("http://127.0.0.1:8000/api/chat/stream/active", timeout=3))["active"])' 2>/dev/null
 }
 
 # 用毫秒算经过的时间：bash 的 $SECONDS 在整秒处跳，起点落在秒尾时会少等将近一秒
-now_ms() { date +%s%3N; }
+# %3N 只有 GNU date 认；别的 date 输出的不是纯数字，退回按整秒算（否则算术报错、上限失效）
+now_ms() {
+  local t
+  t="$(date +%s%3N)"
+  [[ "$t" =~ ^[0-9]+$ ]] || t="$(date +%s)000"
+  echo "$t"
+}
 start_ms="$(now_ms)"
 elapsed_s() { echo $(( ($(now_ms) - start_ms) / 1000 )); }
 
@@ -78,7 +93,7 @@ while :; do
     fi
   fi
   if [ "$(elapsed_s)" -ge "$max_s" ]; then
-    echo "!!! $container: 等了 ${max_s} 秒仍有 $last_n 条回答在生成 — 不再等，照常重启，这 $last_n 条会被打断。" >&2
+    echo "!!! $container: 等了 $(elapsed_s) 秒（上限 ${max_s} 秒）仍有 $last_n 条回答在生成 — 不再等，照常重启，这 $last_n 条会被打断。" >&2
     exit 0
   fi
   sleep "$poll_s"
