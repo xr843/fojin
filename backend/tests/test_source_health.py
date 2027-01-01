@@ -224,6 +224,8 @@ def test_no_final_url_with_2xx_is_ok():
         "172.16.0.1",  # private
         "127.0.0.1",  # loopback
         "169.254.169.254",  # link-local (cloud metadata)
+        "100.64.0.1",  # shared address space (CGNAT / overlay networks)
+        "100.100.100.200",  # cloud metadata inside 100.64.0.0/10
         "0.0.0.0",  # unspecified
         "224.0.0.1",  # multicast
         "::1",  # IPv6 loopback
@@ -235,7 +237,16 @@ def test_ip_is_blocked_rejects_non_public(ip):
     assert _ip_is_blocked(ip) is True
 
 
-@pytest.mark.parametrize("ip", ["8.8.8.8", "1.1.1.1", "2001:4860:4860::8888"])
+@pytest.mark.parametrize(
+    "ip",
+    [
+        "8.8.8.8",
+        "1.1.1.1",
+        "2001:4860:4860::8888",
+        "100.63.255.255",  # 100.64.0.0/10 下边界之外
+        "100.128.0.1",  # 100.64.0.0/10 上边界之外
+    ],
+)
 def test_ip_is_blocked_allows_public(ip):
     assert _ip_is_blocked(ip) is False
 

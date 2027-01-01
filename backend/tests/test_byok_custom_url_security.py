@@ -42,6 +42,12 @@ def _fake_user(uid=42):
         "https://172.16.0.5/v1",
         "https://192.168.1.5/v1",
         "https://169.254.169.254/latest/meta-data",
+        # 运营商级 NAT 段 100.64.0.0/10：Python 判它既非 private 也非 global，
+        # 云厂商元数据（100.100.100.200）与 Tailscale 等组网地址都落在这里。
+        "https://100.64.0.1/v1",
+        "https://100.100.100.200/latest/meta-data",
+        "https://100.127.255.254/v1",
+        "https://[::ffff:100.64.0.1]/v1",
         "https://llm.example.com:bad/v1",
         "https://user:pass@llm.example.com/v1",
     ],
@@ -128,6 +134,21 @@ async def test_runtime_dns_guard_rejects_hostname_resolving_to_private_ip(monkey
         assert host == "llm.example.com"
         assert port == 443
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+
+    with pytest.raises(ValueError, match="解析到"):
+        await ensure_public_https_url_resolves("https://llm.example.com/v1", label="自定义 API 地址")
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("resolved", ["100.100.100.200", "100.64.0.1"])
+async def test_runtime_dns_guard_rejects_hostname_resolving_to_shared_address_space(monkeypatch, resolved):
+    """公网域名解析到 100.64.0.0/10 也必须拒绝（否则改一条 DNS 记录就绕过字面量检查）。"""
+    from app.core.url_security import ensure_public_https_url_resolves
+
+    def fake_getaddrinfo(host, port, *args, **kwargs):
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (resolved, port))]
 
     monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
 
