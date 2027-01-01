@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Modal, Spin, message } from "antd";
 import { getVernacular } from "../api/client";
-import { festivalName, ONE_LINE_MAX_CHARS, passageFontFamily, pickDaily, quotePassage, splitClauses } from "../utils/dailyPassage";
+import { festivalName, ONE_LINE_MAX_CHARS, passageFontFace, pickDaily, quotePassage, splitClauses } from "../utils/dailyPassage";
 import { lunarLabel } from "../utils/lunar";
 import { renderShareCard } from "../utils/shareCard";
 import { localizeHan, localizeTitle } from "../utils/hanScript";
@@ -49,7 +49,8 @@ export default function DailyPage() {
   const sourceLine = `《${title}》${t("daily.juan", { n: passage.juan_num })}`;
   const text = quotePassage(localizeHan(passage.text, lang), lang);
   const textChars = Array.from(text).length;
-  const fontFamily = passageFontFamily(lang);
+  // 只下这一句的字体（页面与分享图同用一份）
+  const { fontFamily, css: fontCss } = passageFontFace(passage, lang);
 
   const vernacular = useQuery({
     queryKey: ["daily-vernacular", passage.text_id, passage.text],
@@ -95,6 +96,7 @@ export default function DailyPage() {
         <title>{`${t("daily.page_title")} - ${t("app.title")}`}</title>
         <meta name="description" content={`${text} —— ${sourceLine}`} />
       </Helmet>
+      {fontCss && <style>{fontCss}</style>}
 
       <div className="daily-date">{t("daily.heading", { date: dateLabel })}</div>
       <blockquote

@@ -62,7 +62,10 @@ export function beijingDateKey(now: Date): string {
 
 const EPOCH = Date.UTC(2026, 0, 1);
 
-/** 第几段：从 2026-01-01 起按天数取模。池子顺序已在生成时打散，相邻两天不会落在同一部经。 */
+/**
+ * 第几段：从 2026-01-01 起按天数取模。池子顺序由 build_daily_passages.py 排好：同一部经至少隔 7 天
+ * （首尾相接处也算），扩充时新句先出、读者看过的排到最后。EPOCH 那边也写着，两处要一起改。
+ */
 export function dailyIndex(dateKey: string, n: number): number {
   const [y, m, d] = dateKey.split("-").map(Number);
   const days = Math.floor((Date.UTC(y, m - 1, d) - EPOCH) / 86_400_000);
@@ -88,29 +91,35 @@ export function quotePassage(text: string, lang: string): string {
   return scriptForLanguage(lang) === "traditional" ? `「${text}」` : `“${text}”`;
 }
 
-/**
- * 经句字体：简体界面用毛笔体（马善政），标点落到文楷；繁体界面整句文楷（马善政没有繁体字形）。
- * 页面 CSS 与分享图 canvas 共用这一串。
- */
-export function passageFontFamily(lang: string): string {
-  return scriptForLanguage(lang) === "traditional"
-    ? '"FoJin Daily Kai", "Noto Serif SC", serif'
-    : '"FoJin Daily Brush", "FoJin Daily Kai", "Noto Serif SC", serif';
-}
-
 const FONT_FILES = new Map<DailyPassage, { hans: string; hant: string }>();
 DAILY_PASSAGES.forEach((p, i) => passageFonts.daily[i] && FONT_FILES.set(p, passageFonts.daily[i]));
 DAILY_FESTIVALS.forEach((p, i) => passageFonts.festivals[i] && FONT_FILES.set(p, passageFonts.festivals[i]));
 
 /**
- * 只含这一句的字的字体文件（5–13 KB，backend/scripts/build_daily_fonts.py 生成），首页用。
- * 首页一天只显示一句，原先为它下整池两份共 270 KB，慢网下毛笔字要十几秒才换上来。
- * 文件名是内容哈希。不在经句池里的返回 null。/daily 与分享图仍用 passageFontFamily。
+ * 只含这一句的字的字体文件（5–17 KB，backend/scripts/build_daily_fonts.py 生成）。
+ * 简体界面是毛笔体（马善政，标点用文楷）；繁体界面整句文楷（马善政没有繁体字形）。
+ * 文件名是内容哈希。不在经句池里的返回 null。
  */
 export function passageFontFile(p: DailyPassage, lang: string): string | null {
   const f = FONT_FILES.get(p);
   if (!f) return null;
   return `/fonts/daily/${scriptForLanguage(lang) === "traditional" ? f.hant : f.hans}.woff2`;
+}
+
+/**
+ * 这一句的字体声明：首页、/daily 与分享图共用，都只下当天这一句的小文件。
+ * 原先 /daily 与分享图用「整池一份」的字体：47 句时两份共 270 KB，扩到 120 句要 440 KB，
+ * 只为显示一句（2027-01-01 改）。font-display: block：文件小、和脚本前后脚就到，短暂留白好过
+ * 先用宋体写一遍再换成毛笔；真超过 3 秒没到，浏览器自己会先用宋体顶上。
+ */
+export function passageFontFace(p: DailyPassage, lang: string): { fontFamily: string; css: string | null } {
+  const file = passageFontFile(p, lang);
+  if (!file) return { fontFamily: '"Noto Serif SC", serif', css: null };
+  const family = `FoJin Passage ${file.slice(-16, -6)}`;
+  return {
+    fontFamily: `"${family}", "Noto Serif SC", serif`,
+    css: `@font-face{font-family:"${family}";src:url("${file}") format("woff2");font-display:block}`,
+  };
 }
 
 /** 一行放得下就单行显示（桌面）；超过这个字数（含引号标点）按分句换行。 */

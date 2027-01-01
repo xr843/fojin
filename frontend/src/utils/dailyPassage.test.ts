@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { beijingDateKey, dailyIndex, festivalFor, festivalName, pickDaily, passageFontFamily, passageInScript, quotePassage, splitClauses, DAILY_FESTIVALS, DAILY_PASSAGES, type DailyFestival, type DailyPassage } from "./dailyPassage";
+import { beijingDateKey, dailyIndex, festivalFor, festivalName, pickDaily, passageFontFace, passageFontFile, passageInScript, quotePassage, splitClauses, DAILY_FESTIVALS, DAILY_PASSAGES, type DailyFestival, type DailyPassage } from "./dailyPassage";
 import { wrapCjk } from "./shareCard";
 import { localizeHan } from "./hanScript";
-import glyphs from "../data/dailyFontGlyphs.json";
 
 const P = (n: number): DailyPassage => ({
   text: `段${n}`, title_zh: "經", cbeta_id: `T${n}`, text_id: n, juan_num: 1, reader_path: `/texts/${n}/read?juan=1`,
@@ -35,13 +34,22 @@ describe("每日一段", () => {
       expect(p.text, p.text).toMatch(/[。？！]$/);
       expect(p.text, p.text).not.toMatch(/^[「“]/);
     }
-    // 相邻两条不是同一部经（生成时已按经打散）
-    for (let i = 1; i < DAILY_PASSAGES.length; i++) {
-      if (DAILY_PASSAGES[i].cbeta_id === DAILY_PASSAGES[i - 1].cbeta_id) {
-        // 只有某部经条目多到轮不开时才允许相邻，且只能发生在末尾
-        expect(i).toBeGreaterThan(DAILY_PASSAGES.length - 4);
+  });
+
+  it("同一部经在一圈里至少隔 7 天，首尾相接处也算（2027-01-01：原先金刚经 6 句挤在队尾，又连上队首）", () => {
+    const n = DAILY_PASSAGES.length;
+    expect(n).toBeGreaterThanOrEqual(100);
+    for (let i = 0; i < n; i++) {
+      for (let d = 1; d < 7; d++) {
+        const a = DAILY_PASSAGES[i];
+        const b = DAILY_PASSAGES[(i + d) % n];
+        expect(a.title_zh === b.title_zh, `「${a.text}」与「${b.text}」同出《${a.title_zh}》，只隔 ${d} 天`).toBe(false);
       }
     }
+  });
+
+  it("没有重复的句子", () => {
+    expect(new Set(DAILY_PASSAGES.map((p) => p.text)).size).toBe(DAILY_PASSAGES.length);
   });
 });
 
@@ -53,24 +61,20 @@ describe("经句引号", () => {
   });
 });
 
-describe("经句字体子集", () => {
-  it("池里每句在简体、繁体界面要显示的字，都在 /daily 专用字体子集里（加了新句要重跑 build_daily_fonts.py）", () => {
-    const brush = new Set(Array.from(glyphs.brush));
-    const kai = new Set(Array.from(glyphs.kai));
-    const PUNCT = "，。；：？！、“”「」";
+describe("经句字体", () => {
+  it("池里每句（含节日句）都有自己的小字体：声明里的文件就是这一句的，字体名带进 font-family", () => {
     for (const p of [...DAILY_PASSAGES, ...DAILY_FESTIVALS]) {
       for (const lang of ["zh", "zh-Hant"]) {
-        for (const c of Array.from(quotePassage(localizeHan(p.text, lang), lang))) {
-          expect(kai.has(c), `文楷子集缺「${c}」（${p.text}）`).toBe(true);
-          if (lang === "zh" && !PUNCT.includes(c)) expect(brush.has(c), `毛笔子集缺「${c}」（${p.text}）`).toBe(true);
-        }
+        const face = passageFontFace(p, lang);
+        expect(face.css, p.text).toContain(`url("${passageFontFile(p, lang)}")`);
+        const family = /font-family:"([^"]+)"/.exec(face.css!)![1];
+        expect(face.fontFamily).toBe(`"${family}", "Noto Serif SC", serif`);
       }
     }
   });
 
-  it("繁体界面不用毛笔体（马善政没有繁体字形）", () => {
-    expect(passageFontFamily("zh-Hant")).not.toMatch(/Brush/);
-    expect(passageFontFamily("zh")).toMatch(/^"FoJin Daily Brush", "FoJin Daily Kai"/);
+  it("不认识的经句不声明字体，退回宋体", () => {
+    expect(passageFontFace({ ...DAILY_PASSAGES[0] }, "zh")).toEqual({ fontFamily: '"Noto Serif SC", serif', css: null });
   });
 });
 
@@ -119,6 +123,17 @@ describe("首页经句的繁简（不经 OpenCC）", () => {
     for (const p of DAILY_PASSAGES) {
       expect(p.text_hans, p.text).toBe(localizeHan(p.text, "zh"));
       expect(p.title_hans, p.title_zh).toBe(localizeHan(p.title_zh, "zh"));
+    }
+  });
+
+  it("每句的小字体按 text_hans / text 裁字，而 /daily 显示的是现转的结果：两者必须逐字相同，节日句也一样", () => {
+    // 不一致的那个字不在字体里，会掉回宋体，夹在毛笔字中间（原先由「整池字体含每个字」的测试守着）
+    for (const p of [...DAILY_PASSAGES, ...DAILY_FESTIVALS]) {
+      expect(localizeHan(p.text, "zh"), p.text).toBe(p.text_hans);
+      expect(localizeHan(p.text, "en"), p.text).toBe(p.text_hans);
+      expect(localizeHan(p.text, "zh-Hant"), p.text).toBe(p.text);
+      expect(passageInScript(p, "zh").text).toBe(p.text_hans);
+      expect(passageInScript(p, "zh-Hant").text).toBe(p.text);
     }
   });
 

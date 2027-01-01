@@ -1,21 +1,18 @@
-"""今日经句的字体，两种：
-
-1. 整池两份（/daily 页与分享图用）：只含经句池（繁简两套字形）里用到的字，共约 270 KB。
-2. 每句一份（首页「今日经句」用）：只含那一句的字，5–10 KB。首页一天只显示一句，
-   为二十来个字下 270 KB，慢网下毛笔字要十几秒才换上来（2026-12-17 实测）。
+"""今日经句的字体：每句一份，只含那一句的字（5–17 KB），首页、/daily 页与分享图都用它。
 
 - 简体界面：马善政毛笔楷书（Ma Shan Zheng，SIL OFL 1.1，与站名「佛津」同一支毛笔体）。
-  它是 GB2312 字量的字体，没有繁体字形，标点又宽又居中，所以只收汉字、不收标点；
-  标点落到下面的文楷上。
-- 繁体界面 + 全部标点：霞鹜文楷（LXGW WenKai，SIL OFL 1.1），繁简齐全。
+  它是 GB2312 字量的字体，没有繁体字形，标点又宽又居中，所以标点换成下面文楷的；
+  它没有的字（如「槃」「罣」）从文楷借字形加粗补上。
+- 繁体界面：霞鹜文楷（LXGW WenKai，SIL OFL 1.1），繁简齐全。
 
-改了 dailyPassages.json / dailyFestivals.json 就重跑本脚本。整池两份的文件名带版本号
-（Cloudflare 按扩展名缓存 .woff2、部署后仍会发旧文件，见 fonts.css 注释），字表变了就把
-VERSION 加一；每句一份的文件名是内容哈希，不用管版本，没人引用的旧文件脚本会删掉。
+原先另有「整池两份」给 /daily 与分享图用（47 句时共 270 KB）；扩到 120 句要 440 KB、单份超过
+fonts.test.ts 的 200 KB 上限，而页面一次只显示一句，2027-01-01 起不再生成。
+
+改了 dailyPassages.json / dailyFestivals.json（并跑过 frontend/scripts/daily-hans.mjs）就重跑本脚本。
+文件名是内容哈希，没人引用的旧文件脚本会删掉；哪个字两支字体都没有，脚本会停下来报「缺字」。
 
 用法（字体原文件放在 E 盘中转目录，不进仓库）：
-    cd frontend && node scripts/daily_font_chars.mjs > /tmp/chars.json && cd ..
-    uvx --from fonttools --with brotli --with freetype-py python backend/scripts/build_daily_fonts.py /mnt/e/transfer/fonts-daily /tmp/chars.json
+    uvx --from fonttools --with brotli --with freetype-py python backend/scripts/build_daily_fonts.py /mnt/e/transfer/fonts-daily
 """
 
 import ctypes
@@ -31,10 +28,8 @@ from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 
-VERSION = 3
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PUBLIC = ROOT / "frontend/public/fonts"
-MANIFEST = ROOT / "frontend/src/data/dailyFontGlyphs.json"
 PUNCT = "，。；：？！、“”「」"
 
 DATA = ROOT / "frontend/src/data"
@@ -88,26 +83,6 @@ def borrow_glyphs(font: TTFont, donor_path: pathlib.Path, chars: str) -> None:
         for t in cmap_tables:
             t.cmap[ord(ch)] = name
     font["maxp"].numGlyphs = len(font.getGlyphOrder())
-
-
-def build(src: pathlib.Path, chars: str, out: pathlib.Path, donor: pathlib.Path | None = None) -> None:
-    opts = subset.Options()
-    opts.flavor = "woff2"
-    opts.layout_features = ["*"]
-    opts.name_IDs = ["*"]
-    font = subset.load_font(str(src), opts)
-    if donor is not None:
-        have = font.getBestCmap()
-        borrow_glyphs(font, donor, "".join(c for c in chars if ord(c) not in have))
-    cmap = font.getBestCmap()
-    missing = [c for c in chars if ord(c) not in cmap]
-    if missing:
-        sys.exit(f"{src.name} 缺字：{''.join(missing)}")
-    s = subset.Subsetter(opts)
-    s.populate(text=chars)
-    s.subset(font)
-    subset.save_font(font, str(out), opts)
-    print(f"{out.name}: {len(chars)} 字, {out.stat().st_size // 1024} KB")
 
 
 def copy_glyphs(font: TTFont, donor: TTFont, chars: str) -> None:
@@ -189,17 +164,7 @@ def build_per_passage(brush_src: pathlib.Path, kai_src: pathlib.Path) -> None:
 
 def main() -> None:
     src_dir = pathlib.Path(sys.argv[1])
-    sets = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
-    chars = "".join(sorted(set(sets["simp"]) | set(sets["trad"]) | set(PUNCT)))
-    brush = "".join(sorted(c for c in set(sets["simp"]) if c not in PUNCT))
-    kai_src = src_dir / "LXGWWenKai-Regular.ttf"
-    build(src_dir / "MaShanZheng-Regular.ttf", brush, PUBLIC / f"daily-brush-v{VERSION}.woff2", donor=kai_src)
-    build(kai_src, chars, PUBLIC / f"daily-kai-v{VERSION}.woff2")
-    MANIFEST.write_text(
-        json.dumps({"version": VERSION, "brush": brush, "kai": chars}, ensure_ascii=False, indent=1) + "\n",
-        encoding="utf-8",
-    )
-    build_per_passage(src_dir / "MaShanZheng-Regular.ttf", kai_src)
+    build_per_passage(src_dir / "MaShanZheng-Regular.ttf", src_dir / "LXGWWenKai-Regular.ttf")
 
 
 if __name__ == "__main__":

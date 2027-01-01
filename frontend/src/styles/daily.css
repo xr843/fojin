@@ -11,7 +11,7 @@
   letter-spacing: 0.1em;
   font-size: 15px;
 }
-/* 字体由页面按繁简内联给出（passageFontFamily），这里只管排版 */
+/* 字体由页面按繁简内联给出（passageFontFace），这里只管排版 */
 .daily-text {
   margin: 36px 0 20px;
   padding: 0;

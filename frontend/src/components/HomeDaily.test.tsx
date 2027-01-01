@@ -22,7 +22,7 @@ describe("首页今日经句", () => {
     expect(link.textContent).toContain(`《${passage.title_hans}》`);
   });
 
-  it("只下今天这一句的字体（几 KB），不碰 /daily 用的整池两份（270 KB）", () => {
+  it("只下今天这一句的字体（几 KB），不用整池字体", () => {
     const { passage } = pickDaily(new Date());
     const { container } = render(
       <MemoryRouter>
