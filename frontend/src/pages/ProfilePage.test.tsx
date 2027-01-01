@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router";
+import { message } from "antd";
 import type { ReactNode } from "react";
 import i18n from "../i18n";
 import enTranslation from "../../public/locales/en/translation.json";
@@ -178,6 +179,52 @@ describe("ProfilePage", () => {
 
     expect(await screen.findByText("T-1")).toBeInTheDocument();
     expect(screen.queryByText("No bookmarks yet")).not.toBeInTheDocument();
+  });
+
+  it("退回前一页后又有了新收藏：点第 2 页能打开，不被旧缓存弹回", async () => {
+    useAuthStore.setState({ token: "token", user: { ...READER } });
+    let items = Array.from({ length: 21 }, (_, i) => bookmark(i + 1));
+    vi.mocked(getBookmarks).mockImplementation(async (page = 1) =>
+      ({ total: items.length, page, size: 20, items: items.slice((page - 1) * 20, page * 20) }) as unknown as Bookmarks);
+    vi.mocked(removeBookmark).mockImplementation(async (textId: number) => {
+      items = items.filter((i) => i.text_id !== textId);
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderPage(<ProfilePage />, "/profile?tab=bookmarks", client);
+
+    await screen.findByText("T-1");
+    fireEvent.click(screen.getByTitle("2"));
+    const row = (await screen.findByText("T-21")).closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: /Delete/ }));
+    const popup = (await screen.findByText("Remove this bookmark?")).closest<HTMLElement>(".ant-popover")!;
+    fireEvent.click(within(popup).getByRole("button", { name: "Delete" }));
+    await screen.findByText("T-1");
+
+    items = [...items, bookmark(22)];
+    await act(async () => { await client.invalidateQueries({ queryKey: ["bookmarks"] }); });
+    fireEvent.click(await screen.findByTitle("2"));
+    expect(await screen.findByText("T-22")).toBeInTheDocument();
+  });
+
+  it("已在别处取消的收藏（404）不报失败", async () => {
+    useAuthStore.setState({ token: "token", user: { ...READER } });
+    let items = [bookmark(1)];
+    vi.mocked(getBookmarks).mockImplementation(async () =>
+      ({ total: items.length, page: 1, size: 20, items }) as unknown as Bookmarks);
+    vi.mocked(removeBookmark).mockImplementation(async () => {
+      items = [];
+      throw Object.assign(new Error("404"), { isAxiosError: true, response: { status: 404 } });
+    });
+    const failed = vi.spyOn(message, "error");
+    renderPage(<ProfilePage />, "/profile?tab=bookmarks");
+
+    const row = (await screen.findByText("T-1")).closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: /Delete/ }));
+    const popup = (await screen.findByText("Remove this bookmark?")).closest<HTMLElement>(".ant-popover")!;
+    fireEvent.click(within(popup).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText("No bookmarks yet")).toBeInTheDocument();
+    expect(failed).not.toHaveBeenCalled();
+    failed.mockRestore();
   });
 
   // ── BYOK 说明里的额度数字 ─────────────────────────────────────────

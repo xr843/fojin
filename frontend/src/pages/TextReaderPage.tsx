@@ -743,6 +743,7 @@ export default function TextReaderPage() {
         message.success(t("reader.bookmark.added"));
       }
       queryClient.invalidateQueries({ queryKey: ["bookmark", textId] });
+      queryClient.invalidateQueries({ queryKey: ["bookmarks"] });
     } catch {
       message.error(t("reader.bookmark.failed"));
     } finally {

@@ -226,14 +226,15 @@ export default function ProfilePage() {
     }
   };
 
-  const { data: bookmarksData, isLoading: bmLoading } = useQuery({
+  const { data: bookmarksData, isLoading: bmLoading, isFetching: bmFetching } = useQuery({
     queryKey: ["bookmarks", bmPage],
     queryFn: () => getBookmarks(bmPage),
     enabled: !!user,
   });
   // 删掉最后一页仅剩的一条后退回还有内容的那一页，否则会误显示「暂无收藏」。
+  // 取数途中不判：手上可能是旧缓存，按旧总数会把刚点开的新一页弹回去。
   const bmLastPage = Math.max(1, Math.ceil((bookmarksData?.total ?? 0) / 20));
-  if (bookmarksData && bmPage > bmLastPage) setBmPage(bmLastPage);
+  if (bookmarksData && !bmFetching && bmPage > bmLastPage) setBmPage(bmLastPage);
 
   const { data: historyData, isLoading: histLoading } = useQuery({
     queryKey: ["history", histPage],
