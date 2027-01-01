@@ -2872,3 +2872,54 @@ describe("输入框草稿（2026-11-29 读者反馈：手机写长问题时页�
     await waitFor(() => expect(second.container.querySelector("textarea")!.value).toBe(draft));
   });
 });
+
+// 2027-01-01：chatRecovery 的单元测试管不到「页面有没有把被替换回答的编号带下去」——
+// 删掉 handleSendMessage 里那一处传参，其它用例全绿。这里从页面走一遍。
+describe("重新生成断流后的找回（页面接线）", () => {
+  const Q = "「三毒」指的是哪三种毒？";
+
+  it("库里还是被替换的那条旧回答时，不显示「已找回」、也不把旧回答放回来", async () => {
+    const cbs: Parameters<typeof sendChatMessageStream>[3][] = [];
+    vi.mocked(sendChatMessageStream).mockImplementation(async (_m, _s, _mid, callbacks) => {
+      cbs.push(callbacks);
+    });
+    const now = new Date().toISOString();
+    // 重新生成是「新答案写完才删旧的」：新答案落库前，库里一直是这一对（问题相同、时间在容差内）
+    vi.mocked(getChatSessionMessages).mockResolvedValue({
+      total: 2,
+      page: 1,
+      size: 50,
+      messages: [
+        { id: 501, role: "user", content: Q, sources: null, created_at: now },
+        { id: 502, role: "assistant", content: "旧回答：贪嗔痴。", sources: null, created_at: now },
+      ],
+    } as never);
+    const { container } = await renderEmpty();
+    fireEvent.click(container.querySelector(".chat-hero-card")!);
+    await waitFor(() => expect(cbs.length).toBe(1));
+    // 第一次回答正常收完：会话 77、真实消息编号 502
+    act(() => {
+      cbs[0].onSessionId(77);
+      cbs[0].onToken("旧回答：贪嗔痴。");
+      cbs[0].onMessageId!(502);
+      cbs[0].onDone();
+    });
+    await waitFor(() => expect(document.querySelector(".anticon-redo")).toBeTruthy());
+    vi.mocked(getChatSessionMessages).mockClear();
+    vi.mocked(message.success).mockClear();
+
+    fireEvent.click(document.querySelector(".anticon-redo")!.closest("button")!);
+    await waitFor(() => expect(cbs.length).toBe(2));
+    expect(vi.mocked(sendChatMessageStream).mock.calls[1][4]).toMatchObject({ regenerate: true });
+    act(() => {
+      cbs[1].onError("网络错误，请稍后重试", "network");
+      cbs[1].onDone();
+    });
+
+    // 已经回库查过一次了，查到的是旧的那对
+    await waitFor(() => expect(vi.mocked(getChatSessionMessages)).toHaveBeenCalledWith(77, 1, 50));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(vi.mocked(message.success)).not.toHaveBeenCalled();
+    expect(screen.queryByText(/旧回答：贪嗔痴/)).toBeNull();
+  });
+});
