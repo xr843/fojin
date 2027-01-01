@@ -25,6 +25,12 @@ export interface RecoveryQuery {
   sessionId: number | null;
   /** 发送时刻（epoch ms） */
   startedAt: number;
+  /**
+   * 「重新生成 / 详细回答」要替换掉的那条旧回答的编号（chat_messages.id）。
+   * 后端是新答案写完才删旧的那对，所以新答案落库之前，库里还是这条旧回答——问题一字不差、
+   * 时间也常在容差之内（看完回答一两分钟内就点重答）。不排除它，旧回答会被当成「已找回」。
+   */
+  replacedAnswerId?: number | null;
 }
 
 export interface RecoveryOptions {
@@ -44,8 +50,16 @@ function createdAtMs(s: string | undefined): number {
   return Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : `${s}Z`);
 }
 
-/** 在一组按时间正序的消息里，找「这个问题」在 since 之后的那一轮回答。 */
-export function findAnswerInMessages(messages: ChatMessageItem[], question: string, since: number): boolean {
+/**
+ * 在一组按时间正序的消息里，找「这个问题」在 since 之后的那一轮回答。
+ * replacedAnswerId：正被重新生成替换的旧回答，见 RecoveryQuery。
+ */
+export function findAnswerInMessages(
+  messages: ChatMessageItem[],
+  question: string,
+  since: number,
+  replacedAnswerId?: number | null,
+): boolean {
   const q = question.trim();
   for (let i = messages.length - 2; i >= 0; i--) {
     const m = messages[i];
@@ -53,6 +67,7 @@ export function findAnswerInMessages(messages: ChatMessageItem[], question: stri
     const t = createdAtMs(m.created_at);
     if (Number.isFinite(t) && t < since) return false; // 更早的同一句问题，不算
     const next = messages[i + 1];
+    if (replacedAnswerId != null && next.id === replacedAnswerId) return false; // 还是旧的那条，新答案没落库
     return next.role === "assistant" && next.content.trim().length > 0;
   }
   return false;
@@ -78,7 +93,7 @@ export async function findSavedAnswer(
       }
       if (sessionId != null) {
         const messages = await deps.getLatestMessages(sessionId);
-        if (findAnswerInMessages(messages, query.question, since)) return sessionId;
+        if (findAnswerInMessages(messages, query.question, since, query.replacedAnswerId)) return sessionId;
       }
     } catch {
       // 网络还没恢复就继续等，直到截止
