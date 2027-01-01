@@ -374,7 +374,12 @@ if $backend_changed; then
   # backend2 (never two concurrent `alembic upgrade head`). force-recreate
   # also reloads bind-mounted code, covering the code-only-change case.
   log "Rolling-restart backend replicas (zero-downtime) ..."
+  # 重启一个副本会杀掉它手上正在生成的回答（容器停止只给 10 秒收尾，一条回答要写 1–3 分钟）。
+  # 所以每个副本重启前先等它手上的回答写完；等的时候它照常服务。脚本永远以 0 退出（有上限、
+  # 查不到就不等），`|| true` 只是再保一层：等待出任何岔子都不许让部署失败。
+  bash "$REPO_DIR/deploy/wait-streams-idle.sh" fojin-backend || true
   docker compose up -d --no-deps --force-recreate --wait backend
+  bash "$REPO_DIR/deploy/wait-streams-idle.sh" fojin-backend2 || true
   docker compose up -d --no-deps --force-recreate --wait backend2
   echo "$NEW_REV" > "$BACKEND_RESTART_MARKER"
 else
