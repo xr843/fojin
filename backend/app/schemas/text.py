@@ -88,6 +88,8 @@ class JuanContentResponse(BaseModel):
     # TextResponseBase.canon — derived from cbeta_id prefix.
     canon: str | None = None
     canon_label: str | None = None
+    # 正文取自 CBETA 哪一版（"2025.R3"）；非 CBETA 来源为 null。
+    cbeta_release: str | None = None
 
 
 class RelatedTranslation(BaseModel):

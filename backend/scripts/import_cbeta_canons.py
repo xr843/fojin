@@ -15,10 +15,10 @@
 进度按经记在 data/checkpoints/import_cbeta_canons.done（每行一个经号），中断后重跑自动跳过已完成的。
 
 用法（生产务必在一次性容器里跑，别 exec 进在线容器——导入峰值约 770MB，在线容器上限 1GB）：
-    python scripts/import_cbeta_canons.py --xml-dir /data/xml-p5-r2 --plan            # 只列清单，不写库
-    python scripts/import_cbeta_canons.py --xml-dir /data/xml-p5-r2 --limit 10         # 试导 10 部
-    python scripts/import_cbeta_canons.py --xml-dir /data/xml-p5-r2 --collections J,B
-    python scripts/import_cbeta_canons.py --xml-dir /data/xml-p5-r2                    # 全部
+    python scripts/import_cbeta_canons.py --release 2026.R2 --xml-dir /data/xml-p5-r2 --plan            # 只列清单，不写库
+    python scripts/import_cbeta_canons.py --release 2026.R2 --xml-dir /data/xml-p5-r2 --limit 10         # 试导 10 部
+    python scripts/import_cbeta_canons.py --release 2026.R2 --xml-dir /data/xml-p5-r2 --collections J,B
+    python scripts/import_cbeta_canons.py --release 2026.R2 --xml-dir /data/xml-p5-r2                    # 全部
 """
 
 import argparse
@@ -141,6 +141,7 @@ async def insert_catalog(session_factory, es, records: list[dict]) -> dict[str, 
 async def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--xml-dir", required=True)
+    ap.add_argument("--release", type=import_content.cbeta_release, required=True, help="这份 XML 是 CBETA 哪一版，如 2026.R3")
     ap.add_argument("--collections", default=",".join(COLLECTIONS))
     ap.add_argument("--limit", type=int, default=0, help="最多导入几部（试导用）")
     ap.add_argument("--plan", action="store_true", help="只列清单，不写库")
@@ -183,7 +184,9 @@ async def main() -> None:
                 break
             async with session_factory() as session:
                 bt = await session.get(BuddhistText, ids[rec["cbeta_id"]])
-                n = await import_content.import_work(session, es, bt, args.xml_dir, gaiji_normalizer=normalizer)
+                n = await import_content.import_work(
+                    session, es, bt, args.xml_dir, gaiji_normalizer=normalizer, release=args.release
+                )
                 await session.commit()
                 await session.refresh(bt)
                 counts = await import_apparatus.import_work(session, bt, args.xml_dir)

@@ -61,9 +61,9 @@ docker compose up -d         # 数据库迁移自动执行
 # CBETA 经目导入
 docker exec fojin-backend python scripts/import_catalog.py
 
-# CBETA 大正藏（T）、卍续藏（X）全文（需 xml-p5 仓库）
-docker exec fojin-backend python scripts/import_content.py --collection T --xml-dir /data/xml-p5
-docker exec fojin-backend python scripts/import_content.py --collection X --xml-dir /data/xml-p5
+# CBETA 大正藏（T）、卍续藏（X）全文（需 xml-p5 仓库；--release 写所用的 CBETA 版本，即标签 2026R3 → 2026.R3）
+docker exec fojin-backend python scripts/import_content.py --release 2026.R3 --collection T --xml-dir /data/xml-p5
+docker exec fojin-backend python scripts/import_content.py --release 2026.R3 --collection X --xml-dir /data/xml-p5
 
 # 校勘与页栏行锚点（逐行引用要用）
 docker exec fojin-backend python scripts/import_apparatus.py --collection T --xml-dir /data/xml-p5
@@ -71,8 +71,8 @@ docker exec fojin-backend python scripts/import_apparatus.py --collection X --xm
 
 # CBETA 其余各藏（嘉兴藏、补编、藏外……）——只增不改，自动跳过著作权受限的四套，
 # 磁盘到 86% 自动停、可断点续跑。先用 --plan 看清单
-docker exec fojin-backend python scripts/import_cbeta_canons.py --xml-dir /data/xml-p5 --plan
-docker exec fojin-backend python scripts/import_cbeta_canons.py --xml-dir /data/xml-p5
+docker exec fojin-backend python scripts/import_cbeta_canons.py --release 2026.R3 --xml-dir /data/xml-p5 --plan
+docker exec fojin-backend python scripts/import_cbeta_canons.py --release 2026.R3 --xml-dir /data/xml-p5
 
 # 生成 embedding（支持增量）
 docker exec fojin-backend python -m scripts.archive.misc.generate_embeddings --source cbeta

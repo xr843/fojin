@@ -118,6 +118,7 @@ async def get_juan_content(
         next_juan=next_juan,
         canon=canon,
         canon_label=canon_label_zh(canon),
+        cbeta_release=bt.cbeta_release,
     )
 
 
