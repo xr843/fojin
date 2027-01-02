@@ -57,7 +57,7 @@ Buddhist texts are scattered across hundreds of databases worldwide — CBETA, S
 | Track source updates | **Activity Feed** — real-time updates from 660+ data sources |
 | Explore history visually | **Timeline & Dashboard** — dynasty charts, translation trends, category analytics |
 | Save and organize | **Collections, bookmarks, annotations, personal excerpts** (select a passage, keep it with a note) |
-| Cite in research | **CBETA-standard line citations** (`(CBETA, T08, no. 235, p. 749a9-10)`) for every CBETA collection on FoJin, plus BibTeX / RIS / APA export |
+| Cite in research | **CBETA-standard line citations** (`(CBETA 2025.R3, T08, no. 235, p. 749a9-10)`) for every CBETA collection on FoJin, plus BibTeX / RIS / APA export |
 
 ## Quick Start
 
@@ -151,7 +151,7 @@ Read 10,000+ Buddhist texts with 25,000+ volumes of full content online. CBETA-s
 
 **The whole redistributable CBETA canon.** Besides the Taishō (T) and Xuzangjing (X), FoJin carries the other CBETA collections from release 2026.R2 — 嘉興藏 Jiaxing, 大藏經補編, 藏外佛教文獻, 漢譯南傳大藏經, 國圖善本, the temple gazetteers, the Northern-Dynasties stone inscriptions and the historical canons (趙城金藏, 高麗藏, 永樂北藏, 乾隆藏 …): 1,108 more works, 66M characters, about 4,700 CBETA works in all. Collections whose copyright is not covered by CBETA's CC licence (印順, 太虛, 呂澂, 演培) are deliberately left out — see [NOTICE](NOTICE).
 
-**Cite to the line.** Every CBETA collection on FoJin supports CBETA-standard page/column/line references: show line heads or the original line breaks, copy a citation such as `(CBETA, T08, no. 235, p. 749a9-10)` from a selection, open a table of contents, or paste a line head (`T08n0235_p0749a05`) into search to jump straight to that line.
+**Cite to the line.** Every CBETA collection on FoJin supports CBETA-standard page/column/line references: show line heads or the original line breaks, copy a citation such as `(CBETA 2025.R3, T08, no. 235, p. 749a9-10)` from a selection, open a table of contents, or paste a line head (`T08n0235_p0749a05`) into search to jump straight to that line.
 
 **Personal excerpts.** Select a passage to keep it — with an optional note — highlighted in the text and collected in your profile.
 

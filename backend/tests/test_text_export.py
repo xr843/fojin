@@ -171,6 +171,7 @@ def _bt(**kw):
     m.dynasty = kw.get("dynasty", "後秦")
     m.lang = kw.get("lang", "lzh")
     m.source_id = kw.get("source_id")
+    m.cbeta_release = kw.get("cbeta_release", "2025.R3")
     return m
 
 
@@ -199,6 +200,7 @@ async def test_build_export_doc_all_juans():
     assert doc is not None
     assert doc.title == "佛說長阿含經"
     assert doc.cbeta_id == "T0001"
+    assert doc.cbeta_release == "2025.R3"
     assert [j.juan_num for j in doc.juans] == [1, 2]
     # blank lines dropped, real lines kept
     assert doc.juans[0].lines == ["如是我聞。", "一時佛在。"]

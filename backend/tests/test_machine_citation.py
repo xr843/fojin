@@ -147,3 +147,24 @@ def test_enrich_verdict_locates_first_matches_only(monkeypatch):
     assert len(calls) == mca.MAX_LOCATED_MATCHES
     assert all(m.license == "CC BY-NC-SA 3.0 TW" for m in out.matches)
     assert out.matches[4].citation is None
+
+
+async def test_cite_response_names_the_stored_release(monkeypatch):
+    """/api/citations/cite：版本号取自库里那部经，不是参数。"""
+
+    async def fake_id(db, cbeta_id):
+        return 15
+
+    async def fake_juan(db, text_id, line_ref, nearest):
+        return 14
+
+    async def fake_meta(db, text_id):
+        m = _Meta()
+        m.cbeta_id = "T0374"
+        return m
+
+    monkeypatch.setattr(mca, "get_text_id_by_cbeta", fake_id)
+    monkeypatch.setattr(mca, "juan_for_line", fake_juan)
+    monkeypatch.setattr(mca, "_text_meta", fake_meta)
+    out = await mca.build_cite_response(None, urn=None, ref="T12n0374_p0450a12", quote=None)
+    assert out["plain"] == "《大般涅槃經》卷14(CBETA 2025.R3, T12, no. 374, p. 450a12)"
