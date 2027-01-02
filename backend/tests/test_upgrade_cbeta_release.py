@@ -99,6 +99,9 @@ def test_locate_chunk_tolerates_old_private_use_glyphs():
     chunk = "上堂。舉野狐話曰不落不昧誣人之罪\U000f141f不昧不落無繩自縛可憐柳絮隨春風自西自東"
     at = locate_chunk(old, chunk, 0, _flat(old))
     assert at and old[slice(*at)] == old[: old.index("，僧")]
+    agama = "諸比丘聞佛所說歡喜奉行（三二五）如是我聞一時佛住舍衛國祇樹給孤獨園"
+    at = locate_chunk(agama, agama.replace("（三二五）", "\n325（三二五）"), 0, _flat(agama))
+    assert at and agama[slice(*at)] == agama
     other = "上堂舉野狐話曰不落不昧" + "甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳" + "可憐柳絮隨春風自西自東"
     assert locate_chunk(old, other, 0, _flat(old)) is None
 
@@ -110,6 +113,10 @@ def test_locate_chunk_does_not_take_a_near_twin():
 
     old = para("色") + para("受")
     assert locate_chunk(old, para("觸"), 0, _flat(old)) is None
+    # 整段很长、只有几个字不同，也不能配（按相似度会放行）
+    long = "".join(chr(0x5000 + i) for i in range(400))
+    old = long + para("色")
+    assert locate_chunk(old, long + para("觸"), 0, _flat(old)) is None
 
 
 def test_plan_work():

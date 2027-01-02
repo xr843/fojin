@@ -53,7 +53,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.config import settings
 from app.core.elasticsearch import CONTENT_INDEX_NAME, init_es
-from app.core.xml_parser import find_all_xml_files, gaiji_ready, is_front_matter, parse_tei_xml, punctuation_type
+from app.core.xml_parser import (
+    find_all_xml_files,
+    gaiji_ready,
+    is_front_matter,
+    parse_prefaces,
+    parse_tei_apparatus,
+    parse_tei_xml,
+    punctuation_type,
+)
 from app.models.text import BuddhistText
 from app.services.embedding import generate_embeddings_batch
 from app.services.gaiji import build_normalizer
@@ -61,7 +69,6 @@ from app.services.gaiji import build_normalizer
 # 一卷里增删改的字超过这个比例（且超过这个字数）就当「可能不是同一份底本」，整部跳过，人看过再放行
 MAX_CHANGED_RATIO = 0.05
 MAX_CHANGED_CHARS = 60
-MIN_LOCATE_RATIO = 0.97  # 容错定位：低于这个相似度不认（般若类经文相邻几段只差一两个字）
 EMBED_BATCH = 20
 PROBE = 12  # 容错定位时，两头各取这么多字去找
 
@@ -71,6 +78,11 @@ _OPENING = {"Ps", "Pi"}  # 「『《（ 之类：跟着后面的字走
 def is_text(ch: str) -> bool:
     """算「字」的字符：不含标点、空白、线框符号。私用区（缺字）算字。"""
     return ch.isalnum() or unicodedata.category(ch) == "Co"
+
+
+def is_glyph_code(ch: str) -> bool:
+    """缺字的私用区编码。"""
+    return unicodedata.category(ch) == "Co"
 
 
 class OffsetMap:
@@ -187,8 +199,14 @@ def locate_chunk(old: str, chunk: str, expected: int, flat: tuple[str, list[int]
     s, e = max(0, head[0] - head[1]), min(len(text), tail[0] + len(needle) - tail[1])
     if not 0.9 * len(needle) <= e - s <= 1.1 * len(needle):
         return None
-    if SequenceMatcher(None, needle, text[s:e], autojunk=False).ratio() < MIN_LOCATE_RATIO:
-        return None
+    # 只容许两种不同：缺字编码换成了字；旧片段里混进的阿拉伯编号（阿含经「325（三二五）」）已去掉。
+    # 般若类经文相邻几段只差一两个字，按相似度放行会配错段
+    for tag, i1, i2, j1, j2 in SequenceMatcher(None, needle, text[s:e], autojunk=False).get_opcodes():
+        gone = needle[i1:i2]
+        glyph = len(gone) <= 3 and j2 - j1 <= 4 and any(map(is_glyph_code, gone))
+        number = j1 == j2 and gone.isascii() and gone.isdigit()
+        if tag != "equal" and not (glyph or number):
+            return None
     return origin[s], origin[e - 1] + 1
 
 
@@ -211,7 +229,7 @@ def plan_work(stored: dict[int, str], parsed: dict[int, str], allow: bool = Fals
     for jn in sorted(stored):
         if stored[jn] == parsed[jn]:
             continue
-        if parsed[jn].count("□") > stored[jn].count("□") and not allow:
+        if parsed[jn].count("□") > stored[jn].count("□"):  # --allow 也不放行
             return WorkPlan("skip", f"卷 {jn} 的「□」比库里多（缺字表不全？）")
         m = OffsetMap(stored[jn], parsed[jn])
         if not allow and m.changed > MAX_CHANGED_CHARS and m.changed > MAX_CHANGED_RATIO * max(1, len(stored[jn])):
@@ -284,6 +302,7 @@ async def move_pairs(session: AsyncSession, text_id: int, jn: int, m: OffsetMap,
         for i, s, e, idx in rows:
             if idx in chunks and not same_words(m.old[s:e], chunks[idx]):
                 tally["⚠️ 对读位置原本就对不上，没动"] += 1
+                print(f"  没动 alignment_pairs id={i} {side}（text {text_id} 卷 {jn}）", flush=True)
                 continue
             ns, ne = m.span(s, e)
             params.append({"i": i, "s": ns, "e": ne})
@@ -305,6 +324,7 @@ async def move_pairs(session: AsyncSession, text_id: int, jn: int, m: OffsetMap,
         for i, s, e, sent in rows:
             if bare(m.old[s:e]) != bare(sent):
                 tally["⚠️ 逐句对读位置原本就对不上，没动"] += 1
+                print(f"  没动 sentence_alignments id={i} {side}（text {text_id} 卷 {jn}）", flush=True)
                 continue
             ns, ne = m.span(s, e)
             params.append({"i": i, "s": ns, "e": ne, "x": m.new[ns:ne]})
@@ -352,6 +372,45 @@ async def move_annotations_and_audio(session: AsyncSession, text_id: int, jn: in
         if not m.same_text:
             tally["⚠️ 有录音的卷用字变了"] += 1
         tally["读诵时间点挪位置"] += len(params)
+
+
+async def derived_is_current(session: AsyncSession, text_id: int, files: list, stored: dict[int, str]) -> bool:
+    """正文没变的经：库里的行号、校勘、夹注、序文是否已与这一版 XML 相同。"""
+
+    async def rows(q: str) -> list[tuple]:
+        return [tuple(r) for r in (await session.execute(sql(q), {"t": text_id})).all()]
+
+    lines: dict[tuple, int] = {}
+    apps: dict[tuple, tuple] = {}
+    for f in files:
+        data = parse_tei_apparatus(f)
+        for la in data["line_anchors"]:
+            lines.setdefault((la["juan_num"], la["line"]), la["offset"])
+        for e in data["entries"]:
+            if e["juan_num"] is not None:
+                readings = sorted((r["reading"] or "", tuple(r["witnesses"] or ())) for r in e["readings"])
+                apps.setdefault((e["juan_num"], e["app_n"]), (e["lemma"] or "", readings))
+    have = {(j, ref): o for j, ref, o in await rows(
+        "SELECT juan_num, line_ref, char_offset FROM text_line_anchors WHERE text_id=:t")}  # fmt: skip
+    if have != lines:
+        return False
+    db_apps = {(j, n): (lemma or "", []) for j, n, lemma in await rows(
+        "SELECT juan_num, app_n, lemma FROM text_apparatus WHERE text_id=:t")}  # fmt: skip
+    for j, n, reading, wit in await rows(
+        """SELECT a.juan_num, a.app_n, r.reading, r.witnesses FROM apparatus_reading r
+           JOIN text_apparatus a ON a.id = r.apparatus_id WHERE a.text_id=:t"""
+    ):
+        db_apps[(j, n)][1].append((reading or "", tuple(wit or ())))
+    if {k: (v[0], sorted(v[1])) for k, v in db_apps.items()} != apps:
+        return False
+
+    notes = import_inline_notes.notes_for_work(files, stored)[0]
+    want = sorted((jn, n["offset"], i, n["text"]) for jn, ns in notes.items() for i, n in enumerate(ns))
+    if sorted(await rows("SELECT juan_num, char_offset, seq, content FROM text_inline_notes WHERE text_id=:t")) != want:
+        return False
+    prefaces, _ = import_prefaces.choose([p for f in files for p in parse_prefaces(f)], stored)
+    want = [(i, p["juan_num"], p["title"][:200], p["content"]) for i, p in enumerate(prefaces)]
+    return sorted(await rows("SELECT seq, juan_num, title, content FROM text_prefaces WHERE text_id=:t")) == want
 
 
 async def rewrite_derived(factory, es, bt_id: int, xml_dir: str, tally: Counter) -> None:
@@ -417,11 +476,17 @@ async def upgrade_work(factory, es, bt_id: int, args, normalizer, tally: Counter
             return plan.status
 
         if plan.status == "same":
-            resumed = bt.cbeta_release == args.release  # 正文已是这一版：上次可能断在后半截，补做
+            # 夹注、校勘等可能变了而正文没变；也可能是上次断在后半截。逐项比对，有差别（或已是这一版、
+            # 说明是重跑，检索字段是否写过无从得知）才重写——全库重写一遍是 1,100 多万条行号。
+            rerun = bt.cbeta_release == args.release
+            rewrite = rerun or not await derived_is_current(session, bt_id, files, stored)
+            tally["正文未变、校勘夹注等有更新"] += rewrite and not rerun
+            # 版本号先写：重写中途断了，重跑时认得出是 rerun，会整套再做一遍
             bt.cbeta_release, bt.cbeta_punctuation = args.release, punctuation_type(files)
             await session.commit()
+            if not rewrite:
+                return plan.status
         else:
-            resumed = True
             chunks = {jn: await plan_chunks(session, bt_id, jn, m, tally) for jn, m in plan.maps.items()}
             await session.rollback()  # 等上游算向量时不占着事务
             updates = [u for c in chunks.values() for u in c.updates]
@@ -447,8 +512,7 @@ async def upgrade_work(factory, es, bt_id: int, args, normalizer, tally: Counter
             await session.commit()
             tally["片段换文字"] += len(updates)
             tally["片段重算向量"] += len(todo)
-    if resumed:
-        await rewrite_derived(factory, es, bt_id, args.xml_dir, tally)
+    await rewrite_derived(factory, es, bt_id, args.xml_dir, tally)
     return plan.status
 
 
