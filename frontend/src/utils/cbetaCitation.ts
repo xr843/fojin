@@ -41,7 +41,7 @@ export function stemFor(stems: CbetaStems | null | undefined, cbetaId: string, j
 
 /** T08n0235 → { collection: "T", volume: "T08", no: "235" }；T02n0128a → no "128a"；B00na001 → no "a1"。 */
 export function parseStem(stem: string): { collection: string; volume: string; no: string } | null {
-  const m = /^([A-Z]+)(\d+)n([A-Za-z]?)(\d+)([a-z]?)$/.exec(stem);
+  const m = /^([A-Z]+)(\d+)n([A-Za-z]?)(\d+)([a-zA-Z]?)$/.exec(stem);
   if (!m) return null;
   const [, coll, vol, prefix, num, suffix] = m;
   return { collection: coll, volume: `${coll}${vol}`, no: `${prefix}${String(Number(num))}${suffix}` };
@@ -122,12 +122,12 @@ export function formatCbetaCitation(c: CitationInput): string {
  */
 export function parseCbetaLocator(input: string): { cbetaId: string; ref: string } | null {
   const s = input.trim();
-  const lh = /^([A-Z]+)\d+n([A-Za-z]?)(\d+)([a-z]?)_?p(\d{4})([a-z])(\d{2})$/.exec(s);
+  const lh = /^([A-Z]+)\d+n([A-Za-z]?)(\d+)([a-zA-Z]?)_?p(\d{4})([a-z])(\d{2})$/.exec(s);
   if (lh) {
     const [, coll, pre, num, suf, page, col, line] = lh;
     return { cbetaId: `${coll}${pre}${num.padStart(pre ? 3 : 4, "0")}${suf}`, ref: `${page}${col}${line}` };
   }
-  const bib = /\b([A-Z]+)\d+,\s*no\.\s*([A-Z]?)(\d+)([a-z]?),\s*pp?\.\s*(\d{1,4})([a-z])(\d{1,2})/.exec(s);
+  const bib = /\b([A-Z]+)\d+,\s*no\.\s*([A-Z]?)(\d+)([a-zA-Z]?),\s*pp?\.\s*(\d{1,4})([a-z])(\d{1,2})/.exec(s);
   if (bib) {
     const [, coll, pre, num, suf, page, col, line] = bib;
     return {

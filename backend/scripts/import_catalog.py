@@ -48,7 +48,7 @@ TEI_NS = "http://www.tei-c.org/ns/1.0"
 
 def _extract_work_id_from_filename(filename: str) -> str | None:
     """Extract CBETA work ID from XML filename. e.g. T01n0001.xml -> T0001, B00na001.xml -> Ba001"""
-    m = re.match(r"^([A-Z]+)\d+n([A-Za-z]?\d+[a-z]?)(?:_\d+)?\.xml$", filename)
+    m = re.match(r"^([A-Z]+)\d+n([A-Za-z]?\d+[a-zA-Z]?)(?:_\d+)?\.xml$", filename)
     if not m:
         return None
     prefix = m.group(1)
@@ -74,7 +74,7 @@ def _parse_xml_header(xml_path: Path) -> dict | None:
     title = None
     for t in header.findall(".//tei:titleStmt/tei:title", ns):
         if t.get("level") == "m" and t.get("{http://www.w3.org/XML/1998/namespace}lang") == "zh-Hant":
-            title = t.text
+            title = "".join(t.itertext()).strip()  # 题名里有缺字 <g> 时 .text 只到缺字为止
             break
     if not title:
         # Fallback: any title with zh-Hant
@@ -82,7 +82,7 @@ def _parse_xml_header(xml_path: Path) -> dict | None:
             if t.get("{http://www.w3.org/XML/1998/namespace}lang") == "zh-Hant" and t.text:
                 # Extract title after "No. XXX " pattern
                 text = t.text
-                m = re.search(r"No\.\s*\d+[a-z]?\s+(.+)", text)
+                m = re.search(r"No\.\s*\d+[a-zA-Z]?\s+(.+)", text)
                 if m:
                     title = m.group(1)
                     break

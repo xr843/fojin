@@ -34,6 +34,8 @@ def test_stem_and_line_parsing():
     assert stem_for("T0374", 14) == "T12n0374"
     assert parse_stem("T12n0374") == ("T12", "374")
     assert parse_stem("T02n0128a") == ("T02", "128a")
+    assert parse_stem(stem_for("T2012A", 1)) == ("T48", "2012A")
+    assert parse_line_head("T48n2012A_p0379c18") == ("T2012A", "0379c18")
     assert normalize_line_ref("p0450a12") == "0450a12"
     assert normalize_line_ref("0450a12") == "0450a12"
     assert normalize_line_ref("abc") is None

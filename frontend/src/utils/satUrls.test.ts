@@ -40,6 +40,12 @@ describe("SAT 链接", () => {
     expect(satLineUrl("T0220b", "0001a01")).toBe("https://21dzk.l.u-tokyo.ac.jp/SAT2018/T0220_.06.0001a01.html");
   });
 
+  it("大写后缀是大正藏自己的编号，链接里要带；册号照常算得出", () => {
+    expect(satLineUrl("T2012A", "0379c18")).toBe("https://21dzk.l.u-tokyo.ac.jp/SAT2018/T2012A_.48.0379c18.html");
+    expect(satTextUrl("T1998B")).toBe("https://21dzk.l.u-tokyo.ac.jp/SAT2018/T1998B.html");
+    expect(satTextUrl("T0128a")).toBe("https://21dzk.l.u-tokyo.ac.jp/SAT2018/T0128.html");
+  });
+
   it("经页面不用会落到 SAT 首页的 master30.php", () => {
     expect(satTextUrl("T0235")).toBe("https://21dzk.l.u-tokyo.ac.jp/SAT2018/T0235.html");
     expect(satTextUrl("T0235")).not.toContain("master30");
