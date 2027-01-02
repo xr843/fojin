@@ -60,6 +60,10 @@ TRANSLATOR_DYNASTIES = {
     "清": "清",
     "民國": "民國",
     "後魏": "北朝",
+    "元魏": "北朝",  # 没有这条会被当成「元」朝的「魏 菩提流支」
+    "東魏": "北朝",
+    "高麗": "高麗",
+    "新羅": "新羅",
     "日本": "日本",
 }
 
@@ -77,11 +81,11 @@ def parse_dynasty_translator(byline: str) -> tuple[str | None, str | None]:
         if byline.startswith(dynasty_key):
             dynasty = TRANSLATOR_DYNASTIES[dynasty_key]
             translator = byline[len(dynasty_key):].strip()
-            if translator.endswith("譯"):
+            if translator.endswith("譯") and translator != "失譯":
                 translator = translator[:-1].strip()
             return dynasty, translator if translator else None
 
     translator = byline
-    if translator.endswith("譯"):
+    if translator.endswith("譯") and translator != "失譯":
         translator = translator[:-1].strip()
     return None, translator if translator else None

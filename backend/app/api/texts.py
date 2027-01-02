@@ -30,16 +30,16 @@ from app.services.text import (
     browse_taisho,
     get_text_by_id,
     get_text_count,
-    get_text_id_by_cbeta,
+    resolve_typed_cbeta_id,
 )
 from app.services.text_export import FORMATS as EXPORT_FORMATS
 from app.services.text_export import build_export_doc, render
 
 router = APIRouter(tags=["texts"])
 
-# CBETA-style identifier: prefix letter (T/X/J/B/P/C) + 1-4 digits + optional lowercase suffix.
-# 例：T0278、X0235a、J1510b。Web search 直跳走这个正则即可。
-_CBETA_ID_RE = re.compile(r"^[TXJBPC]\d{1,4}[a-z]?$")
+# CBETA-style identifier: prefix letter (T/X/J/B/P/C) + 1-4 digits + optional letter suffix.
+# 例：T0278、T0128a、T2012A。大小写不论，由 resolve_typed_cbeta_id 认。Web search 直跳走这个正则即可。
+_CBETA_ID_RE = re.compile(r"^[TXJBPC]\d{1,4}[a-z]?$", re.IGNORECASE)
 
 
 @router.get("/texts/lookup-cbeta")
@@ -73,12 +73,13 @@ async def resolve_cbeta_id(
     """Resolve a CBETA ID (e.g. ``T0278``) to the canonical ``/texts/{id}`` URL.
 
     用户在搜索栏输入 CBETA 编号时直跳经文页，跳过结果列表。"""
-    cbeta_id = cbeta_id.strip().upper()
+    cbeta_id = cbeta_id.strip()
     if not _CBETA_ID_RE.match(cbeta_id):
         raise HTTPException(status_code=404, detail="Invalid CBETA ID format")
-    text_id = await get_text_id_by_cbeta(db, cbeta_id)
-    if text_id is None:
+    found = await resolve_typed_cbeta_id(db, cbeta_id)
+    if found is None:
         raise HTTPException(status_code=404, detail=f"CBETA ID {cbeta_id} not found")
+    text_id, cbeta_id = found
     return CbetaRedirectResponse(
         text_id=text_id,
         cbeta_id=cbeta_id,

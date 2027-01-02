@@ -47,7 +47,8 @@ def goryeo_k(cbeta_id: str | None) -> str | None:
     _load()
     if not cbeta_id:
         return None
-    k = _T2K.get(cbeta_id)
+    # the map writes every suffix in lower case; T1670A 那先比丘經 is listed as T1670a
+    k = _T2K.get(cbeta_id) or _T2K.get(cbeta_id[:1] + cbeta_id[1:].lower())
     if k is not None:
         return k
     base = _WITNESS_SUFFIX_RE.sub("", cbeta_id)
