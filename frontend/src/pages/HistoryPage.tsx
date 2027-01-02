@@ -389,9 +389,16 @@ export default function HistoryPage() {
     ro.observe(el);
     return () => ro.disconnect();
   }, [data]);
+  const seenScrollFull = useRef(scrollFull);
   useEffect(() => {
+    // 进全屏长卷时地图让位、长卷变宽：读者可能已经滚到别处，不要拽回选中的人
+    const entering = scrollFull && !seenScrollFull.current;
+    seenScrollFull.current = scrollFull;
+    if (entering) return;
     // 宽屏时页面右侧给人物卡让位（history-page--card），长卷不被挡；窄屏人物卡盖在上面，要扣掉
     if (selectedId) ensureVisible(selectedId, narrow);
+    // scrollFull 不进依赖：只用来认出「这次变宽是进全屏引起的」
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, ensureVisible, narrow, scrollW]);
   useEffect(() => {
     if (step && !selectedId) ensureVisible(step.id, false);
@@ -653,12 +660,15 @@ export default function HistoryPage() {
 
   // ---- 地图：随导览 / 选中的人 / 游标年份变 ----
   const dark = useEffectiveTheme() === "dark";
+  // 地图嵌在人物卡里（手机；全屏长卷没有侧栏地图）：只画这个人的行迹
+  const mapInCard = (phone || scrollFull) && !fullscreen && !!selected && !!journey;
   const [mapOpen, setMapOpen] = useState<boolean | null>(null);
   const showMap = mapOpen ?? !narrow;
   const mapModel = useMemo((): { points: MapPoint[]; edges: MapEdge[]; focus: Array<[number, number]>; caption: string } => {
     const people = data?.people ?? [];
     const ll = (v: { 0: number; 1: number }) => [v[0], v[1]] as [number, number];
-    if (tour) {
+    // 导览中打开人物卡：卡内地图要画行迹，画成导览路线会对不上站号
+    if (tour && !mapInCard) {
       const pts: MapPoint[] = [];
       const edges: MapEdge[] = [];
       tour.steps.forEach((st, i) => {
@@ -749,7 +759,7 @@ export default function HistoryPage() {
       focus: [],
       caption: t("history.map_base"),
     };
-  }, [data, tour, stepIdx, selected, journey, trackKind, activeStop, cursor, alive, shown, byId, L, t, playing, selEvent]);
+  }, [data, tour, stepIdx, mapInCard, selected, journey, trackKind, activeStop, cursor, alive, shown, byId, L, t, playing, selEvent]);
 
   // 找人：名单之外还搜译经长河的译师与大事；都没有时也要给一行回应（12-08 读者：输入后页面没变化）
   const options = useMemo(() => {
@@ -1423,7 +1433,7 @@ export default function HistoryPage() {
             mapSlot={
               // 手机上人物卡铺满全屏、长卷旁的地图默认收起，行迹「点一站在地图上看」看不到：卡片里嵌一张小地图（11-29 实测）
               // 全屏长卷没有侧栏地图，同样嵌在卡片里
-              (phone || scrollFull) && journey && !fullscreen ? (
+              mapInCard ? (
                 <div className="history-journey-map">
                   <Suspense fallback={<div className="history-loading"><Spin /></div>}>
                     <HistoryMap

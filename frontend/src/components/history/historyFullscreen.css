@@ -408,7 +408,8 @@ body:has(.history-fs, .history-page--scrollfs) .bottom-tabs-spacer {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+  /* 刘海屏横过来：左右让出安全区 */
+  padding: 8px max(12px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
   background: var(--fj-bg);
 }
 .history-page--scrollfs > * {
@@ -466,7 +467,7 @@ body:has(.history-fs, .history-page--scrollfs) .bottom-tabs-spacer {
   }
 }
 /* 手机：退出钮排在工具行第一个；弹层打开时搜索、导览、年份几行让位给长卷 */
-@media (max-width: 640px) {
+@media (max-width: 559px), (max-width: 640px) and (min-height: 601px) {
   .history-tools-row > .history-scrollfs-exit {
     order: -2;
     margin-left: 0;
@@ -488,40 +489,20 @@ body:has(.history-fs, .history-page--scrollfs) .bottom-tabs-spacer {
     display: none;
   }
 }
-/* 手机横过来看（高不足 500px）：工具栏压成一行横向滑，导览按钮让位；
-   导览 / 大事 / 译经长河面板改到右侧一栏，不占高度（否则长卷只剩表头） */
-@media (max-height: 500px) and (min-width: 641px) {
-  .history-page--scrollfs .history-tools {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
+/* 窗口矮（高不足 600px：手机横屏、小窗口）：导览 / 大事 / 译经长河面板改到右侧一栏，不占高度，
+   否则长卷只剩表头。选择器多写一层，盖过 history.css、bottom-tabs.css 里 ≤640px 的底部弹层 */
+@media (max-height: 600px) and (min-width: 560px) {
+  .history-page.history-page--scrollfs.history-page--panel {
+    --history-side: calc(8px + env(safe-area-inset-right, 0px));
+    padding-right: calc(300px + var(--history-side));
+    padding-bottom: 8px;
   }
-  .history-page--scrollfs .history-tools > *,
-  .history-page--scrollfs .history-tools-row > * {
-    flex: none;
-  }
-  .history-page--scrollfs .history-search {
-    width: 180px;
-  }
-  .history-page--scrollfs .history-scrollfs-exit {
-    order: -1;
-    margin-left: 0;
-  }
-  .history-page--scrollfs .history-tours,
-  .history-page--scrollfs.history-page--panel .history-cursor-bar {
-    display: none;
-  }
-  .history-page--scrollfs .history-cursor-bar {
-    max-height: 34px;
-  }
-  .history-page--scrollfs.history-page--panel {
-    padding-right: 308px;
-  }
-  .history-page--scrollfs .history-tour-panel,
-  .history-page--scrollfs .history-event-panel {
+  .history-page.history-page--scrollfs.history-page--panel .history-tour-panel,
+  .history-page.history-page--scrollfs.history-page--panel .history-event-panel {
     position: fixed;
     top: 8px;
-    right: 8px;
+    left: auto;
+    right: var(--history-side);
     bottom: 8px;
     width: 292px;
     max-height: none;
@@ -529,5 +510,43 @@ body:has(.history-fs, .history-page--scrollfs) .bottom-tabs-spacer {
     box-sizing: border-box;
     align-content: flex-start;
     overflow-y: auto;
+  }
+  .history-page--scrollfs.history-page--panel .history-cursor-bar {
+    display: none;
+  }
+  .history-page--scrollfs .history-cursor-bar {
+    max-height: 34px;
+  }
+}
+/* 又矮又宽、人物卡也开着：面板排在人物卡左边，不被它盖住 */
+@media (max-height: 600px) and (min-width: 1200px) {
+  .history-page.history-page--scrollfs.history-page--panel.history-page--card {
+    --history-side: 452px;
+  }
+}
+/* 手机横过来看（高不足 500px）：工具栏压成一行横向滑，导览按钮让位 */
+@media (max-height: 500px) and (min-width: 560px) {
+  .history-page--scrollfs .history-tools {
+    flex-flow: row nowrap;
+    align-items: center;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .history-page--scrollfs .history-tools .history-tools-row {
+    display: contents;
+  }
+  .history-page--scrollfs .history-tools > *,
+  .history-page--scrollfs .history-tools-row > * {
+    flex: none;
+  }
+  .history-page--scrollfs .history-tools .history-search {
+    width: 180px;
+  }
+  .history-page--scrollfs .history-tools-row > .history-scrollfs-exit {
+    order: -2;
+    margin-left: 0;
+  }
+  .history-page.history-page--scrollfs .history-tours {
+    display: none;
   }
 }

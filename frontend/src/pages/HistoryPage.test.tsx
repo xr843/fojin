@@ -820,6 +820,12 @@ describe("佛教史全屏长卷（?view=scroll）", () => {
     expect(screen.getAllByTestId("map")).toHaveLength(1);
   });
 
+  it("导览中打开有行迹的人：卡内地图画他的行迹，不是导览路线", async () => {
+    renderPage("/history?view=scroll&tour=weishi&p=A001719");
+    const card = await screen.findByRole("dialog");
+    expect(await within(await within(card).findByTestId("map")).findByText(/新[興兴]/)).toBeInTheDocument();
+  });
+
   it("全屏长卷里搜大事：就地打开面板，不退出全屏", async () => {
     renderPage("/history?view=scroll");
     await screen.findByText("慧能");
