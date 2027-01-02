@@ -43,6 +43,7 @@ import { useEffectiveTheme } from "../hooks/useTheme";
 import { PHONE_VIEWPORT_QUERY, isNarrowViewport, useNarrowViewport } from "../hooks/useNarrowViewport";
 import { useDragPan } from "../hooks/useDragPan";
 import { useWhenIdle } from "../hooks/useWhenIdle";
+import { isHistoryMapWarm } from "../components/history/historyMapWarm";
 import type { MapEdge, MapPoint } from "../components/history/HistoryMap";
 // 直接从图例文件导入：从 HistoryMap 导入会把整个地图库拉进首屏
 import HistoryMapLegend from "../components/history/HistoryMapLegend";
@@ -187,7 +188,10 @@ export default function HistoryPage() {
   // 2. 补齐之后再等一次空闲，才初始化侧栏地图（地图库、WebGL、底图约占主线程 1 秒）。
   const allRowsReady = useWhenIdle(!!data);
   // 深链到某人、导览时人物条本来就一次画全（见人物条那里），地图不必再等一轮
-  const sideMapReady = useWhenIdle(allRowsReady || (!!data && (!!params.get("p") || !!params.get("tour"))));
+  const mapIdle = useWhenIdle(allRowsReady || (!!data && (!!params.get("p") || !!params.get("tour"))));
+  // 地图已经建好、收着的（这次打开网站后来过本页）：拿回来用很快，和长卷一起出，不必等
+  const [mapWarm] = useState(isHistoryMapWarm);
+  const sideMapReady = mapIdle || mapWarm;
 
   const [zoom, setZoom] = useState(() => (isNarrowViewport(SHEET_QUERY) ? PHONE_ZOOM : DEFAULT_ZOOM));
   // 自动播放中（见下方「自动播放」一节）

@@ -7,6 +7,7 @@ import { HelmetProvider } from "react-helmet-async";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import HistoryPage from "./HistoryPage";
 import { mockMatchMedia } from "../test/mockMatchMedia";
+import { rememberMapCanvas, resetHistoryMapWarm } from "../components/history/historyMapWarm";
 
 // 地图依赖 WebGL，jsdom 里换成只列出点的替身
 vi.mock("../utils/shareCard", () => ({
@@ -191,6 +192,23 @@ describe("佛教史长卷", () => {
       expect(first).toBeGreaterThan(20);
       expect(first).toBeLessThan(60);
       await waitFor(() => expect(document.querySelectorAll(".history-bar")).toHaveLength(120));
+    });
+
+    it("地图这次来过已经建好：和长卷一起出，不等空闲；没建好才等", async () => {
+      // 浏览器一直不空闲
+      vi.stubGlobal("requestIdleCallback", vi.fn(() => 1));
+      vi.stubGlobal("cancelIdleCallback", vi.fn());
+      const { unmount } = renderPage();
+      await screen.findByRole("button", { name: "僧0" });
+      await act(async () => {});
+      expect(screen.queryByTestId("map")).toBeNull();
+      unmount();
+      rememberMapCanvas(document.createElement("canvas"));
+      const again = renderPage();
+      expect(await screen.findByTestId("map")).toBeInTheDocument();
+      // 先关页面再撤替身（afterEach），否则卸载时找不到 cancelIdleCallback
+      again.unmount();
+      resetHistoryMapWarm();
     });
 
     it("深链到某人时一次画全：要滚到他那一行", async () => {

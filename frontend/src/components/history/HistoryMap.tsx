@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Map, Source, Layer, Popup, type MapRef, type MapLayerMouseEvent } from "react-map-gl/maplibre";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Map, Source, Layer, Popup, AttributionControl, useMap, type MapRef, type MapLayerMouseEvent } from "react-map-gl/maplibre";
 import type { ExpressionSpecification, StyleSpecification } from "maplibre-gl";
 import { useTranslation } from "react-i18next";
 import { patchZhLabels } from "../kg-map/zhMapStyle";
@@ -19,6 +19,7 @@ import {
   type MapExtent,
 } from "./historyMapLayers";
 import HistoryMapLegend from "./HistoryMapLegend";
+import { isSavedMapLost, rememberMapCanvas, styleCache } from "./historyMapWarm";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./historyMap.css";
 
@@ -40,6 +41,28 @@ const styleUrl = (dark: boolean) =>
   dark
     ? `https://api.maptiler.com/maps/streets-v2-dark/style.json?key=${MAPTILER_KEY}&language=zh`
     : `https://api.maptiler.com/maps/landscape/style.json?key=${MAPTILER_KEY}&language=zh`;
+
+async function loadStyle(dark: boolean, traditional: boolean): Promise<StyleSpecification> {
+  const key = `${dark}|${traditional}`;
+  if (styleCache[key]) return styleCache[key];
+  const r = await fetch(styleUrl(dark));
+  if (!r.ok) throw new Error(`map style ${r.status}`);
+  const s = addProvincialCapitals(patchZhLabels(await r.json(), traditional), traditional);
+  const local = (x: string) => (traditional ? x : localizeHan(x, "zh"));
+  styleCache[key] = addSacredPlaces(softenHillshade(s), { dark, localize: local }) as unknown as StyleSpecification;
+  return styleCache[key];
+}
+
+const NO_PADDING = { top: 0, left: 0, right: 0, bottom: 0 };
+
+/** 署名收成「ⓘ」（maplibre 的 compact 署名在小画布上先展开显示）。放在 AttributionControl 后面，等它挂好再收 */
+function CollapseAttribution() {
+  const { current: map } = useMap();
+  useEffect(() => {
+    map?.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
+  }, [map]);
+  return null;
+}
 
 export interface MapPoint {
   id: string;
@@ -138,16 +161,12 @@ export default function HistoryMap({
   const lang = i18n.language;
   const ref = useRef<MapRef>(null);
   // 底图地名改中文（MapTiler 的 language 参数对中文不生效，要改样式里的文字层，与 /map 共用同一补丁）
-  const [style, setStyle] = useState<StyleSpecification | null>(null);
+  const [style, setStyle] = useState<StyleSpecification | null>(() => styleCache[`${dark}|${traditional}`] ?? null);
   useEffect(() => {
     let cancelled = false;
-    fetch(styleUrl(dark))
-      .then((r) => r.json())
-      .then((json) => {
-        if (cancelled) return;
-        const s = addProvincialCapitals(patchZhLabels(json, traditional), traditional);
-        const local = (x: string) => (traditional ? x : localizeHan(x, "zh"));
-        setStyle(addSacredPlaces(softenHillshade(s), { dark, localize: local }) as unknown as StyleSpecification);
+    loadStyle(dark, traditional)
+      .then((s) => {
+        if (!cancelled) setStyle(s);
       })
       .catch(() => {
         if (!cancelled) setStyle(null);
@@ -198,8 +217,8 @@ export default function HistoryMap({
     [edges],
   );
 
-  // 镜头：一个点飞过去，多个点框住。地图要等底图样式取回、加载完才在；
-  // 加载前到的镜头请求先记着，onLoad 时补上（11-27 实测：选中玄奘后地图停在全国视野不动）
+  // 镜头：一个点飞过去，多个点框住。地图要等底图样式取回才在；
+  // 在那之前到的镜头请求先记着，拿到地图时补上（见 attach；11-27 实测：选中玄奘后地图停在全国视野不动）
   const focusRef = useRef(focus);
   useEffect(() => {
     focusRef.current = focus;
@@ -251,6 +270,34 @@ export default function HistoryMap({
     if (ext === "silkroad") map.fitBounds(SILKROAD_BOUNDS, { padding: 24, duration: 900 });
     else map.flyTo({ center: [CHINA_CAMERA.longitude, CHINA_CAMERA.latitude], zoom: chinaZoom(map), duration: 900 });
   }, [ext]);
+
+  // 离开页面时地图不销毁，收着下次用（reuseMaps）：重建一次要先空白、再出地名、再出圆点、最后铺底图，
+  // 前后约 0.9 秒，读者每次点「佛教史」都觉得卡一下（2027-01-02）。
+  // 收着的地图停在上一位用它的地方（缩放、转角、给人物卡让出的边距都在），所以拿到手先全部归位。
+  const extRef = useRef(ext);
+  useEffect(() => {
+    extRef.current = ext;
+  });
+  // 收着的那张坏了就另建一张、用完销毁，和从前一样
+  const [reuse] = useState(() => !isSavedMapLost());
+  const attach = useCallback((map: MapRef | null) => {
+    ref.current = map;
+    if (!map) return;
+    if (reuse) rememberMapCanvas(map.getCanvas());
+    // 焦点落到画面外的提示框时，浏览器会把容器滚过去，整张图错位。maplibre 只在建图时的容器上防了这个，
+    // 复用会换容器，要补上（容器随页面丢弃，不必解除）
+    const box = map.getContainer();
+    box.addEventListener("scroll", () => {
+      box.scrollTop = 0;
+      box.scrollLeft = 0;
+    });
+    map.stop();
+    map.jumpTo({ center: [CHINA_CAMERA.longitude, CHINA_CAMERA.latitude], zoom: CHINA_CAMERA.zoom, bearing: 0, pitch: 0, padding: NO_PADDING });
+    if (extRef.current === "silkroad") map.fitBounds(SILKROAD_BOUNDS, { padding: 24, duration: 0 });
+    else map.jumpTo({ zoom: chinaZoom(map) });
+    applyFocus(false);
+    // 只在拿到 / 放下地图时跑：applyFocus、chinaZoom 只读 ref，reuse 挂上后不变
+  }, [reuse]);
   const pickExtent = (e: MapExtent) => {
     setExt(e);
     onExtentChange?.(e);
@@ -340,7 +387,8 @@ export default function HistoryMap({
     <>
     {overlay && <div className="history-map-year" aria-hidden>{overlay}</div>}
     <Map
-      ref={ref}
+      ref={attach}
+      reuseMaps={reuse}
       initialViewState={ext === "silkroad" ? { bounds: SILKROAD_BOUNDS, fitBoundsOptions: { padding: 24 } } : { ...CHINA_CAMERA }}
       mapStyle={style}
       localIdeographFontFamily="'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', serif"
@@ -352,21 +400,15 @@ export default function HistoryMap({
         if (c !== hover) setHover(c);
       }}
       onMouseLeave={() => setHover(null)}
-      onLoad={() => {
-        const m = ref.current;
-        if (m && ext === "china") m.jumpTo({ zoom: chinaZoom(m) });
-        applyFocus(false);
-        // maplibre 的 compact 署名在小画布上先展开显示；收起来，点「ⓘ」再看
-        if (compactAttribution) {
-          ref.current?.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
-        }
-      }}
       cursor={hovered ? "pointer" : "default"}
-      attributionControl={{ compact: true, customAttribution: attribution }}
+      // 署名用组件挂：写在这里的只在建地图那一刻生效，复用时换了语言也不会变
+      attributionControl={false}
       style={{ width: "100%", height: "100%" }}
       dragRotate={false}
       pitchWithRotate={false}
     >
+      <AttributionControl key={attribution} compact customAttribution={attribution} />
+      {compactAttribution && <CollapseAttribution key={`c-${attribution}`} />}
       <Source id="hm-edges" type="geojson" data={edgeData}>
         <Layer
           id="hm-edges-solid"
