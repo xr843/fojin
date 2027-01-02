@@ -202,6 +202,7 @@ describe("手机首屏：一行顶栏 + 底部工具栏（白话过门前四格�
     fireEvent.click(screen.getByRole("button", { name: "经典信息与出处" }));
     const info = (await screen.findByText("经典信息")).closest(".ant-drawer") as HTMLElement;
     expect(within(info).getByRole("link", { name: /CBETA/ })).toBeTruthy();
+    expect(within(info).getByText("标点：AI 所加（CBETA），尚未经人工校订，仅供参考")).toBeTruthy();
     // 原面包屑的去处都还在
     expect(within(info).getByRole("link", { name: "经典详情" }).getAttribute("href")).toBe("/texts/69");
     expect(within(info).getByRole("link", { name: "读经" }).getAttribute("href")).toBe("/read");

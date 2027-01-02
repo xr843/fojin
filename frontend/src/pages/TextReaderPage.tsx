@@ -1748,10 +1748,8 @@ export default function TextReaderPage() {
                 </>
               }
               placement="right"
-              trigger={["hover", "focus", "click"]}
             >
               <Tag
-                tabIndex={0}
                 style={{
                   cursor: "help",
                   marginLeft: 12,
