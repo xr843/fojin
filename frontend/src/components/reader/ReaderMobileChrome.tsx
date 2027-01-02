@@ -176,13 +176,16 @@ export function ReaderAppearanceSheet({
 }
 
 /** 出处：藏经名 + 数据源署名（CBETA / 84000 的署名是许可条件，手机上不能丢）。 */
-function SourceBlock({ textId, canonLabel }: { textId: number; canonLabel?: string | null }) {
+function SourceBlock({ textId, canonLabel, punctuation }: {
+  textId: number; canonLabel?: string | null; punctuation?: string | null;
+}) {
   const { t } = useTranslation();
   return (
     <div className="reader-m-source">
       <div className="reader-m-sheet-label">{t("reader.mshell.source_section")}</div>
       {canonLabel ? <Tag>{canonLabel}</Tag> : null}
       <SourceAttribution textId={textId} />
+      {punctuation ? <div className="reader-m-punctuation">{punctuation}</div> : null}
     </div>
   );
 }
@@ -195,6 +198,7 @@ export function ReaderMoreSheet({
   extra,
   textId,
   canonLabel,
+  punctuation,
 }: {
   open: boolean;
   onClose: () => void;
@@ -202,6 +206,7 @@ export function ReaderMoreSheet({
   extra?: ReactNode;
   textId: number;
   canonLabel?: string | null;
+  punctuation?: string | null;
 }) {
   const { t } = useTranslation();
   return (
@@ -216,7 +221,7 @@ export function ReaderMoreSheet({
       {/* 叶子项点完就收起抽屉；「导出」「行首」这类子菜单只展开，不收 */}
       <Menu mode="inline" selectable={false} items={items} onClick={onClose} className="reader-m-more-menu" />
       {extra ? <div className="reader-m-sheet-row">{extra}</div> : null}
-      <SourceBlock textId={textId} canonLabel={canonLabel} />
+      <SourceBlock textId={textId} canonLabel={canonLabel} punctuation={punctuation} />
     </Drawer>
   );
 }
@@ -228,12 +233,14 @@ export function ReaderInfoSheet({
   title,
   textId,
   canonLabel,
+  punctuation,
 }: {
   open: boolean;
   onClose: () => void;
   title: ReactNode;
   textId: number;
   canonLabel?: string | null;
+  punctuation?: string | null;
 }) {
   const { t } = useTranslation();
   return (
@@ -246,7 +253,7 @@ export function ReaderInfoSheet({
       rootClassName="reader-m-sheet reader-m-info"
     >
       <div className="reader-m-info-title">{title}</div>
-      <SourceBlock textId={textId} canonLabel={canonLabel} />
+      <SourceBlock textId={textId} canonLabel={canonLabel} punctuation={punctuation} />
       <div className="reader-m-info-links">
         <Link to="/" onClick={onClose}>{t("reader.breadcrumb.home")}</Link>
         <Link to="/read" onClick={onClose}>{t("nav.read")}</Link>

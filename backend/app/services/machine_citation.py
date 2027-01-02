@@ -1,7 +1,7 @@
 """机器可读引用：行级 CBETA 引用、各来源许可、论文引用格式（2026-11-25）。
 
 给不访问佛津网站的开发者与 AI agent 用：拿到一处经文位置（URN 或 CBETA 行首），就能得到
-  - 可直接粘贴的中文引用（与阅读器「复制引用」同一写法：《經名》卷N：(CBETA, T12, no. 374, p. 450a12)）；
+  - 可直接粘贴的中文引用（与阅读器「复制引用」同一写法：《經名》卷N：(CBETA 2025.R3, T12, no. 374, p. 450a12)）；
   - CBETA 行首 T12n0374_p0450a12（学界通用写法）与行级 URN fojin:cbeta/T0374.14#p0450a12；
   - BibTeX / RIS / CSL-JSON；
   - **这段文字的许可与署名要求**——下游应用必须知道 CBETA 是「署名-非商业-相同方式共享」，
@@ -171,8 +171,9 @@ def build_citation(
     translator: str | None = None,
     dynasty: str | None = None,
     quote: str | None = None,
+    release: str | None = None,
 ) -> dict:
-    """组装一处引用的全部机器可读形式。line_ref 为 None 时只到卷。"""
+    """组装一处引用的全部机器可读形式。line_ref 为 None 时只到卷；release 是取自 CBETA 哪一版，不知道就不写。"""
     src = source_of(cbeta_id)
     lic = LICENSES[src]
     ref = normalize_line_ref(line_ref)
@@ -183,7 +184,7 @@ def build_citation(
     loc: list[str] = []
     line_head = None
     if src == "cbeta":
-        loc.append("CBETA")
+        loc.append(f"CBETA {release}" if release else "CBETA")
         if parsed:
             loc += [parsed[0], f"no. {parsed[1]}"]
             if ref:
@@ -241,6 +242,7 @@ def build_citation(
         "juan": juan,
         "line_ref": ref,
         "cbeta_line_head": line_head,
+        "cbeta_release": release if src == "cbeta" else None,
         "plain": plain,
         "bibtex": "\n".join(bib_lines),
         "ris": "\n".join(ris_lines),

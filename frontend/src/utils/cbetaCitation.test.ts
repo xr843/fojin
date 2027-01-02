@@ -64,6 +64,14 @@ describe("formatCbetaCitation", () => {
       }),
     ).toBe("《金剛般若波羅蜜經》：「佛告須菩提：諸菩薩摩訶薩應如是降伏其心」(CBETA, T08, no. 235, p. 749a5-7)");
   });
+  it("知道取自哪一版就写进引用（CBETA Online 同款写法），且能被自己的定位识别认回来", () => {
+    const cite = formatCbetaCitation({
+      title: "金剛般若波羅蜜經", juan: 1, juanCount: 1, quote: "佛告須菩提", cbetaId: "T0235",
+      stem: "T08n0235", startRef: "0749a05", endRef: "0749a07", release: "2025.R3",
+    });
+    expect(cite).toBe("《金剛般若波羅蜜經》：「佛告須菩提」(CBETA 2025.R3, T08, no. 235, p. 749a5-7)");
+    expect(parseCbetaLocator(cite)).toEqual({ cbetaId: "T0235", ref: "0749a05" });
+  });
 
   it("多卷经带卷号；选区内的校勘注接在出处后面", () => {
     expect(

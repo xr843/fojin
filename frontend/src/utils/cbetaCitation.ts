@@ -3,8 +3,8 @@
  *
  *   《金剛般若波羅蜜經》卷1：「佛告須菩提…」(CBETA 2026.R2, T08, no. 235, p. 749a5-7)
  *
- * fojin 的经文导入自 CBETA，但库里没有记下导入的是哪个版本（R1/R2…），所以引用里**不写版本号**，
- * 只写 `CBETA, 册, 经号, 页栏行`——定位信息完整，又不冒称一个我们核对不了的版本。
+ * 版本号取自后端 `cbeta_release`（每部经导入时记下的 CBETA 版本）。拿不到就只写 `CBETA, 册, 经号,
+ * 页栏行`，不猜。
  *
  * 行号给到页栏行的藏：大正藏、卍续藏（2026-11-25 按 `<lb ed="X">` 重建，去掉了混进来的新文丰 R 版
  * 页码），以及同日导入的其余各藏（嘉興藏、大藏經補編等，它们的 `<lb>` 只有本藏一个版本）。
@@ -83,6 +83,8 @@ export interface CitationInput {
   quote: string;
   cbetaId: string;
   stem: string | null;
+  /** 正文取自 CBETA 哪一版，如 2025.R3；不知道则引用里不写。 */
+  release?: string | null;
   startRef?: string | null;
   endRef?: string | null;
   /** 选区内的校勘注，如「[1] 來【大】，不來【明】」，按出现顺序。 */
@@ -97,7 +99,7 @@ export function normalizeQuote(s: string): string {
 export function formatCbetaCitation(c: CitationInput): string {
   const juanPart = c.juanCount > 1 ? `卷${c.juan}` : ""; // i18n-exempt: CBETA 引用格式的固定写法
   const parsed = c.stem ? parseStem(c.stem) : null;
-  const loc: string[] = ["CBETA"];
+  const loc: string[] = [c.release ? `CBETA ${c.release}` : "CBETA"];
   if (parsed) {
     loc.push(parsed.volume, `no. ${parsed.no}`);
     if (c.startRef && lineLevelSupported(c.cbetaId)) {
