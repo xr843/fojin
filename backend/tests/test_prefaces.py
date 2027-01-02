@@ -69,3 +69,34 @@ def test_fascicle_page_shows_the_preface_first_and_labels_it():
     )
     assert "<h2>序：法華大窾自敘</h2>" in html and "灼見二經一貫之旨" in html
     assert html.index("命名大窾") < html.index("<h2>正文 卷1</h2>") < html.index("此經是如來")
+
+
+def test_a_juan_made_of_prefaces_is_body(tmp_path):
+    """閑居編卷二：整卷是作者给别人写的序，序就是这一卷的正文；卷一开头那篇才是书前的序。"""
+    path = _xml(
+        tmp_path,
+        f'<milestone n="1" unit="juan"/><cb:div type="xu"><head>閑居編序</head><p>吳遵路撰。</p></cb:div>{BODY}'
+        '<milestone n="2" unit="juan"/><cb:juan n="002" fun="open"><cb:jhead>閑居編第二</cb:jhead></cb:juan><byline>智圓著</byline>'
+        '<cb:div type="xu"><head>遺教經疏序</head><lb n="0870a05" ed="X"/><p>夫法身無象。</p><p>至理絕言。</p></cb:div>',
+    )
+    first, second = parse_tei_xml(path)
+    assert "吳遵路" not in first["content"]
+    assert second["content"] == "閑居編第二\n智圓著\n遺教經疏序\n\n夫法身無象。\n\n至理絕言。"
+    assert any(a["line"] == "0870a05" for a in second["line_anchors"])
+    assert [(p["juan_num"], p["title"]) for p in parse_prefaces(path)] == [(1, "閑居編序")]
+
+
+def test_prefaces_spanning_several_juans_are_body(tmp_path):
+    """出三藏記集卷六至十二：一个 <cb:div type="xu"> 包着好几卷，原先整段被挪走，七卷都不见了。"""
+    path = _xml(
+        tmp_path,
+        '<milestone n="1" unit="juan"/><p>卷一正文。</p>'
+        '<cb:div type="xu"><milestone n="6" unit="juan"/><cb:div type="xu"><head>經序第一</head><p>昔漢孝明皇帝。</p></cb:div>'
+        '<milestone n="7" unit="juan"/><cb:div type="xu"><head>經序第二</head><p>般若之為經。</p></cb:div></cb:div>',
+    )
+    assert [(j["juan_num"], j["content"]) for j in parse_tei_xml(path)] == [
+        (1, "卷一正文。"),
+        (6, "經序第一\n\n昔漢孝明皇帝。"),
+        (7, "經序第二\n\n般若之為經。"),
+    ]
+    assert parse_prefaces(path) == []
