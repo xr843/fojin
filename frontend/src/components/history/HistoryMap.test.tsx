@@ -8,8 +8,8 @@ import { isHistoryMapWarm, resetHistoryMapWarm } from "./historyMapWarm";
 // WebGL-free stand-in：记下 HistoryMap 交给地图的 props，镜头方法换成 spy
 const mapProps: Array<Record<string, unknown>> = [];
 // cameraForBounds：窄面板框住中国本部只要 3 级（< 3.6，沿用 3.6）；测试可改成宽画布的 4.6
-let contextLost = false;
-const canvas = { getContext: () => ({ isContextLost: () => contextLost }) } as unknown as HTMLCanvasElement;
+const canvas = document.createElement("canvas");
+const container = document.createElement("div");
 const camera = {
   fitBounds: vi.fn(),
   flyTo: vi.fn(),
@@ -18,7 +18,7 @@ const camera = {
   cameraForBounds: vi.fn(() => ({ zoom: 3 })),
   getZoom: () => 3.6,
   getCanvas: () => canvas,
-  getContainer: () => document.createElement("div"),
+  getContainer: () => container,
 };
 const layerProps: Array<Record<string, unknown>> = [];
 const attribProps: Array<Record<string, unknown>> = [];
@@ -73,7 +73,6 @@ async function renderMap(props: Partial<Parameters<typeof HistoryMap>[0]> = {}) 
 
 beforeEach(() => {
   resetHistoryMapWarm();
-  contextLost = false;
   mapProps.length = 0;
   layerProps.length = 0;
   camera.fitBounds.mockClear();
@@ -200,18 +199,36 @@ describe("HistoryMap 离开再回来", () => {
     expect(camera.jumpTo.mock.invocationCallOrder[0]).toBeLessThan(camera.flyTo.mock.invocationCallOrder[0]);
   });
 
-  it("收着的时候显卡资源被收回：不拿坏的来用，另建一张；恢复后再复用", async () => {
+  it("收着的时候显卡资源被收回：哪怕后来归还了，也另建一张", async () => {
     expect(isHistoryMapWarm()).toBe(false);
     (await renderMap()).unmount();
     expect(isHistoryMapWarm()).toBe(true);
-    contextLost = true;
+    canvas.dispatchEvent(new Event("webglcontextlost"));
+    canvas.dispatchEvent(new Event("webglcontextrestored"));
     expect(isHistoryMapWarm()).toBe(false);
-    const second = await renderMap();
-    expect(last().reuseMaps).toBe(false);
-    second.unmount();
-    contextLost = false;
     await renderMap();
-    expect(last().reuseMaps).toBe(true);
+    expect(last().reuseMaps).toBe(false);
+  });
+
+  it("容器被焦点带着滚动就归零（复用换了容器，maplibre 自带的防护不在了）", async () => {
+    await renderMap();
+    container.scrollTop = 151;
+    container.dispatchEvent(new Event("scroll"));
+    expect(container.scrollTop).toBe(0);
+  });
+
+  it("默认看「东传之路」的（全屏地图）：拿到地图就框住天竺西域，不带动画", async () => {
+    await renderMap({ extent: "silkroad" });
+    expect(camera.fitBounds).toHaveBeenCalledWith(SILKROAD_BOUNDS, { padding: 24, duration: 0 });
+  });
+
+  it("手机人物卡小地图：署名一开始收成「ⓘ」；别处保持展开", async () => {
+    container.innerHTML = '<div class="maplibregl-ctrl-attrib maplibregl-compact-show"></div>';
+    const attrib = container.firstElementChild!;
+    (await renderMap()).unmount();
+    expect(attrib).toHaveClass("maplibregl-compact-show");
+    await renderMap({ compactAttribution: true });
+    expect(attrib).not.toHaveClass("maplibregl-compact-show");
   });
 
   it("署名随组件挂上（写在建地图参数里的，复用时不会更新）", async () => {

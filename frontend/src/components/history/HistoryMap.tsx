@@ -284,6 +284,13 @@ export default function HistoryMap({
     ref.current = map;
     if (!map) return;
     if (reuse) rememberMapCanvas(map.getCanvas());
+    // 焦点落到画面外的提示框时，浏览器会把容器滚过去，整张图错位。maplibre 只在建图时的容器上防了这个，
+    // 复用会换容器，要补上（容器随页面丢弃，不必解除）
+    const box = map.getContainer();
+    box.addEventListener("scroll", () => {
+      box.scrollTop = 0;
+      box.scrollLeft = 0;
+    });
     map.stop();
     map.jumpTo({ center: [CHINA_CAMERA.longitude, CHINA_CAMERA.latitude], zoom: CHINA_CAMERA.zoom, bearing: 0, pitch: 0, padding: NO_PADDING });
     if (extRef.current === "silkroad") map.fitBounds(SILKROAD_BOUNDS, { padding: 24, duration: 0 });
