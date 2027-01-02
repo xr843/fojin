@@ -11,8 +11,8 @@
 #
 # Usage:
 #   cd backend
-#   bash scripts/import_cbeta_full.sh
-#   bash scripts/import_cbeta_full.sh --resume    # Resume from checkpoint
+#   bash scripts/import_cbeta_full.sh 2026.R3             # CBETA release of data/xml-p5
+#   bash scripts/import_cbeta_full.sh 2026.R3 --resume    # Resume from checkpoint
 # =============================================================
 
 set -e
@@ -26,8 +26,14 @@ if [ ! -f "$PYTHON" ]; then
     PYTHON="python"
 fi
 
+RELEASE="${1:-}"
+if [[ ! "$RELEASE" =~ ^20[0-9]{2}\.R[1-4]$ ]]; then
+    echo "Usage: bash scripts/import_cbeta_full.sh <CBETA release, e.g. 2026.R3> [--resume]" >&2
+    exit 2
+fi
+
 RESUME_FLAG=""
-if [ "$1" = "--resume" ]; then
+if [ "${2:-}" = "--resume" ]; then
     RESUME_FLAG="--resume"
 fi
 
@@ -46,7 +52,7 @@ $PYTHON scripts/import_catalog.py
 # Step 2: Content (all collections)
 echo ""
 echo "===== [2/5] Importing CBETA content (all collections)... ====="
-$PYTHON scripts/import_content.py --all --xml-dir data/xml-p5 $RESUME_FLAG
+$PYTHON scripts/import_content.py --release "$RELEASE" --all --xml-dir data/xml-p5 $RESUME_FLAG
 
 # Step 3: Backfill identifiers
 echo ""

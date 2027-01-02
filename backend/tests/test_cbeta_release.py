@@ -4,9 +4,14 @@ import argparse
 import importlib.util
 import re
 from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from scripts import import_content
 from scripts.import_content import cbeta_release
+
+from app.models.text import BuddhistText, TextContent
+from app.services.content import get_juan_content
 
 BACKEND = Path(__file__).resolve().parent.parent
 
@@ -37,9 +42,40 @@ def test_migration_list_is_clean():
     assert all(re.fullmatch(r"[TXG]\d{4}[A-Za-z]?", i) for i in ids), [i for i in ids if not re.fullmatch(r"[TXG]\d{4}[A-Za-z]?", i)]
 
 
-def test_juan_response_carries_release():
-    from app.schemas.text import JuanContentResponse
+async def test_import_work_stores_release(monkeypatch):
+    """导入正文时版本号与正文一并写库。"""
+    monkeypatch.setattr(import_content, "find_all_xml_files", lambda *_: ["T48n2007.xml"])
+    monkeypatch.setattr(
+        import_content, "parse_tei_xml", lambda _: [{"juan_num": 1, "content": "菩提", "char_count": 2}]
+    )
+    monkeypatch.setattr(import_content, "async_bulk", AsyncMock())
+    session = AsyncMock()
+    bt = BuddhistText(id=1, cbeta_id="T2007", title_zh="壇經")
+    assert await import_content.import_work(session, AsyncMock(), bt, "xml", release="2026.R3") == 1
+    values = [
+        c.args[0].compile().params
+        for c in session.execute.await_args_list
+        if getattr(c.args[0], "is_update", False)
+    ]
+    assert [v["cbeta_release"] for v in values] == ["2026.R3"]
 
-    base = dict(text_id=1, cbeta_id="T0251", title_zh="心經", juan_num=1, total_juans=1, content="觀", char_count=1)
-    assert JuanContentResponse(**base).cbeta_release is None
-    assert JuanContentResponse(**base, cbeta_release="2025.R3").model_dump()["cbeta_release"] == "2025.R3"
+
+async def test_juan_content_returns_release():
+    bt = BuddhistText(id=1, cbeta_id="T0251", title_zh="心經", lang="lzh", cbeta_release="2025.R3")
+    tc = TextContent(text_id=1, juan_num=1, content="觀自在", char_count=3, lang="lzh")
+    results = [MagicMock(), MagicMock(), MagicMock()]
+    results[0].scalar_one_or_none.return_value = bt
+    results[1].scalars.return_value.first.return_value = tc
+    results[2].all.return_value = [(1,)]
+    session = AsyncMock()
+    session.execute.side_effect = results
+    out = await get_juan_content(session, 1, 1)
+    assert out is not None and out.cbeta_release == "2025.R3"
+
+
+def test_clone_uses_the_tag_of_the_release(monkeypatch, tmp_path):
+    """本地没有 XML 时按版本标签克隆，不能拿最新版贴旧版本号。"""
+    calls = []
+    monkeypatch.setattr(import_content.subprocess, "run", lambda cmd, **_: calls.append(cmd))
+    import_content.ensure_xml_repo(str(tmp_path / "xml"), release="2025.R3")
+    assert calls[0][calls[0].index("--branch") + 1] == "2025R3"

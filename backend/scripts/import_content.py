@@ -77,8 +77,11 @@ def clear_checkpoint():
         os.unlink(CHECKPOINT_FILE)
 
 
-def ensure_xml_repo(xml_dir: str, collection: str | None = None):
-    """Ensure the CBETA XML repository is available locally."""
+def ensure_xml_repo(xml_dir: str, collection: str | None = None, *, release: str):
+    """Ensure the CBETA XML repository is available locally, cloning the tag of `release` if it is not.
+
+    An existing directory is used as is: --release has to describe it.
+    """
     if os.path.exists(xml_dir) and os.listdir(xml_dir):
         print(f"  XML directory exists: {xml_dir}")
         # If we need a specific collection, sparse checkout it
@@ -97,7 +100,8 @@ def ensure_xml_repo(xml_dir: str, collection: str | None = None):
     print(f"  Cloning CBETA xml-p5 repository to {xml_dir}...")
     os.makedirs(xml_dir, exist_ok=True)
 
-    cmd = ["git", "clone", "--depth", "1", "--filter=blob:none", "--sparse", CBETA_XML_REPO, xml_dir]
+    cmd = ["git", "clone", "--depth", "1", "--filter=blob:none", "--sparse"]
+    cmd += ["--branch", release.replace(".", ""), CBETA_XML_REPO, xml_dir]  # 2026.R3 → tag 2026R3
     subprocess.run(cmd, check=True)
 
     if collection:
@@ -330,7 +334,7 @@ async def main():
             # Single work mode
             print("\n[1/2] Ensuring XML repository...")
             collection = args.work[0] if args.work else None
-            ensure_xml_repo(args.xml_dir, collection)
+            ensure_xml_repo(args.xml_dir, collection, release=args.release)
 
             async with session_factory() as session:
                 print("\n[2/2] Importing single work...")
@@ -366,7 +370,7 @@ async def main():
                 print(f"  Collection: {col}")
                 print(f"{'─' * 40}")
 
-                ensure_xml_repo(args.xml_dir, col)
+                ensure_xml_repo(args.xml_dir, col, release=args.release)
 
                 col_resume = resume_after if col == resume_collection else None
                 imported, juans, last_id = await import_collection(
@@ -387,7 +391,7 @@ async def main():
         else:
             # Single collection mode
             print("\n[1/3] Ensuring XML repository...")
-            ensure_xml_repo(args.xml_dir, args.collection)
+            ensure_xml_repo(args.xml_dir, args.collection, release=args.release)
 
             checkpoint = load_checkpoint() if args.resume else {}
             resume_after = checkpoint.get("last_cbeta_id") if args.resume else None

@@ -78,9 +78,10 @@ After first startup, the platform has the database schema and source metadata bu
 # Import CBETA catalog (auto-scans local xml-p5 directory or fetches from remote)
 docker exec fojin-backend python scripts/import_catalog.py
 
-# Import CBETA full text for the Taishō (T) and Xuzangjing (X) (requires the xml-p5 repository)
-docker exec fojin-backend python scripts/import_content.py --collection T --xml-dir /data/xml-p5
-docker exec fojin-backend python scripts/import_content.py --collection X --xml-dir /data/xml-p5
+# Import CBETA full text for the Taishō (T) and Xuzangjing (X) (requires the xml-p5 repository;
+# --release is the CBETA release you checked out, i.e. the git tag 2026R3 → 2026.R3)
+docker exec fojin-backend python scripts/import_content.py --release 2026.R3 --collection T --xml-dir /data/xml-p5
+docker exec fojin-backend python scripts/import_content.py --release 2026.R3 --collection X --xml-dir /data/xml-p5
 
 # Critical apparatus + page/column/line anchors (for line-level citations)
 docker exec fojin-backend python scripts/import_apparatus.py --collection T --xml-dir /data/xml-p5
@@ -88,8 +89,8 @@ docker exec fojin-backend python scripts/import_apparatus.py --collection X --xm
 
 # The other CBETA collections (嘉興藏, 補編, 藏外 …) — insert-only, skips the copyright-restricted
 # collections, stops by itself when the disk reaches 86% and resumes where it stopped. Run --plan first.
-docker exec fojin-backend python scripts/import_cbeta_canons.py --xml-dir /data/xml-p5 --plan
-docker exec fojin-backend python scripts/import_cbeta_canons.py --xml-dir /data/xml-p5
+docker exec fojin-backend python scripts/import_cbeta_canons.py --release 2026.R3 --xml-dir /data/xml-p5 --plan
+docker exec fojin-backend python scripts/import_cbeta_canons.py --release 2026.R3 --xml-dir /data/xml-p5
 
 # Generate embeddings for AI Q&A (supports incremental processing)
 docker exec fojin-backend python -m scripts.archive.misc.generate_embeddings --source cbeta
