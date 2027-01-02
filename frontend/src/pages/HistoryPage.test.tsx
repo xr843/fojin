@@ -836,3 +836,82 @@ describe("佛教史全屏长卷（?view=scroll）", () => {
     expect(document.querySelector(".history-event-panel")).not.toBeNull();
   });
 });
+
+describe("长卷好不好走（2027-01-02：按住拖不动、往下滚是空白、手机首屏只有 4 个人）", () => {
+  const q = () => new URLSearchParams((screen.getByTestId("loc").textContent ?? "").split("?")[1] ?? "");
+  const scroller = () => document.querySelector(".history-scroll") as HTMLElement;
+  const leftOf = (sel: string) => parseFloat((document.querySelector(sel) as HTMLElement).style.left);
+  /** jsdom 不排版：给长卷一个 1000×600 的可见区 */
+  const sized = () => {
+    const w = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+    const h = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
+    return () => {
+      w.mockRestore();
+      h.mockRestore();
+    };
+  };
+
+  it("点朝代名：滚到那一朝，不再当成选年份", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: "玄奘" });
+    const scrollTo = Element.prototype.scrollTo as unknown as ReturnType<typeof vi.fn>;
+    scrollTo.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "跳到唐（618–907）" }));
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ left: 24 + 618 * 2.2 }));
+    expect(q().get("y")).toBeNull();
+  });
+
+  it("眼前没人的泳道：标出往哪边、最近的是谁，点了横着滚过去，不打开人物、不选年份", async () => {
+    const restore = sized();
+    try {
+      renderPage();
+      const hint = await screen.findByRole("button", { name: "往右看：玄奘 →" });
+      expect(hint.closest(".history-lane-label")?.textContent).toContain("唯识");
+      const scrollTo = Element.prototype.scrollTo as unknown as ReturnType<typeof vi.fn>;
+      scrollTo.mockClear();
+      fireEvent.click(hint);
+      expect((scrollTo.mock.calls[0][0] as ScrollToOptions).left).toBeGreaterThan(800);
+      expect(q().toString()).toBe("");
+    } finally {
+      restore();
+    }
+  });
+
+  it("缩放：画面中间的年份不变", async () => {
+    const restore = sized();
+    try {
+      renderPage();
+      await screen.findByRole("button", { name: "玄奘" });
+      const el = scroller();
+      const mid = (px: number) => (el.scrollLeft + 500 - 24) / px;
+      el.scrollLeft = 1300;
+      const before = mid(2.2);
+      fireEvent.click(screen.getByRole("button", { name: "放大" }));
+      expect(mid(3.2)).toBeCloseTo(before, 0);
+    } finally {
+      restore();
+    }
+  });
+
+  it("手机（≤640px）默认用最小刻度，宽屏不变", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: "玄奘" });
+    const band = '.history-band[title^="跳到唐"]';
+    expect(leftOf(band)).toBeCloseTo(24 + 618 * 2.2);
+    document.body.innerHTML = "";
+    const restore = mockMatchMedia((m) => /max-width:\s*(640|768|1024|1199)px/.test(m));
+    try {
+      renderPage();
+      await screen.findByRole("button", { name: "玄奘" });
+      expect(leftOf(band)).toBeCloseTo(24 + 618);
+    } finally {
+      restore();
+    }
+  });
+
+  it("导览：「下一站」紧跟在站数后面，不在一整行的最右端", async () => {
+    renderPage("/history?tour=weishi");
+    const count = await screen.findByText("第 1 / 2 站");
+    expect(count.nextElementSibling).toBe(screen.getByRole("button", { name: "下一站" }).parentElement);
+  });
+});

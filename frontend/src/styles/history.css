@@ -114,7 +114,14 @@ a.history-view:hover {
 }
 .history-canvas {
   position: relative;
-  cursor: crosshair;
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* 按住鼠标拖动中（hooks/useDragPan.ts） */
+.history-scroll.is-panning,
+.history-scroll.is-panning * {
+  cursor: grabbing !important;
 }
 .history-tick {
   position: absolute;
@@ -142,14 +149,35 @@ a.history-view:hover {
 .history-band {
   position: absolute;
   height: 20px;
+  padding: 0;
+  border: 0;
+  font: inherit;
   line-height: 20px;
   font-size: 12px;
   text-align: center;
+  /* clip 不产生滚动容器，里面的名字才能贴着长卷边缘停住 */
   overflow: hidden;
+  overflow: clip;
   white-space: nowrap;
   color: var(--fj-ink);
   border-right: 1px solid var(--fj-surface-alt);
-  pointer-events: none;
+  cursor: pointer;
+}
+/* 朝代比画面宽时（手机上的唐朝），名字停在看得见的地方 */
+.history-band > span {
+  position: sticky;
+  left: 6px;
+  right: 6px;
+  display: inline-block;
+}
+.history-band:hover {
+  color: var(--fj-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.history-band:focus-visible {
+  outline: 2px solid var(--fj-info);
+  outline-offset: -2px;
 }
 .history-band--0 {
   background: var(--fj-timeline-band-a);
@@ -366,13 +394,22 @@ a.history-view:hover {
 .history-lane--alt {
   background: color-mix(in srgb, var(--fj-bg-alt) 55%, transparent);
 }
+.history-lane-over {
+  position: absolute;
+  left: 0;
+  z-index: 3;
+  pointer-events: none;
+}
 .history-lane-label {
   position: sticky;
-  left: 8px;
+  left: 0;
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 4px;
-  padding: 2px 8px 0 0;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 0 0 6px 0;
+  background: color-mix(in srgb, var(--fj-surface-alt) 92%, transparent);
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.1em;
@@ -382,6 +419,28 @@ a.history-view:hover {
   font-weight: 400;
   letter-spacing: 0;
   color: var(--fj-ink-muted);
+}
+/* 眼前这几行没有人：往哪边、最近的是谁，点了横着走过去 */
+.history-lane-hint {
+  margin-left: 4px;
+  padding: 0 9px;
+  border: 1px solid var(--fj-accent);
+  border-radius: 10px;
+  background: var(--fj-card-bg);
+  color: var(--fj-accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  letter-spacing: 0;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.history-lane-hint:hover,
+.history-lane-hint:focus-visible {
+  background: var(--fj-accent);
+  color: var(--fj-on-accent);
 }
 /* 师承连线：师（上游）实线、弟子虚线 */
 .history-lineage {
@@ -483,6 +542,9 @@ a.history-view:hover {
   display: inline-flex;
   gap: 6px;
   margin-left: auto;
+}
+.history-tour-step .history-tour-nav {
+  margin-left: 0;
 }
 .history-tour-num {
   position: absolute;
@@ -710,6 +772,11 @@ a.history-view:hover {
   color: var(--fj-ink-muted);
 }
 
+/* 名字翻到菱形左边 */
+.history-evt--left {
+  flex-direction: row-reverse;
+  padding: 0;
+}
 .history-evt--compact {
   padding: 0;
   width: 12px;
@@ -822,6 +889,11 @@ a.history-view:hover {
   .history-tours-row,
   .history-tours-group {
     flex-wrap: nowrap;
+  }
+  /* 手机弹层：换站按钮留在右下角，离拇指近 */
+  .history-tour-step .history-tour-nav {
+    order: 1;
+    margin-left: auto;
   }
   .history-page--sheet {
     padding-bottom: 48vh;
