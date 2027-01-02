@@ -83,6 +83,16 @@ def test_locate_chunk_ignores_punctuation_then_gives_up():
     assert locate_chunk(old, "完全不在這一卷裡的另一段文字", 0, _flat(old)) is None
 
 
+def test_locate_chunk_tolerates_old_private_use_glyphs():
+    """旧片段里的缺字是私用区编码，正文已换成通行字（生产上很常見）；但不同的段落不能硬配。"""
+    old = "上堂舉野狐話曰不落不昧誣人之罪，卍不昧不落無繩自縛可憐柳絮隨春風自西自東，僧問如何是佛師曰麻三斤"
+    chunk = "上堂。舉野狐話曰不落不昧誣人之罪\U000f141f不昧不落無繩自縛可憐柳絮隨春風自西自東"
+    at = locate_chunk(old, chunk, 0, _flat(old))
+    assert at and old[slice(*at)] == old[: old.index("，僧")]
+    other = "上堂舉野狐話曰不落不昧" + "甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳" + "可憐柳絮隨春風自西自東"
+    assert locate_chunk(old, other, 0, _flat(old)) is None
+
+
 def test_plan_work():
     assert plan_work({1: OLD}, {1: OLD}).status == "same"
     p = plan_work({1: OLD, 2: OLD}, {1: OLD, 2: NEW})

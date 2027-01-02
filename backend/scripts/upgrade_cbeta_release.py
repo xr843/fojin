@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import hashlib
 import os
 import sys
 import time
@@ -59,6 +58,7 @@ from app.services.gaiji import build_normalizer
 MAX_CHANGED_RATIO = 0.05
 MAX_CHANGED_CHARS = 600
 EMBED_BATCH = 20
+PROBE = 12  # 容错定位时，两头各取这么多字去找
 
 _OPENING = {"Ps", "Pi"}  # 「『《（ 之类：跟着后面的字走
 
@@ -160,8 +160,30 @@ def locate_chunk(old: str, chunk: str, expected: int, flat: tuple[str, list[int]
     needle = bare(chunk)
     if len(needle) < 10:
         return None
-    k = nearest(text, needle, bisect_left(origin, expected))
-    return None if k is None else (origin[k], origin[k + len(needle) - 1] + 1)
+    guess = bisect_left(origin, expected)
+    k = nearest(text, needle, guess)
+    if k is not None:
+        return origin[k], origin[k + len(needle) - 1] + 1
+
+    # 个别字对不上（旧片段里的缺字还是私用区编码，正文后来换成了通行字）：从两头各找一小段对得上的，
+    # 定出首尾，再核对整段确实是同一段话
+    def probe(offsets) -> tuple[int, int] | None:
+        for off in offsets:
+            p = needle[off : off + PROBE]
+            if len(p) == PROBE and (at := nearest(text, p, guess + off)) is not None:
+                return at, off
+        return None
+
+    last = len(needle) - PROBE
+    head, tail = probe(range(0, last + 1, 3)), probe(range(last, -1, -3))
+    if not head or not tail:
+        return None
+    s, e = max(0, head[0] - head[1]), min(len(text), tail[0] + len(needle) - tail[1])
+    if not 0.9 * len(needle) <= e - s <= 1.1 * len(needle):
+        return None
+    if SequenceMatcher(None, needle, text[s:e], autojunk=False).ratio() < 0.9:
+        return None
+    return origin[s], origin[e - 1] + 1
 
 
 @dataclass
@@ -262,7 +284,7 @@ async def move_annotations_and_audio(session: AsyncSession, text_id: int, jn: in
         tally["批注挪位置"] += len(params)
     audio = (
         await session.execute(
-            sql("SELECT id FROM text_audio WHERE text_id=:t AND juan_num=:j AND lang='lzh'"), where
+            sql("SELECT id FROM text_audio WHERE text_id=:t AND juan_num=:j"), where  # lang 是读音（zh），不是正文语言
         )
     ).all()
     for (aid,) in audio:
@@ -272,12 +294,7 @@ async def move_annotations_and_audio(session: AsyncSession, text_id: int, jn: in
         params = [{"i": i, "s": (p := m.span(s, e))[0], "e": p[1]} for i, s, e in cues]
         if params:
             await session.execute(sql("UPDATE text_audio_cues SET char_start=:s, char_end=:e WHERE id=:i"), params)
-        if m.same_text:  # 用字没变，录音仍然对得上新正文；用字变了就留着旧指纹，表示录音要重做
-            await session.execute(
-                sql("UPDATE text_audio SET content_hash=:h WHERE id=:a"),
-                {"a": aid, "h": hashlib.sha256(m.new.encode()).hexdigest()},
-            )
-        else:
+        if not m.same_text:
             tally["⚠️ 有录音的卷用字变了"] += 1
         tally["读诵时间点挪位置"] += len(params)
 
