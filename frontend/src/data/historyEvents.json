@@ -57,7 +57,7 @@
           "src": "高僧傳",
           "juan": 4,
           "lh": "T50n2059_p0346b18",
-          "u": "/texts/70/read?juan=4&anchor=p0346b18&hl=235-245"
+          "u": "/texts/70/read?juan=4&anchor=p0346b18&hl=234-252"
         }
       ],
       "pl": [
@@ -77,7 +77,7 @@
           "src": "高僧傳",
           "juan": 9,
           "lh": "T50n2059_p0383b20",
-          "u": "/texts/70/read?juan=9&anchor=p0383b20&hl=143-156"
+          "u": "/texts/70/read?juan=9&anchor=p0383b20&hl=143-162"
         }
       ],
       "pl": [
@@ -103,7 +103,7 @@
           "src": "比丘尼傳",
           "juan": 1,
           "lh": "T50n2063_p0934c26",
-          "u": "/texts/8213/read?juan=1&anchor=p0934c26&hl=544-556"
+          "u": "/texts/8213/read?juan=1&anchor=p0934c26&hl=529-557"
         }
       ],
       "pl": [
@@ -151,7 +151,7 @@
           "src": "高僧法顯傳",
           "juan": 1,
           "lh": "T51n2085_p0857a06",
-          "u": "/texts/8234/read?juan=1&anchor=p0857a06&hl=23-34"
+          "u": "/texts/8234/read?juan=1&anchor=p0857a06&hl=23-49"
         }
       ],
       "pl": [
@@ -172,7 +172,7 @@
           "src": "高僧傳",
           "juan": 2,
           "lh": "T50n2059_p0332a24",
-          "u": "/texts/70/read?juan=2&anchor=p0332a24&hl=3996-4009"
+          "u": "/texts/70/read?juan=2&anchor=p0332a24&hl=3996-4017"
         }
       ],
       "pl": [
@@ -215,7 +215,7 @@
           "src": "佛祖統紀",
           "juan": 26,
           "lh": "T49n2035_p0262b14",
-          "u": "/texts/73/read?juan=26&anchor=p0262b14&hl=2608-2618"
+          "u": "/texts/73/read?juan=26&anchor=p0262b14&hl=2734-2747"
         }
       ],
       "note": "原文未寫年份；據前後文，事在桓玄執政之時（東晉元興年間）。"
@@ -231,7 +231,7 @@
           "src": "比丘尼傳",
           "juan": 2,
           "lh": "T50n2063_p0941a19",
-          "u": "/texts/8213/read?juan=2&anchor=p0941a19&hl=6504-6540"
+          "u": "/texts/8213/read?juan=2&anchor=p0941a19&hl=6502-6555"
         }
       ]
     },
@@ -246,7 +246,7 @@
           "src": "佛祖統紀",
           "juan": 38,
           "lh": "T49n2035_p0354b21",
-          "u": "/texts/73/read?juan=38&anchor=p0354b21&hl=1068-1071"
+          "u": "/texts/73/read?juan=38&anchor=p0354b21&hl=1099-1105"
         }
       ],
       "pl": [
@@ -267,7 +267,7 @@
           "src": "(古今圖書集成)釋教部彙考",
           "juan": 1,
           "lh": "X77n1521_p0010a04",
-          "u": "/texts/13275/read?juan=1&anchor=p0010a04&hl=14512-14533"
+          "u": "/texts/13275/read?juan=1&anchor=p0010a04&hl=14512-14540"
         }
       ],
       "pl": [
@@ -303,13 +303,13 @@
           "src": "佛祖統紀",
           "juan": 37,
           "lh": "T49n2035_p0350b05",
-          "u": "/texts/73/read?juan=37&anchor=p0350b05&hl=2793-2802"
+          "u": "/texts/73/read?juan=37&anchor=p0350b05&hl=2932-2941"
         },
         {
           "src": "佛祖統紀",
           "juan": 37,
           "lh": "T49n2035_p0350b06",
-          "u": "/texts/73/read?juan=37&anchor=p0350b06&hl=2823-2836"
+          "u": "/texts/73/read?juan=37&anchor=p0350b06&hl=2962-2975"
         }
       ]
     },
@@ -324,7 +324,7 @@
           "src": "佛祖統紀",
           "juan": 54,
           "lh": "T49n2035_p0471a13",
-          "u": "/texts/73/read?juan=54&anchor=p0471a13&hl=2070-2073"
+          "u": "/texts/73/read?juan=54&anchor=p0471a13&hl=2125-2140"
         }
       ]
     },
@@ -339,7 +339,7 @@
           "src": "隋天台智者大師別傳",
           "juan": 1,
           "lh": "T50n2050_p0193a12",
-          "u": "/texts/8203/read?juan=1&anchor=p0193a12&hl=3254-3257"
+          "u": "/texts/8203/read?juan=1&anchor=p0193a12&hl=3582-3595"
         }
       ],
       "pl": [
@@ -365,7 +365,7 @@
           "src": "宗統編年",
           "juan": 9,
           "lh": "X86n1600_p0135a04",
-          "u": "/texts/13342/read?juan=9&anchor=p0135a04&hl=5656-5670"
+          "u": "/texts/13342/read?juan=9&anchor=p0135a04&hl=5656-5696"
         }
       ],
       "pl": [
@@ -420,7 +420,7 @@
           "src": "佛祖統紀",
           "juan": 32,
           "lh": "T49n2035_p0316a02",
-          "u": "/texts/73/read?juan=32&anchor=p0316a02&hl=4048-4052"
+          "u": "/texts/73/read?juan=32&anchor=p0316a02&hl=4192-4213"
         }
       ],
       "pl": [
@@ -462,7 +462,7 @@
           "src": "正史佛教資料類編",
           "juan": 3,
           "lh": "ZS01n0001_p0194a26",
-          "u": "/texts/14507/read?juan=3&anchor=p0194a26&hl=10767-10782"
+          "u": "/texts/14507/read?juan=3&anchor=p0194a26&hl=10767-10807"
         }
       ],
       "note": "原文繫於載初元年（690），此處引《舊唐書·則天皇后本紀》。"
@@ -498,7 +498,7 @@
           "src": "宋高僧傳",
           "juan": 2,
           "lh": "T50n2061_p0715b07",
-          "u": "/texts/72/read?juan=2&anchor=p0715b07&hl=1840-1846"
+          "u": "/texts/72/read?juan=2&anchor=p0715b07&hl=1833-1846"
         }
       ],
       "pl": [
@@ -518,7 +518,7 @@
           "src": "開元釋教錄",
           "juan": 3,
           "lh": "T55n2154_p0508a25",
-          "u": "/texts/76/read?juan=3&anchor=p0508a25&hl=6438-6443"
+          "u": "/texts/76/read?juan=3&anchor=p0508a25&hl=6436-6448"
         }
       ]
     },
@@ -533,7 +533,7 @@
           "src": "遊方記抄",
           "juan": 1,
           "lh": "T51n2089_p0992c07",
-          "u": "/texts/8238/read?juan=1&anchor=p0992c07&hl=29570-29574"
+          "u": "/texts/8238/read?juan=1&anchor=p0992c07&hl=29570-29592"
         }
       ],
       "pl": [
@@ -553,13 +553,13 @@
           "src": "釋氏稽古略",
           "juan": 3,
           "lh": "T49n2037_p0827c20",
-          "u": "/texts/8190/read?juan=3&anchor=p0827c20&hl=25393-25401"
+          "u": "/texts/8190/read?juan=3&anchor=p0827c20&hl=26626-26634"
         },
         {
           "src": "釋氏稽古略",
           "juan": 3,
           "lh": "T49n2037_p0827c22",
-          "u": "/texts/8190/read?juan=3&anchor=p0827c22&hl=25433-25440"
+          "u": "/texts/8190/read?juan=3&anchor=p0827c22&hl=26666-26674"
         }
       ],
       "note": "原文繫於乾元元年。"
@@ -576,7 +576,7 @@
           "src": "景德傳燈錄",
           "juan": 6,
           "lh": "T51n2076_p0250c27",
-          "u": "/texts/62/read?juan=6&anchor=p0250c27&hl=9161-9180"
+          "u": "/texts/62/read?juan=6&anchor=p0250c27&hl=9161-9193"
         }
       ],
       "pl": [
@@ -597,13 +597,13 @@
           "src": "釋氏稽古略",
           "juan": 3,
           "lh": "T49n2037_p0833c19",
-          "u": "/texts/8190/read?juan=3&anchor=p0833c19&hl=35286-35290"
+          "u": "/texts/8190/read?juan=3&anchor=p0833c19&hl=37006-37023"
         },
         {
           "src": "佛祖統紀",
           "juan": 54,
           "lh": "T49n2035_p0473c29",
-          "u": "/texts/73/read?juan=54&anchor=p0473c29&hl=6380-6391"
+          "u": "/texts/73/read?juan=54&anchor=p0473c29&hl=6582-6593"
         }
       ],
       "pl": [
@@ -623,7 +623,7 @@
           "src": "佛祖統紀",
           "juan": 54,
           "lh": "T49n2035_p0471b10",
-          "u": "/texts/73/read?juan=54&anchor=p0471b10&hl=2547-2551"
+          "u": "/texts/73/read?juan=54&anchor=p0471b10&hl=2610-2650"
         }
       ]
     },
@@ -638,7 +638,7 @@
           "src": "佛祖統紀",
           "juan": 43,
           "lh": "T49n2035_p0396a21",
-          "u": "/texts/73/read?juan=43&anchor=p0396a21&hl=3270-3284"
+          "u": "/texts/73/read?juan=43&anchor=p0396a21&hl=3404-3419"
         }
       ],
       "pl": [
@@ -675,7 +675,7 @@
           "src": "景德傳燈錄",
           "juan": 5,
           "lh": "T51n2076_p0237a09",
-          "u": "/texts/62/read?juan=5&anchor=p0237a09&hl=3223-3226"
+          "u": "/texts/62/read?juan=5&anchor=p0237a09&hl=3220-3230"
         }
       ]
     },
@@ -690,13 +690,13 @@
           "src": "佛祖統紀",
           "juan": 47,
           "lh": "T49n2035_p0429a18",
-          "u": "/texts/73/read?juan=47&anchor=p0429a18&hl=9154-9183"
+          "u": "/texts/73/read?juan=47&anchor=p0429a18&hl=9498-9549"
         },
         {
           "src": "佛祖統紀",
           "juan": 47,
           "lh": "T49n2035_p0429a19",
-          "u": "/texts/73/read?juan=47&anchor=p0429a19&hl=9185-9204"
+          "u": "/texts/73/read?juan=47&anchor=p0429a19&hl=9498-9549"
         }
       ],
       "pl": [
@@ -718,7 +718,7 @@
           "src": "續傳燈錄",
           "juan": 35,
           "lh": "T51n2077_p0708b12",
-          "u": "/texts/8226/read?juan=35&anchor=p0708b12&hl=3802-3808"
+          "u": "/texts/8226/read?juan=35&anchor=p0708b12&hl=3786-3809"
         }
       ],
       "note": "原文未寫年份；普濟（1179–1253）晚年。"
@@ -734,13 +734,13 @@
           "src": "佛祖歷代通載",
           "juan": 21,
           "lh": "T49n2036_p0707c16",
-          "u": "/texts/8189/read?juan=21&anchor=p0707c16&hl=10635-10652"
+          "u": "/texts/8189/read?juan=21&anchor=p0707c16&hl=11032-11050"
         },
         {
           "src": "佛祖歷代通載",
           "juan": 21,
           "lh": "T49n2036_p0709b13",
-          "u": "/texts/8189/read?juan=21&anchor=p0709b13&hl=13245-13266"
+          "u": "/texts/8189/read?juan=21&anchor=p0709b13&hl=13723-13744"
         }
       ],
       "pl": [
@@ -766,7 +766,7 @@
           "src": "宗統編年",
           "juan": 27,
           "lh": "X86n1600_p0265c01",
-          "u": "/texts/13342/read?juan=27&anchor=p0265c01&hl=6484-6491"
+          "u": "/texts/13342/read?juan=27&anchor=p0265c01&hl=6469-6492"
         }
       ],
       "pl": [
@@ -786,13 +786,13 @@
           "src": "釋鑑稽古略續集",
           "juan": 2,
           "lh": "T49n2038_p0921c16",
-          "u": "/texts/8191/read?juan=2&anchor=p0921c16&hl=1372-1379"
+          "u": "/texts/8191/read?juan=2&anchor=p0921c16&hl=1436-1439"
         },
         {
           "src": "釋鑑稽古略續集",
           "juan": 2,
           "lh": "T49n2038_p0921c18",
-          "u": "/texts/8191/read?juan=2&anchor=p0921c18&hl=1415-1428"
+          "u": "/texts/8191/read?juan=2&anchor=p0921c18&hl=1480-1493"
         }
       ],
       "pl": [
@@ -812,13 +812,13 @@
           "src": "釋鑑稽古略續集",
           "juan": 2,
           "lh": "T49n2038_p0925a13",
-          "u": "/texts/8191/read?juan=2&anchor=p0925a13&hl=6997-7002"
+          "u": "/texts/8191/read?juan=2&anchor=p0925a13&hl=7278-7284"
         },
         {
           "src": "釋鑑稽古略續集",
           "juan": 2,
           "lh": "T49n2038_p0925a16",
-          "u": "/texts/8191/read?juan=2&anchor=p0925a16&hl=7058-7077"
+          "u": "/texts/8191/read?juan=2&anchor=p0925a16&hl=7342-7363"
         }
       ]
     },
@@ -833,13 +833,13 @@
           "src": "釋鑑稽古略續集",
           "juan": 3,
           "lh": "T49n2038_p0943a04",
-          "u": "/texts/8191/read?juan=3&anchor=p0943a04&hl=5267-5278"
+          "u": "/texts/8191/read?juan=3&anchor=p0943a04&hl=5437-5448"
         },
         {
           "src": "釋鑑稽古略續集",
           "juan": 3,
           "lh": "T49n2038_p0943a08",
-          "u": "/texts/8191/read?juan=3&anchor=p0943a08&hl=5344-5372"
+          "u": "/texts/8191/read?juan=3&anchor=p0943a08&hl=5518-5547"
         }
       ]
     },
@@ -854,7 +854,7 @@
           "src": "宗統編年",
           "juan": 30,
           "lh": "X86n1600_p0285c20",
-          "u": "/texts/13342/read?juan=30&anchor=p0285c20&hl=4254-4270"
+          "u": "/texts/13342/read?juan=30&anchor=p0285c20&hl=4254-4309"
         }
       ],
       "note": "原文作「丙戌十四年」，在萬曆年間（1586）。"
@@ -870,7 +870,7 @@
           "src": "厦門南普陀寺志",
           "juan": 4,
           "lh": "",
-          "u": "/texts/14243/read?juan=4&anchor=pb120a07&hl=6063-6076"
+          "u": "/texts/14243/read?juan=4&anchor=pb120a07&hl=6037-6076"
         }
       ],
       "pl": [

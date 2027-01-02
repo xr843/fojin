@@ -16,8 +16,8 @@ CBETA 一年发三版，多数改动是标点。正文一换，按字符位置�
 正文一字未变的经只更新版本号与标点类型。小处手工改过的字脚本看不出来——先 --dry-run，看它列出的
 「用字有变」各卷。
 
-跑完后要做（脚本结尾也会提示）：重启后端（行号定位有进程内缓存）；重新生成
-frontend/src/data/dailyPassages.json（高亮位置）；跑一次检索回归。
+跑完后要做（脚本结尾也会提示）：重启后端（行号定位有进程内缓存）；用
+realign_highlights.py 核对前端数据里写死的高亮位置，有改动就提交；跑一次检索回归。
 
 用法（一次性容器里跑，别在线上容器里 exec——内存上限 1GB）：
     python scripts/upgrade_cbeta_release.py --release 2026.R3 --xml-dir /data/xml-p5-2026R3 --dry-run
@@ -588,7 +588,7 @@ async def main() -> int:
         await engine.dispose()
     print(f"完成：{dict(tally)}；失败 {len(failed)} {failed[:20]}", flush=True)
     if not args.dry_run:
-        print("接着：重启后端 → 重新生成 dailyPassages.json → 跑检索回归", flush=True)
+        print("接着：重启后端 → 跑 realign_highlights.py → 跑检索回归", flush=True)
     return 1 if failed else 0
 
 
