@@ -290,6 +290,8 @@ export interface JuanContentResponse {
   // canon_label is the Chinese display string (大正藏 / 卍续藏 / …).
   canon?: string | null;
   canon_label?: string | null;
+  /** 标点是谁加的：new / original / basic / ai；不明为 null。 */
+  cbeta_punctuation?: string | null;
 }
 
 export interface MatchedJuan {

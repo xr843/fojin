@@ -293,3 +293,8 @@
   color: var(--fj-accent);
   font-weight: 600;
 }
+
+.reader-m-punctuation {
+  font-size: 13px;
+  color: var(--fj-ink-muted);
+}

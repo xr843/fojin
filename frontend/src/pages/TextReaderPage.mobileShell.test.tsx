@@ -98,6 +98,7 @@ beforeEach(() => {
     text_id: TEXT_ID, cbeta_id: "T0676", title_zh: "解深密經", juan_num: 1, total_juans: 5,
     content: CONTENT, char_count: 30,
     prev_juan: null, next_juan: 2, canon: "taisho", canon_label: "大正藏",
+    cbeta_punctuation: "ai",
   });
   vi.mocked(getJuanLanguages).mockResolvedValue({
     text_id: TEXT_ID, juan_num: 1, languages: ["lzh", "en"], default_lang: "lzh",
@@ -196,6 +197,7 @@ describe("手机首屏：一行顶栏 + 底部工具栏（白话过门前四格�
     const more = (await screen.findByRole("menu")).closest(".ant-drawer") as HTMLElement;
     expect(within(more).getByRole("link", { name: /CBETA/ }).getAttribute("href")).toBe("https://www.cbeta.org");
     expect(within(more).getByText("大正藏")).toBeTruthy();
+    expect(within(more).getByText("标点：AI 所加（CBETA），尚未经人工校订，仅供参考")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "经典信息与出处" }));
     const info = (await screen.findByText("经典信息")).closest(".ant-drawer") as HTMLElement;
