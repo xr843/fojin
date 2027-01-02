@@ -26,6 +26,7 @@ TEI_NS = "http://www.tei-c.org/ns/1.0"
 CB_NS = "http://www.cbeta.org/ns/1.0"
 NSMAP = {"tei": TEI_NS, "cb": CB_NS}
 XML_ID = "{http://www.w3.org/XML/1998/namespace}id"
+XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 
 # <anchor> and <lb> markers are emitted into the extracted text as control-char
 # sentinels (\x00 never appears in CBETA text) so their position within the
@@ -49,8 +50,10 @@ def _note_text(elem) -> str:
     for child in elem:
         if child.tag == f"{{{TEI_NS}}}g":
             parts.append(_resolve_gaiji(child))
-        elif _is_inline_note(child):
+        elif _is_inline_note(child) or child.tag == CB_SG:
             parts.append(f"（{_note_text(child)}）")
+        elif child.tag == CB_T and not (child.get(XML_LANG) or "").startswith("zh"):
+            pass  # 夹注里的悉曇字
         elif child.tag in SKIP_TAGS or child.tag in (f"{{{TEI_NS}}}anchor", f"{{{TEI_NS}}}lb"):
             pass
         else:
@@ -109,9 +112,15 @@ SKIP_TAGS = {
     f"{{{TEI_NS}}}app",
     f"{{{TEI_NS}}}rdg",
     f"{{{TEI_NS}}}ref",
-    f"{{{CB_NS}}}tt",       # translation table
     f"{{{CB_NS}}}mulu",     # table of contents entry (e.g. "2" in juan heading)
 }
+
+# <cb:tt> 悉曇／蘭札字與漢字對照：一个 <cb:t> 是梵字（字体里没有，不收），其余是漢字音譯或字義。
+TT = f"{{{CB_NS}}}tt"
+_TEXT_TAGS = (CONTENT_TAGS - {f"{{{TEI_NS}}}head"}) | {TT}  # 有它们才算「这一卷有正文」，只有标题不算
+CB_T = f"{{{CB_NS}}}t"
+CB_SG = f"{{{CB_NS}}}sg"  # 音譯字旁的小字「二合」「引」，与咒语里 <note place="inline"> 写的是同一种注
+_LINE_MARK_RE = re.compile("\x00L:[^\x00]*\x00")
 
 # CBETA gaiji (缺字) mapping: CB ID → best available character
 _GAIJI_MAP: dict[str, str] = {}
@@ -203,6 +212,47 @@ def _resolve_gaiji(elem) -> str:
     return "□"
 
 
+def _extract_tt(elem) -> str:
+    """The Chinese side of a <cb:tt> (Siddham ↔ Chinese pair): the transliteration of a dharani, or a
+    glossary entry. Dropping the whole element lost the Chinese too — 121 works printed 「想字」 for
+    「想吽字」 and left whole dharanis out (found 2027-01-02).
+
+    The Siddham cell is not kept: its glyphs are private-use codes no font here has. What is kept from
+    it is an opening quote (CBETA puts 「 on the Siddham cell only and 」 on the Chinese one) and the
+    <lb> line markers. Two Chinese columns (sound | meaning) are separated by a full-width space.
+    """
+    out: list[str] = []
+    opening = ""
+    has_cell = False
+    for child in elem:
+        if child.tag == CB_T:
+            cell = _extract_text(child)
+            bare = _bare_marks(cell)
+            if not (child.get(XML_LANG) or "").startswith("zh"):
+                out += _LINE_MARK_RE.findall(cell)
+                if quote := re.match("[「『]+", bare):
+                    opening = quote.group()
+            else:
+                if bare.strip():  # 否则只有夹注或行号，不算一栏
+                    if has_cell:
+                        out.append("\u3000")
+                    elif opening and not bare.startswith(opening):
+                        out.append(opening)
+                    has_cell = True
+                out.append(cell)
+        elif child.tag == f"{{{TEI_NS}}}lb" and (n := child.get("n")) and not is_alt_edition_lb(child):
+            out.append(f"\x00L:{n}\x00")
+        if child.tail and "\n" in child.tail:
+            out.append("\n")
+    text = "".join(out)
+    # 没有汉字正文的对照照旧不进正文（连同行号、换行），只留夹注，否则正文里凭空多出空行
+    return text if _bare_marks(text).strip() else "".join(_NOTE_SENTINEL_RE.findall(text))
+
+
+def _bare_marks(text: str) -> str:
+    return _SENTINEL_RE.sub("", text)
+
+
 def _extract_text(elem) -> str:
     """Recursively extract text from an element, skipping note/app elements."""
     parts = []
@@ -216,6 +266,16 @@ def _extract_text(elem) -> str:
     for child in elem:
         if _is_inline_note(child):
             # 夹注：不进正文，记下位置（见 _clean_anchors）
+            note = _note_text(child)
+            if note:
+                parts.append(f"\x00N:{note}\x00")
+            if child.tail:
+                parts.append(child.tail)
+        elif child.tag == TT:
+            parts.append(_extract_tt(child))
+            if child.tail:
+                parts.append(child.tail)
+        elif child.tag == CB_SG:
             note = _note_text(child)
             if note:
                 parts.append(f"\x00N:{note}\x00")
@@ -355,7 +415,8 @@ def parse_prefaces(xml_path: str | Path) -> list[dict]:
     the name 「大窾」 only in his preface. Kept apart from the body for the reason given in
     ``_parse_body``; the reader shows them above juan text, labelled as prefaces.
 
-    Works whose *only* text is a preface already have it as their body → returns [].
+    Juans whose *only* text is a preface already have it as their body (``_xu_that_is_body``) → not
+    returned here.
     Inline notes are written into the text in （）.
     """
     try:
@@ -368,11 +429,14 @@ def parse_prefaces(xml_path: str | Path) -> list[dict]:
     out: list[dict] = []
     juan = 1
     inside: set = set()
+    in_body = _xu_that_is_body(body)
     for elem in body.iter():
         if not isinstance(elem.tag, str):
             continue
         if elem.tag == f"{{{TEI_NS}}}milestone" and elem.get("unit") == "juan":
             juan = int(n) if (n := elem.get("n") or "").isdigit() else juan + 1
+        if elem in in_body:
+            continue
         if elem.tag != f"{{{CB_NS}}}div" or elem.get("type") != "xu" or elem.getparent() in inside:
             if elem.getparent() in inside:
                 inside.add(elem)
@@ -414,6 +478,53 @@ def _with_notes(text: str, notes: list[dict]) -> str:
     return text
 
 
+def _xu_that_is_body(body) -> set:
+    """The <cb:div type="xu"> that are the text of their juan, not a preface printed before it.
+
+    文集、語錄把「序」当作一种文体，整卷收作者给别人写的序（閑居編卷二至十五、出三藏記集卷六至十二）。
+    当成书前序挪走，那一卷就只剩卷名，或者整卷不见。两种情况认作正文：
+    - 序里面自己带分卷标记（一个 div 包着好几卷）；
+    - 那一卷除了卷名、标题、作者以外，没有别的文字。
+    """
+    juan = 1
+    xus: dict[int, list] = {}
+    has_text: set[int] = set()
+    inside: set = set()
+    out: set = set()
+    for elem in body.iter():
+        if not isinstance(elem.tag, str):
+            continue
+        # 分卷规则与 _parse_body 相同
+        if elem.tag == f"{{{TEI_NS}}}milestone" and elem.get("unit") == "juan":
+            juan = int(n) if (n := elem.get("n") or "").isdigit() else juan + 1
+        elif (
+            elem.tag == f"{{{CB_NS}}}juan"
+            and elem.get("fun") == "open"
+            and (digits := re.sub(r"[^0-9]", "", elem.get("n") or ""))
+        ):
+            juan = int(digits)
+        if elem.getparent() in inside:
+            inside.add(elem)
+        elif elem.tag == f"{{{CB_NS}}}div" and elem.get("type") == "xu":
+            inside.add(elem)
+            if any(m.get("unit") == "juan" for m in elem.iter(f"{{{TEI_NS}}}milestone")):
+                out.add(elem)
+            else:
+                xus.setdefault(juan, []).append(elem)
+        elif (
+            juan not in has_text
+            and elem.tag in _TEXT_TAGS
+            and _bare_marks(_extract_tt(elem) if elem.tag == TT else _extract_text(elem)).strip()
+        ):
+            has_text.add(juan)
+    for jn, divs in xus.items():
+        if jn not in has_text:
+            out.update(divs)
+    for div in list(out):  # 里面再套的序也是正文
+        out.update(d for d in div.iter(f"{{{CB_NS}}}div") if d.get("type") == "xu")
+    return out
+
+
 def _only_prefaces(body) -> bool:
     probe = copy.deepcopy(body)
     for div in list(probe.iter(f"{{{CB_NS}}}div")):
@@ -424,6 +535,7 @@ def _only_prefaces(body) -> bool:
 
 def _parse_body(body) -> list[dict]:
     juans: list[dict] = []
+    xu_in_body = _xu_that_is_body(body)
     current_juan = 1
     current_lines: list[str] = []
     preface_lines: list[str] = []  # sidelined <cb:div type="xu"> paratext
@@ -526,6 +638,15 @@ def _parse_body(body) -> list[dict]:
                 current_lines.append(with_pending_lb(text))
             return
 
+        # 直接放在 <cb:div>/<form> 底下、没有 <p> 包着的对照
+        if tag == TT:
+            text = _strip_keep_notes(_extract_tt(elem))
+            if _bare(text):
+                current_lines.append(with_pending_lb(text))
+            else:
+                attach_orphan_notes(text)
+            return
+
         # Skip certain elements
         if tag in SKIP_TAGS:
             return
@@ -559,7 +680,8 @@ def _parse_body(body) -> list[dict]:
         # available as a fallback below if a work has NO other content (some
         # CBETA fragments are preface-only) — never silently emptied.
         # Deliberately narrow: only type="xu", not a general front-matter filter.
-        if tag == f"{{{CB_NS}}}div" and elem.get("type") == "xu":
+        # Nor when the 序 are themselves the text of the juan: see _xu_that_is_body.
+        if tag == f"{{{CB_NS}}}div" and elem.get("type") == "xu" and elem not in xu_in_body:
             pending_lb.clear()  # 序文前的行号不属于正文，别贴到正文开头
             preface_text = _strip_keep_notes(_extract_text(elem))
             if _bare(preface_text):
