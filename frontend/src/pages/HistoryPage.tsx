@@ -389,15 +389,15 @@ export default function HistoryPage() {
     ro.observe(el);
     return () => ro.disconnect();
   }, [data]);
-  const seenScrollFull = useRef(scrollFull);
+  const lastSeen = useRef({ id: selectedId, full: scrollFull });
   useEffect(() => {
-    // 进全屏长卷时地图让位、长卷变宽：读者可能已经滚到别处，不要拽回选中的人
-    const entering = scrollFull && !seenScrollFull.current;
-    seenScrollFull.current = scrollFull;
-    if (entering) return;
+    // 进出全屏长卷时长卷宽度会变，但人没换：读者可能已经滚到别处，不要拽回选中的人
+    const { id, full } = lastSeen.current;
+    lastSeen.current = { id: selectedId, full: scrollFull };
+    if (id === selectedId && full !== scrollFull) return;
     // 宽屏时页面右侧给人物卡让位（history-page--card），长卷不被挡；窄屏人物卡盖在上面，要扣掉
     if (selectedId) ensureVisible(selectedId, narrow);
-    // scrollFull 不进依赖：只用来认出「这次变宽是进全屏引起的」
+    // scrollFull 不进依赖：只用来认出「这次变宽变窄是进出全屏引起的」
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, ensureVisible, narrow, scrollW]);
   useEffect(() => {

@@ -466,12 +466,15 @@ body:has(.history-fs, .history-page--scrollfs) .bottom-tabs-spacer {
     flex: 1 1 100%;
   }
 }
-/* 手机：退出钮排在工具行第一个；弹层打开时搜索、导览、年份几行让位给长卷 */
-@media (max-width: 559px), (max-width: 640px) and (min-height: 601px) {
+/* 手机工具行横向滑：退出钮排第一个，不用滑就看得到 */
+@media (max-width: 640px) {
   .history-tools-row > .history-scrollfs-exit {
     order: -2;
     margin-left: 0;
   }
+}
+/* 手机：弹层打开时搜索、导览、年份几行让位给长卷 */
+@media (max-width: 559px), (max-width: 640px) and (min-height: 601px) {
   /* 面板不浮动，排在长卷下面：面板多高长卷就让多高，中间不留空 */
   .history-page--scrollfs.history-page--sheet {
     padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
