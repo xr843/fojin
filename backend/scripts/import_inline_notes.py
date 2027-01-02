@@ -38,8 +38,10 @@ DEFAULT_XML_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(_
 
 
 def _has_inline_notes(path) -> bool:
+    """夹注有两种写法：<note place="inline">，和咒语音译里的 <cb:sg>（「二合」「引」）。"""
     with open(path, encoding="utf8") as f:
-        return 'place="inline"' in f.read()
+        xml = f.read()
+    return 'place="inline"' in xml or "<cb:sg" in xml
 
 
 UNIQUE_CONTEXT = 8  # 逐条找时用夹注前（或后）这么多字，在库里正文中必须恰好出现一次

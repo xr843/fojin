@@ -29,3 +29,12 @@ def test_reordered_juan_located_by_unique_context():
     assert dropped == 1
     assert stored[: out[0]["offset"]].endswith("第一段文字在此處。")
 
+
+
+def test_files_whose_only_notes_are_mantra_glosses_count(tmp_path):
+    """T1108A 整个文件没有 place="inline"，夹注全是咒语里的「二合」「引」。"""
+    f = tmp_path / "x.xml"
+    f.write_text("<cb:yin><cb:zi>娑嚩</cb:zi><cb:sg>二合</cb:sg></cb:yin>", encoding="utf8")
+    assert mod._has_inline_notes(f)
+    f.write_text("<p>無</p>", encoding="utf8")
+    assert not mod._has_inline_notes(f)

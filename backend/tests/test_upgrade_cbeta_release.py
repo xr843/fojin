@@ -3,7 +3,17 @@
 import random
 
 import pytest
-from scripts.upgrade_cbeta_release import OffsetMap, apparatus_row, bare, locate_chunk, plan_work
+from scripts.upgrade_cbeta_release import (
+    JuanChunks,
+    OffsetMap,
+    apparatus_row,
+    bare,
+    cut,
+    locate_chunk,
+    needs_rechunk,
+    new_chunk_index,
+    plan_work,
+)
 
 from app.core import xml_parser
 from app.core.xml_parser import punctuation_type
@@ -168,6 +178,39 @@ def test_plan_work_short_juan_needs_a_human_look_and_can_be_allowed():
     a, b = "".join(chr(0x4E00 + i) for i in range(300)), "".join(chr(0x6000 + i) for i in range(300))
     assert plan_work({1: a}, {1: b}).status == "skip"
     assert plan_work({1: a}, {1: b}, allow=True).status == "changed"
+
+
+def test_plan_work_allow_lets_new_juans_in_but_never_drops_one():
+    """出三藏記集卷六以后整卷是序，以前没收进来：人看过之后放行，新卷照收。"""
+    assert plan_work({1: OLD}, {1: OLD, 2: NEW}).status == "skip"
+    p = plan_work({1: OLD}, {1: OLD, 2: NEW}, allow=True)
+    assert p.status == "changed" and p.new_juans == [2] and not p.maps
+    assert plan_work({1: OLD, 2: OLD}, {1: OLD}, allow=True).status == "skip"
+    assert plan_work({1: "甲乙丙"}, {1: "甲□乙丙"}, allow=True).status == "changed"
+
+
+def test_juan_that_grew_a_lot_is_rechunked():
+    """只剩卷名的卷补回正文：唯一那个片段会被撑成整卷，要重切。"""
+    title = "閑居編第二十九終"
+    body = "".join(chr(0x4E00 + i % 3000) for i in range(3000))
+    grown = OffsetMap(title, title + body)
+    assert needs_rechunk(grown, JuanChunks({0: title}, [(1, title + body, True)], {0: (0, 3008)}))
+    # 只改标点、或只补一两个字的，不重切
+    small = OffsetMap(body, body + "補")
+    assert not needs_rechunk(small, JuanChunks({0: body}, [(1, body + "補", True)], {0: (0, 3001)}))
+    chunks = cut(title + body)
+    assert max(map(len, chunks.values())) == 500 and "".join(chunks[i][:450] for i in chunks)[:3008] == title + body
+
+
+def test_parallels_follow_their_sentence_to_the_new_chunk():
+    body = "".join(chr(0x4E00 + i) for i in range(2000))
+    chunks = cut(body)
+    sentence = body[1400:1420]
+    assert sentence in chunks[new_chunk_index(sentence, chunks, 0)]
+    # 同一句出现两次：取离原位置近的
+    twice = {0: "甲乙丙丁", 1: "戊己", 5: "甲乙丙丁"}
+    assert new_chunk_index("甲乙，丙丁", twice, 5 * 450) == 5
+    assert new_chunk_index("無此句", twice, 700) == 1
 
 
 def test_gaiji_ready_is_false_when_nothing_loaded(monkeypatch):
