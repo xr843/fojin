@@ -119,6 +119,7 @@ SKIP_TAGS = {
 TT = f"{{{CB_NS}}}tt"
 _TEXT_TAGS = (CONTENT_TAGS - {f"{{{TEI_NS}}}head"}) | {TT}  # 有它们才算「这一卷有正文」，只有标题不算
 CB_T = f"{{{CB_NS}}}t"
+CB_TTR = f"{{{CB_NS}}}ttr"
 CB_SG = f"{{{CB_NS}}}sg"  # 音譯字旁的小字「二合」「引」，与咒语里 <note place="inline"> 写的是同一种注
 _LINE_MARK_RE = re.compile("\x00L:[^\x00]*\x00")
 
@@ -212,41 +213,64 @@ def _resolve_gaiji(elem) -> str:
     return "□"
 
 
+def _is_zh(cell) -> bool:
+    return (cell.get(XML_LANG) or "").startswith("zh")
+
+
 def _extract_tt(elem) -> str:
     """The Chinese side of a <cb:tt> (Siddham ↔ Chinese pair): the transliteration of a dharani, or a
-    glossary entry. Dropping the whole element lost the Chinese too — 121 works printed 「想字」 for
-    「想吽字」 and left whole dharanis out (found 2027-01-02).
+    glossary entry. Dropping the whole element lost the Chinese too — some 120 works printed 「想字」
+    for 「想吽字」 and left whole dharanis out (found 2027-01-02).
 
-    The Siddham cell is not kept: its glyphs are private-use codes no font here has. What is kept from
-    it is an opening quote (CBETA puts 「 on the Siddham cell only and 」 on the Chinese one) and the
-    <lb> line markers. Two Chinese columns (sound | meaning) are separated by a full-width space.
+    Two layouts: cells side by side (<cb:tt><cb:t/><cb:t/></cb:tt>), and, since 2026.R1, whole lines
+    (<cb:tt><cb:ttr/><lb/><cb:ttr/></cb:tt>) — one row of Siddham, one row of Chinese.
+
+    The Siddham is not kept: its glyphs are private-use codes no font here has. What is kept of it is
+    an opening quote (CBETA writes 「 on the Siddham side only and 」 on the Chinese one) and the last
+    <lb>. Line breaks next to a dropped row go too, or every other line would be blank. Two Chinese
+    cells side by side are two columns (sound | meaning) and get a full-width space between them.
     """
     out: list[str] = []
-    opening = ""
-    has_cell = False
+    opening = mark = ""
+    newline = False
+    columns = 0
     for child in elem:
-        if child.tag == CB_T:
-            cell = _extract_text(child)
-            bare = _bare_marks(cell)
-            if not (child.get(XML_LANG) or "").startswith("zh"):
-                out += _LINE_MARK_RE.findall(cell)
-                if quote := re.match("[「『]+", bare):
-                    opening = quote.group()
+        text = ""
+        if child.tag in (CB_TTR, CB_T):
+            row = child.tag == CB_TTR
+            cells = child.findall(CB_T) if row else [child]
+            text = _extract_text(child)
+            if any(_is_zh(c) for c in cells):
+                if row:
+                    for c in cells:  # 一行里偶尔夹着梵字格
+                        if not _is_zh(c) and (sa := _extract_text(c)):
+                            text = text.replace(sa, "", 1)
+                    text = re.sub(r"^\s+|\s+$", "", text)
             else:
-                if bare.strip():  # 否则只有夹注或行号，不算一栏
-                    if has_cell:
-                        out.append("\u3000")
-                    elif opening and not bare.startswith(opening):
-                        out.append(opening)
-                    has_cell = True
-                out.append(cell)
+                mark = (_LINE_MARK_RE.findall(text) or [mark])[-1]
+                if quote := re.match("[「『]+", _bare_marks(text).strip()):
+                    opening = quote.group()
+                text = ""
         elif child.tag == f"{{{TEI_NS}}}lb" and (n := child.get("n")) and not is_alt_edition_lb(child):
-            out.append(f"\x00L:{n}\x00")
+            mark = f"\x00L:{n}\x00"
+        if text:
+            if out and newline:
+                out.append("\n")
+            out.append(mark)
+            if _bare_marks(text).strip():  # 否则只有夹注，不算一栏
+                if columns and child.tag == CB_T:
+                    out.append("\u3000")
+                elif opening and not _bare_marks(text).startswith(opening):
+                    out.append(opening)
+                opening = ""
+                columns += 1
+            out.append(text)
+            mark, newline = "", False
         if child.tail and "\n" in child.tail:
-            out.append("\n")
-    text = "".join(out)
-    # 没有汉字正文的对照照旧不进正文（连同行号、换行），只留夹注，否则正文里凭空多出空行
-    return text if _bare_marks(text).strip() else "".join(_NOTE_SENTINEL_RE.findall(text))
+            newline = True
+    if not columns:  # 没有汉字：照旧不进正文，只留夹注
+        return "".join(_NOTE_SENTINEL_RE.findall("".join(out)))
+    return "".join(out) + mark
 
 
 def _bare_marks(text: str) -> str:
@@ -272,7 +296,11 @@ def _extract_text(elem) -> str:
             if child.tail:
                 parts.append(child.tail)
         elif child.tag == TT:
-            parts.append(_extract_tt(child))
+            pair = _extract_tt(child)
+            # 梵字那一行的行号下面没有字：与漢字行的行号挨着时只留后一个（同 _parse_body 的 pending_lb）
+            if pair.startswith("\x00L:") and parts and _LINE_MARK_RE.fullmatch(parts[-1]):
+                parts.pop()
+            parts.append(pair)
             if child.tail:
                 parts.append(child.tail)
         elif child.tag == CB_SG:
