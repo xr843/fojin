@@ -314,3 +314,25 @@ describe("阅读器：夹注（CBETA 双行小注）", () => {
   });
 });
 
+
+describe("阅读器：标点是谁加的", () => {
+  const body = {
+    text_id: TEXT_ID, cbeta_id: "X0276", title_zh: "解深密經", juan_num: 1, total_juans: 5,
+    content: "如是我聞。", char_count: 5, prev_juan: null, next_juan: 2, canon: "xuzang", canon_label: "卍续藏",
+  };
+
+  it("鼠标移到藏经名标签上，说明是 AI 标点", async () => {
+    vi.mocked(getJuanContent).mockResolvedValue({ ...body, cbeta_punctuation: "ai" });
+    await renderReader();
+    fireEvent.mouseEnter(await screen.findByText("卍续藏"));
+    expect(await screen.findByText("标点：AI 所加（CBETA），尚未经人工校订，仅供参考")).toBeTruthy();
+  });
+
+  it("不知道是谁加的就不写", async () => {
+    vi.mocked(getJuanContent).mockResolvedValue({ ...body, cbeta_punctuation: null });
+    await renderReader();
+    fireEvent.mouseEnter(await screen.findByText("卍续藏"));
+    expect(await screen.findByText(/本经所属藏经/)).toBeTruthy();
+    expect(screen.queryByText(/^标点：/)).toBeNull();
+  });
+});

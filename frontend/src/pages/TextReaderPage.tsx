@@ -72,6 +72,7 @@ import {
   ReaderMoreSheet,
 } from "../components/reader/ReaderMobileChrome";
 import { PARAGRAPH_VERNACULAR_ENABLED, useReaderVernacularMode } from "../hooks/useReaderVernacularMode";
+import { punctuationNote } from "../utils/punctuationNote";
 import { hasOpenPopover, hasSelection, shouldToggleChrome } from "../utils/readerImmersive";
 
 import "../styles/versions-panel.css";
@@ -1569,6 +1570,7 @@ export default function TextReaderPage() {
   // 顶栏经名跟界面语言转简繁（与阅读历史、首页「接着读」同口径；真机实测简体界面下顶栏仍是繁体）
   const rawReaderTitle = content?.title_zh || juanList?.title_zh;
   const readerTitle = rawReaderTitle ? localizeTitle(rawReaderTitle, i18n.language) : t("reader.loading");
+  const punctuation = punctuationNote(t, content?.cbeta_punctuation);
   const goBack = () => {
     // 从站内点进来的（有上一页）退回上一页；直接打开链接进来的，退到这部经的详情页
     if (location.key !== "default") navigate(-1);
@@ -1739,11 +1741,17 @@ export default function TextReaderPage() {
           {readerTitle}
           {content?.canon_label && (
             <Tooltip
-              title={t("reader.canon.tooltip")}
+              title={
+                <>
+                  {t("reader.canon.tooltip")}
+                  {punctuation && <div>{punctuation}</div>}
+                </>
+              }
               placement="right"
             >
               <Tag
                 style={{
+                  cursor: "help",
                   marginLeft: 12,
                   verticalAlign: "middle",
                   fontSize: 13,
@@ -2077,6 +2085,7 @@ export default function TextReaderPage() {
             title={readerTitle}
             textId={textId}
             canonLabel={content?.canon_label}
+            punctuation={punctuation}
           />
           <ReaderMoreSheet
             open={mMoreOpen}
@@ -2085,6 +2094,7 @@ export default function TextReaderPage() {
             extra={compareSelect}
             textId={textId}
             canonLabel={content?.canon_label}
+            punctuation={punctuation}
           />
           <ReaderAppearanceSheet
             open={mAppearanceOpen}
