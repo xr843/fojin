@@ -90,6 +90,8 @@ class JuanContentResponse(BaseModel):
     canon_label: str | None = None
     # 正文取自 CBETA 哪一版（"2025.R3"）；非 CBETA 来源为 null。
     cbeta_release: str | None = None
+    # 标点是谁加的：new / original / basic / ai；不明为 null。
+    cbeta_punctuation: str | None = None
 
 
 class RelatedTranslation(BaseModel):

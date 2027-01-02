@@ -160,6 +160,13 @@ def _load_gaiji():
         _GAIJI_LOADED = True  # Don't retry on every call
 
 
+def gaiji_ready() -> bool:
+    """Whether the gaiji mapping is loaded. Without it every missing glyph silently becomes □, so
+    scripts that overwrite stored text must check this first."""
+    _load_gaiji()
+    return bool(_GAIJI_MAP)
+
+
 def _build_gaiji_map(raw: dict):
     """Build CB ID → best character mapping from cbeta_gaiji.json."""
     for cb_id, info in raw.items():
@@ -322,6 +329,21 @@ def parse_tei_xml(xml_path: str | Path) -> list[dict]:
     if body is None:
         return []
     return _parse_body(body)
+
+
+_PUNCTUATION_CODES = {"新式標點": "new", "原書標點": "original", "基本句讀": "basic", "AI標點": "ai"}
+
+
+def punctuation_type(xml_files: list[Path]) -> str | None:
+    """Who punctuated a work, per its TEI header (<editorialDecl><punctuation>): new / original / basic / ai.
+    None when the header does not say, says something unknown, or the files of the work disagree."""
+    found = set()
+    for path in xml_files:
+        with open(path, encoding="utf-8") as f:
+            head = f.read().split("</teiHeader>", 1)[0]
+        m = re.search(r"<punctuation\b[^>]*>(.*?)</punctuation>", head, re.S)
+        found.add(_PUNCTUATION_CODES.get(re.sub(r"<[^>]+>|\s", "", m.group(1))) if m else None)
+    return found.pop() if len(found) == 1 else None
 
 
 def parse_prefaces(xml_path: str | Path) -> list[dict]:
