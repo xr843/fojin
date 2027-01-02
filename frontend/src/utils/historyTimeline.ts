@@ -487,6 +487,7 @@ const SPARSE = 0.25;
  * 各泳道在当前画面里的那几行，如果（几乎）看不到人，给出往哪边、最近的是谁。
  * 人按年代横着排开，停在公元初年往下滚，唯识、华严整条都是空的（2027-01-02 实测八屏里有两屏一个人都没有），
  * 读者看不出人在右边。
+ * 眼前还有零星几人时只往 prefer（上一次点提示的方向）指，否则会在两个人之间来回打转。
  */
 export function laneHints(
   items: PlacedPerson[],
@@ -494,6 +495,7 @@ export function laneHints(
   rows: number,
   win: ScrollWindow,
   xOf: (year: number) => number,
+  prefer: LaneHint["side"] = "right",
 ): LaneHint[] {
   const groups = lanes.length ? lanes.map((l) => ({ key: l.key, from: l.firstRow, to: l.firstRow + l.rows - 1 })) : [{ key: "", from: 0, to: rows - 1 }];
   const out: LaneHint[] = [];
@@ -501,7 +503,7 @@ export function laneHints(
     const from = Math.max(g.from, win.firstRow);
     const to = Math.min(g.to, win.lastRow);
     if (from > to) continue;
-    let best: { d: number; hint: LaneHint } | null = null;
+    const best: Partial<Record<LaneHint["side"], { d: number; id: string }>> = {};
     const seen = new Set<number>();
     for (const it of items) {
       if (it.row < from || it.row > to) continue;
@@ -511,11 +513,16 @@ export function laneHints(
         seen.add(it.row);
         continue;
       }
-      const right = a > win.right - PEEK_PX;
-      const d = right ? a - win.right : win.left - b;
-      if (!best || d < best.d) best = { d, hint: { lane: g.key, side: right ? "right" : "left", id: it.person.id } };
+      const side = a > win.right - PEEK_PX ? "right" : "left";
+      const d = side === "right" ? a - win.right : win.left - b;
+      const old = best[side];
+      if (!old || d < old.d) best[side] = { d, id: it.person.id };
     }
-    if (best && seen.size <= (to - from + 1) * SPARSE) out.push(best.hint);
+    if (seen.size > (to - from + 1) * SPARSE) continue;
+    const nearer = best.left && (!best.right || best.left.d < best.right.d) ? "left" : "right";
+    const side = seen.size > 0 ? prefer : nearer;
+    const hit = best[side];
+    if (hit) out.push({ lane: g.key, side, id: hit.id });
   }
   return out;
 }

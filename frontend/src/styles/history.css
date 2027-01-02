@@ -890,6 +890,12 @@ a.history-view:hover {
   .history-tours-group {
     flex-wrap: nowrap;
   }
+  /* 靠右：左边是泳道名。多写一层，盖过本文件后面的 .history-alive-hint */
+  .history-scroll-wrap > .history-alive-hint {
+    left: auto;
+    right: 6px;
+    transform: none;
+  }
   /* 手机弹层：换站按钮留在右下角，离拇指近 */
   .history-tour-step .history-tour-nav {
     order: 1;

@@ -877,6 +877,19 @@ describe("长卷好不好走（2027-01-02：按住拖不动、往下滚是空白
     }
   });
 
+  it("分享出去的大事链接（只有 ?e=）：长卷停在那一年", async () => {
+    const restore = sized();
+    try {
+      renderPage("/history?e=huichang");
+      await screen.findByRole("button", { name: "玄奘" });
+      const scrollTo = Element.prototype.scrollTo as unknown as ReturnType<typeof vi.fn>;
+      const lefts = scrollTo.mock.calls.map((c) => (c[0] as ScrollToOptions).left ?? 0);
+      expect(Math.max(...lefts)).toBeCloseTo(24 + 845 * 2.2 - 500, 0);
+    } finally {
+      restore();
+    }
+  });
+
   it("缩放：画面中间的年份不变", async () => {
     const restore = sized();
     try {

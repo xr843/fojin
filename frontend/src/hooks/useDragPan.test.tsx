@@ -43,6 +43,14 @@ describe("useDragPan：按住鼠标拖动长卷", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it("从人物条上起拖：焦点不留在条子上（否则松手按空格会打开这个人）", () => {
+    const { bar, mouse } = setup();
+    bar.focus();
+    fireEvent.pointerDown(bar, { ...mouse, clientX: 500, clientY: 300 });
+    fireEvent.pointerMove(window, { ...mouse, clientX: 400, clientY: 300 });
+    expect(bar).not.toHaveFocus();
+  });
+
   it("手抖挪了 3 像素仍是点击", () => {
     const { onClick, box, bar, mouse } = setup();
     fireEvent.pointerDown(bar, { ...mouse, clientX: 500, clientY: 300 });

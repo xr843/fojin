@@ -59,6 +59,25 @@ describe("眼前没人的泳道指方向", () => {
   });
 });
 
+describe("方向提示不来回打转", () => {
+  it("一路点下去：只往一个方向走，直到没有更远的人", () => {
+    // 二十行里稀稀拉拉三个人：跳到哪个都算「没什么人」
+    const few = [at("a", 30, 200, 19), at("b", 700, 760, 18), at("c", 1300, 1360, 17)];
+    let left = 0;
+    let side: "left" | "right" = "right";
+    const seen: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const [h] = laneHints(few, [], 20, { left, right: left + 1000, firstRow: 0, lastRow: 19 }, x, side);
+      if (!h) break;
+      seen.push(h.id);
+      side = h.side;
+      const p = few.find((f) => f.person.id === h.id)!;
+      left = Math.max(0, h.side === "right" ? x(p.span.start) - 300 : x(p.span.end) - 700);
+    }
+    expect(seen).toEqual(["b", "c"]);
+  });
+});
+
 describe("跳到朝代时停在哪一行", () => {
   const ming = Array.from({ length: 12 }, (_, i) => at(`m${i}`, 1500, 1580, 40 + i));
   const items = [at("han", 30, 90, 0), ...ming];

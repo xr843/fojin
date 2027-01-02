@@ -444,12 +444,17 @@ export default function HistoryPage() {
     track("history_band", { d: b.name });
   };
   /** 点「往右看：某某」：只横着走，不换行 */
-  const jumpToHint = (h: LaneHint) => {
+  const hintSide = useRef<LaneHint["side"]>("right");
+  const jumpToHint = (h: LaneHint, byKeyboard: boolean) => {
     const el = scrollRef.current;
     const pl = placedById.get(h.id);
     if (!el || !pl) return;
+    setPlaying(false);
+    hintSide.current = h.side;
     const x = h.side === "right" ? xOf(pl.span.start) - el.clientWidth * 0.3 : xOf(pl.span.end) - el.clientWidth * 0.7;
     el.scrollTo({ left: Math.max(0, x), top: el.scrollTop });
+    // 提示按钮随即消失：键盘操作的，焦点接到那个人的条子上，不然掉回页面开头
+    if (byKeyboard) el.querySelector<HTMLElement>(`[data-pid="${h.id}"]`)?.focus({ preventScroll: true });
     track("history_lane_hint", { lane: h.lane || "all", side: h.side });
   };
 
@@ -639,6 +644,8 @@ export default function HistoryPage() {
     // 有人物或导览时由上面的 ensureVisible 负责定位，这里不能再把视野拽回 520 年
     if (selectedId || tour) return;
     if (cursor !== null) scrollToYear(cursor);
+    // 分享出去的大事链接只带 ?e=，没有年份
+    else if (selEvent) scrollToYear(selEvent.y);
     else if (rParam !== null && Number.isFinite(Number(rParam))) scrollToYear(Number(rParam) + 5);
     else scrollRef.current.scrollTo({ left: 0 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -700,6 +707,8 @@ export default function HistoryPage() {
   // 按住鼠标拖动长卷
   const panned = useRef(false);
   const onPan = useCallback(() => {
+    // 播放年代会把画面拽回那一年：读者自己拖了就停下（同点朝代名）
+    setPlaying(false);
     if (panned.current) return;
     panned.current = true;
     track("history_pan");
@@ -723,7 +732,8 @@ export default function HistoryPage() {
         firstRow: Math.ceil((el.scrollTop - ROW_H / 2) / ROW_H),
         lastRow: Math.floor((el.scrollTop + el.clientHeight - TOP - ROW_H / 2) / ROW_H),
       };
-      const next = laneHints(placed, lanes, rows, win, (y) => PAD + (y - TIMELINE_START) * px);
+      if (el.scrollLeft <= 0) hintSide.current = "right";
+      const next = laneHints(placed, lanes, rows, win, (y) => PAD + (y - TIMELINE_START) * px, hintSide.current);
       setHints((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
       if (el.scrollLeft <= 0) return;
       const mid = TIMELINE_START + (el.scrollLeft + el.clientWidth / 2 - PAD) / px;
@@ -746,7 +756,8 @@ export default function HistoryPage() {
       if (raf) cancelAnimationFrame(raf);
     };
   }, [placed, lanes, rows, px, guided]);
-  const hintByLane = new Map(hints.map((h) => [h.lane, h]));
+  // 手机上选了年份：已有「上方 / 下方还有 N 位在世」指路，屏窄放不下两种提示
+  const hintByLane = new Map((phone && hasCursor ? [] : hints).map((h) => [h.lane, h]));
   const aliveRows = useMemo(
     () => alive.map((p) => placedById.get(p.id)?.row).filter((r): r is number => r !== undefined),
     [alive, placedById],
@@ -1209,7 +1220,8 @@ export default function HistoryPage() {
           <button
             type="button"
             className="history-alive-hint history-alive-hint--up"
-            style={{ top: TOP + 6 }}
+            // 表头下第一行留给吸顶的泳道名
+            style={{ top: TOP + 24 }}
             onClick={() => scrollToRow(Math.max(...aliveAbove))}
           >
             {t("history.alive_above", { n: aliveAbove.length })}
@@ -1330,6 +1342,7 @@ export default function HistoryPage() {
                 <button
                   key={p.id}
                   type="button"
+                  data-pid={p.id}
                   className={cls}
                   style={{ left, top: TOP + row * ROW_H, width: w }}
                   title={`${L(p.n)} ${formatYears(p, t("history.approx")) || t("history.years_unknown")} · ${L(p.dy)}`}
@@ -1359,7 +1372,7 @@ export default function HistoryPage() {
                         className="history-lane-hint"
                         onClick={(e) => {
                           e.stopPropagation();
-                          jumpToHint(hint);
+                          jumpToHint(hint, e.detail === 0);
                         }}
                       >
                         {t(`history.look_${hint.side}`, { n: L(byId.get(hint.id)?.n ?? "") })}

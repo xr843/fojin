@@ -47,6 +47,9 @@ export function useDragPan(ref: RefObject<HTMLElement | null>, ready: boolean, o
       if (!panning) {
         if (Math.hypot(dx, dy) < THRESHOLD) return;
         panning = true;
+        // 从人物条上起拖，按下时焦点留在了条子上：松手后按空格会打开这个人，而不是播放
+        const focused = document.activeElement;
+        if (focused instanceof HTMLElement && focused !== el && el.contains(focused)) focused.blur();
         el.classList.add("is-panning");
         onPan?.();
       }
