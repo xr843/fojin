@@ -125,6 +125,24 @@ describe("阅读器桌面端：AI 面板记忆与外链标识", () => {
     expect(container.querySelector(".reader-ai-sidebar")).not.toBeNull();
   });
 
+  // 《金剛般若波羅蜜經傳外傳》只存卷下：默认开卷一会 404，页面空白
+  it("这部经没有第 1 卷：改开离得最近的一卷", async () => {
+    vi.mocked(getJuanList).mockResolvedValue({
+      text_id: TEXT_ID, title_zh: "解深密經", total_juans: 2,
+      juans: [{ juan_num: 4, char_count: 7574 }, { juan_num: 7, char_count: 7000 }],
+    });
+    vi.mocked(getJuanContent).mockImplementation(async (_id, juan) => {
+      if (juan !== 4) throw new Error("404");
+      return {
+        text_id: TEXT_ID, cbeta_id: "T0676", title_zh: "解深密經", juan_num: 4, total_juans: 2,
+        content: "如是我聞：一時，薄伽梵住最勝光曜七寶莊嚴。", char_count: 20,
+        prev_juan: null, next_juan: 7, canon: "taisho", canon_label: "大正藏",
+      };
+    });
+    await renderReader();
+    expect(vi.mocked(getJuanContent)).toHaveBeenLastCalledWith(TEXT_ID, 4);
+  });
+
   // 「高丽藏」是 window.open 去东国大学 KABC 的外链，却长得和「跨藏对照」这种面板开关
   // 一模一样。给它外链图标。
   it("高丽藏按钮带外链图标", async () => {
