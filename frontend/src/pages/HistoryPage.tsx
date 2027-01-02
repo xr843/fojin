@@ -4,7 +4,7 @@ import { Helmet } from "react-helmet-async";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { AutoComplete, Button, Drawer, Empty, Segmented, Spin, Tooltip } from "antd";
-import { MinusOutlined, PauseOutlined, CaretRightOutlined, PlusOutlined, FullscreenOutlined } from "@ant-design/icons";
+import { MinusOutlined, PauseOutlined, CaretRightOutlined, PlusOutlined, FullscreenOutlined, FullscreenExitOutlined } from "@ant-design/icons";
 import { localizeHan, scriptForLanguage } from "../utils/hanScript";
 import { BANDS, TIMELINE_END, TIMELINE_START, dynastyAt } from "../data/historyDynasties";
 import { innerQuotes,
@@ -200,6 +200,9 @@ export default function HistoryPage() {
   const phone = useNarrowViewport("(max-width: 640px)");
   // 全屏地图（?view=map，借鉴「江山时序」）：地图铺满、底部朝代时间轴；年份、播放、选中的人、导览都与长卷共用
   const fullscreen = params.get("view") === "map";
+  // 全屏长卷（?view=scroll，2027-01-02 读者：地图能全屏、长卷不行，要上下翻）：页面自己铺满视口，
+  // 标题、图例、侧栏地图让位，长卷占满余下高度。长卷一直是同一个元素，进出时滚动位置不丢
+  const scrollFull = params.get("view") === "scroll";
   // 全屏版面的手机断点与阅读页同一个数（≤768px：概况卡、人物卡改底部抽屉）
   const fsPhone = useNarrowViewport(PHONE_VIEWPORT_QUERY);
   // 播放倍速（全屏时间轴上选；只加快逐年那一拍，大事停顿、导览换站不变）
@@ -386,9 +389,16 @@ export default function HistoryPage() {
     ro.observe(el);
     return () => ro.disconnect();
   }, [data]);
+  const lastSeen = useRef({ id: selectedId, full: scrollFull });
   useEffect(() => {
+    // 进出全屏长卷时长卷宽度会变，但人没换：读者可能已经滚到别处，不要拽回选中的人
+    const { id, full } = lastSeen.current;
+    lastSeen.current = { id: selectedId, full: scrollFull };
+    if (id === selectedId && full !== scrollFull) return;
     // 宽屏时页面右侧给人物卡让位（history-page--card），长卷不被挡；窄屏人物卡盖在上面，要扣掉
     if (selectedId) ensureVisible(selectedId, narrow);
+    // scrollFull 不进依赖：只用来认出「这次变宽变窄是进出全屏引起的」
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, ensureVisible, narrow, scrollW]);
   useEffect(() => {
     if (step && !selectedId) ensureVisible(step.id, false);
@@ -493,6 +503,13 @@ export default function HistoryPage() {
     },
     [setParam],
   );
+  const setScrollFull = useCallback(
+    (on: boolean, via: string) => {
+      setParam("view", on ? "scroll" : null);
+      track("history_scroll_fullscreen", { on: String(on), via });
+    },
+    [setParam],
+  );
   /** 全屏时间轴：拖动 / 输入跳到某一年，或（delta）在当前年份上前后挪（同点长卷：关掉大事与译经面板）；手动跳年时停下播放。
    *  挪动按 latestYear（最近一次写进去的年份）算：按住方向键连发时两次按键之间来不及重渲染，
    *  cursor 和 setParams 的 prev 都还是旧的，会丢步（真机实测 77 → → Shift→ 得 87） */
@@ -520,7 +537,7 @@ export default function HistoryPage() {
     },
     [setParams],
   );
-  // F 进入全屏；全屏中 Esc 先关人物卡、再退出；← → 逐年、Shift ±10 年（导览中方向键仍是换站，见上）。
+  // F 进入全屏地图；全屏（地图、长卷都是）中 Esc 先关人物卡、再退出；← → 逐年、Shift ±10 年（导览中方向键仍是换站，见上）。
   // 除 Esc 外，焦点在输入框（找人、年份、时间轴滑块）时都不抢；带 Ctrl / ⌘ / Alt 的组合键（Ctrl+F 查找）也不抢。
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -528,8 +545,9 @@ export default function HistoryPage() {
       const typing = !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
       // Esc 在输入框里也算：选完人、关了卡片，焦点会被抽屉还回找人框（真机实测），这时 Esc 应当退出全屏；
       // 只有找人候选列表正展开时让给它（Esc 先收起列表）
-      if (fullscreen && e.key === "Escape" && !e.ctrlKey && !e.metaKey && !e.altKey && !(typing && el?.getAttribute("aria-expanded") === "true")) {
+      if ((fullscreen || scrollFull) && e.key === "Escape" && !e.ctrlKey && !e.metaKey && !e.altKey && !(typing && el?.getAttribute("aria-expanded") === "true")) {
         if (selectedId) setParam("p", null);
+        else if (scrollFull) setScrollFull(false, "key");
         else setFullscreen(false, "key");
         return;
       }
@@ -550,7 +568,7 @@ export default function HistoryPage() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [fullscreen, selectedId, tour, setParam, setFullscreen, goYear]);
+  }, [fullscreen, scrollFull, selectedId, tour, setParam, setFullscreen, setScrollFull, goYear]);
 
 
   // 播放年份时让游标留在长卷视野里（落到右侧三分之一外就往前翻一屏）
@@ -619,9 +637,13 @@ export default function HistoryPage() {
     read();
     el.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll);
+    // 进出全屏长卷时窗口大小没变、长卷高度变了：也要重算
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(onScroll);
+    ro?.observe(el);
     return () => {
       el.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
+      ro?.disconnect();
       if (raf) cancelAnimationFrame(raf);
     };
   }, [data]);
@@ -638,12 +660,15 @@ export default function HistoryPage() {
 
   // ---- 地图：随导览 / 选中的人 / 游标年份变 ----
   const dark = useEffectiveTheme() === "dark";
+  // 地图嵌在人物卡里（手机；全屏长卷没有侧栏地图）：只画这个人的行迹
+  const mapInCard = (phone || scrollFull) && !fullscreen && !!selected && !!journey;
   const [mapOpen, setMapOpen] = useState<boolean | null>(null);
   const showMap = mapOpen ?? !narrow;
   const mapModel = useMemo((): { points: MapPoint[]; edges: MapEdge[]; focus: Array<[number, number]>; caption: string } => {
     const people = data?.people ?? [];
     const ll = (v: { 0: number; 1: number }) => [v[0], v[1]] as [number, number];
-    if (tour) {
+    // 导览中打开人物卡：卡内地图要画行迹，画成导览路线会对不上站号
+    if (tour && !mapInCard) {
       const pts: MapPoint[] = [];
       const edges: MapEdge[] = [];
       tour.steps.forEach((st, i) => {
@@ -734,7 +759,7 @@ export default function HistoryPage() {
       focus: [],
       caption: t("history.map_base"),
     };
-  }, [data, tour, stepIdx, selected, journey, trackKind, activeStop, cursor, alive, shown, byId, L, t, playing, selEvent]);
+  }, [data, tour, stepIdx, mapInCard, selected, journey, trackKind, activeStop, cursor, alive, shown, byId, L, t, playing, selEvent]);
 
   // 找人：名单之外还搜译经长河的译师与大事；都没有时也要给一行回应（12-08 读者：输入后页面没变化）
   const options = useMemo(() => {
@@ -764,7 +789,7 @@ export default function HistoryPage() {
     return out;
   }, [search, data, trData, L, t]);
 
-  /** 选中搜索下拉里的一条：人物开卡片；译师开译经长河那十年；大事开大事面板（后两种面板在长卷上，全屏时先退出全屏）；问小津去问答页 */
+  /** 选中搜索下拉里的一条：人物开卡片；译师开译经长河那十年；大事开大事面板（后两种面板在长卷上，全屏地图时先退出，全屏长卷里就地打开）；问小津去问答页 */
   const pickSearch = useCallback(
     (value: string, via: string) => {
       const i = value.indexOf(":");
@@ -786,7 +811,8 @@ export default function HistoryPage() {
       setParams(
         (prev) => {
           const next = new URLSearchParams(prev);
-          for (const k of ["e", "r", "tour", "s", "p", "view"]) next.delete(k);
+          for (const k of ["e", "r", "tour", "s", "p"]) next.delete(k);
+          if (next.get("view") === "map") next.delete("view");
           if (ev) {
             next.set("e", ev.id);
             next.set("y", String(ev.y));
@@ -847,16 +873,16 @@ export default function HistoryPage() {
   const sheetOpen = !!(tour || selEvent || selRiver >= 0);
   const sheetKey = tour ? `t:${tour.id}` : selEvent ? `e:${selEvent.id}` : selRiver >= 0 ? `r:${selRiver}` : "";
   useEffect(() => {
-    if (!phone || !sheetKey) return;
+    if (!phone || !sheetKey || scrollFull) return; // 全屏长卷已经在最上面，页面不滚
     const el = scrollRef.current;
     if (!el) return;
     const headerH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--fj-header-h")) || 56;
     window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - headerH - 6 });
     // data：深链打开时长卷要等数据到了才画出来，那时再滚一次
-  }, [phone, sheetKey, data]);
+  }, [phone, sheetKey, data, scrollFull]);
 
   return (
-    <div className={`history-page${selected && !narrow ? " history-page--card" : ""}${phone && sheetOpen ? " history-page--sheet" : ""}${fullscreen && data ? " history-page--fs" : ""}`}>
+    <div className={`history-page${selected && !narrow ? " history-page--card" : ""}${phone && sheetOpen ? " history-page--sheet" : ""}${fullscreen && data ? " history-page--fs" : ""}${scrollFull ? ` history-page--scrollfs${sheetOpen ? " history-page--panel" : ""}` : ""}`}>
       <Helmet>
         <title>{`${t("history.title")} - ${t("app.name")}`}</title>
         <meta name="description" content={t("history.meta_desc")} />
@@ -915,9 +941,16 @@ export default function HistoryPage() {
         >
           {playing ? t("history.pause") : tour ? t("history.play_tour") : t("history.play_years")}
         </Button>
-        <Button size="small" onClick={() => { setMapOpen(!showMap); track("history_map_toggle", { open: String(!showMap) }); }}>
-          {showMap ? t("history.map_hide") : t("history.map_show")}
-        </Button>
+        {!scrollFull && (
+          <Button size="small" onClick={() => { setMapOpen(!showMap); track("history_map_toggle", { open: String(!showMap) }); }}>
+            {showMap ? t("history.map_hide") : t("history.map_show")}
+          </Button>
+        )}
+        {!scrollFull && (
+          <Button size="small" className="history-fs-enter-toolbar" icon={<FullscreenOutlined />} onClick={() => setScrollFull(true, "toolbar")}>
+            {t("history.scrollfs_enter")}
+          </Button>
+        )}
         {/* 手机默认收起地图、看不到地图右上角的全屏钮：工具栏也给一个入口 */}
         <Button size="small" className="history-fs-enter-toolbar" icon={<FullscreenOutlined />} onClick={() => setFullscreen(true, "toolbar")}>
           {t("history.fs_enter")}
@@ -930,6 +963,13 @@ export default function HistoryPage() {
             <Button size="small" icon={<PlusOutlined />} aria-label={t("history.zoom_in")} disabled={zoom === ZOOMS.length - 1} onClick={() => setZoom((z) => Math.min(ZOOMS.length - 1, z + 1))} />
           </Tooltip>
         </span>
+        {scrollFull && (
+          <Tooltip title={phone ? null : t("history.fs_exit_tip")}>
+            <Button size="small" type="primary" className="history-scrollfs-exit" icon={<FullscreenExitOutlined />} onClick={() => setScrollFull(false, "button")}>
+              {t("history.fs_exit")}
+            </Button>
+          </Tooltip>
+        )}
         </div>
       </div>
 
@@ -1058,6 +1098,8 @@ export default function HistoryPage() {
           L={L}
         />
       )}
+      {/* 全屏长卷里没选年份时不占这一行提示 */}
+      {!(scrollFull && cursor === null) && (
       <div className="history-cursor-bar" role="status">
         {cursor === null ? (
           <span className="history-hint">{t("history.cursor_prompt")}</span>
@@ -1079,6 +1121,7 @@ export default function HistoryPage() {
           </>
         )}
       </div>
+      )}
       </>
       )}
 
@@ -1087,7 +1130,7 @@ export default function HistoryPage() {
       ) : isError || !data ? (
         <Empty description={t("history.load_error")} />
       ) : (
-        <div className={`history-main${showMap ? " history-main--map" : ""}`}>
+        <div className={`history-main${showMap && !scrollFull ? " history-main--map" : ""}`}>
         <div className="history-scroll-wrap">
         {cursor !== null && aliveAbove.length > 0 && (
           <button
@@ -1233,7 +1276,7 @@ export default function HistoryPage() {
         </div>
         </div>
         {/* 全屏时地图搬到全屏层里，这里不再挂第二张（省一个 WebGL 上下文） */}
-        {showMap && !fullscreen && (
+        {showMap && !fullscreen && !scrollFull && (
           <aside className="history-map" aria-label={t("history.map_title")}>
             <div className="history-map-caption">{mapModel.caption}</div>
             <Tooltip title={t("history.fs_enter_tip")} placement="left">
@@ -1389,7 +1432,8 @@ export default function HistoryPage() {
             meets={selected ? jData?.meets?.[selected.id] : undefined}
             mapSlot={
               // 手机上人物卡铺满全屏、长卷旁的地图默认收起，行迹「点一站在地图上看」看不到：卡片里嵌一张小地图（11-29 实测）
-              phone && journey && !fullscreen ? (
+              // 全屏长卷没有侧栏地图，同样嵌在卡片里
+              mapInCard ? (
                 <div className="history-journey-map">
                   <Suspense fallback={<div className="history-loading"><Spin /></div>}>
                     <HistoryMap

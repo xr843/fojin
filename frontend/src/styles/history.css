@@ -808,7 +808,7 @@ a.history-view:hover {
   .history-tours > * {
     flex: 0 0 auto;
   }
-  /* 手机：工具栏横向滑，「全屏地图」排第一个，不用滑就看得到（手机默认收起地图，这是唯一入口） */
+  /* 手机：工具栏横向滑，「全屏长卷」「全屏地图」排最前，不用滑就看得到（手机默认收起地图，这是唯一入口） */
   .history-tools-row > .history-fs-enter-toolbar {
     order: -1;
   }
@@ -981,7 +981,8 @@ a.history-view:hover {
     0 calc(-1 * var(--fj-drawer-pad, 24px)) 0 var(--fj-surface),
     -40px 0 0 var(--fj-surface),
     -40px calc(-1 * var(--fj-drawer-pad, 24px)) 0 var(--fj-surface);
-  margin: 4px 0 10px;
+  /* 上边距不小于上面那块遮罩，否则盖住说明文字的最后一行 */
+  margin: var(--fj-drawer-pad, 24px) 0 10px;
   border: 1px solid var(--fj-border);
   border-radius: 8px;
   overflow: hidden;

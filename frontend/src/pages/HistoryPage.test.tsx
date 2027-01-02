@@ -778,3 +778,61 @@ describe("佛教史全屏地图（?view=map）", () => {
     }
   });
 });
+
+describe("佛教史全屏长卷（?view=scroll）", () => {
+  const loc = () => screen.getByTestId("loc").textContent ?? "";
+  const q = () => new URLSearchParams(loc().split("?")[1] ?? "");
+  const page = () => document.querySelector(".history-page") as HTMLElement;
+
+  it("工具栏进出：长卷是同一个元素（滚动位置不丢），地图让位，年份还在", async () => {
+    renderPage("/history?y=650");
+    await screen.findByTestId("map");
+    const scroll = document.querySelector(".history-scroll");
+    fireEvent.click(screen.getByRole("button", { name: /全屏长卷/ }));
+    expect(q().get("view")).toBe("scroll");
+    expect(page()).toHaveClass("history-page--scrollfs");
+    expect(document.querySelector(".history-scroll")).toBe(scroll);
+    expect(screen.queryByTestId("map")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /退出全屏/ }));
+    expect(q().get("view")).toBeNull();
+    expect(q().get("y")).toBe("650");
+    expect(page()).not.toHaveClass("history-page--scrollfs");
+    expect(document.querySelector(".history-scroll")).toBe(scroll);
+    expect(await screen.findByTestId("map")).toBeInTheDocument();
+  });
+
+  it("Esc：先关人物卡，再退出；方向键不改年份（那是全屏地图的）", async () => {
+    renderPage("/history?view=scroll&y=650&p=A000294");
+    await screen.findByRole("dialog");
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(q().get("y")).toBe("650");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(q().get("p")).toBeNull();
+    expect(q().get("view")).toBe("scroll");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(q().get("view")).toBeNull();
+  });
+
+  it("有行迹的人：侧栏地图让位后，地图嵌在人物卡里（点一站仍看得到在哪）", async () => {
+    renderPage("/history?view=scroll&p=A001719");
+    const card = await screen.findByRole("dialog");
+    expect(await within(card).findByTestId("map")).toBeInTheDocument();
+    expect(screen.getAllByTestId("map")).toHaveLength(1);
+  });
+
+  it("导览中打开有行迹的人：卡内地图画他的行迹，不是导览路线", async () => {
+    renderPage("/history?view=scroll&tour=weishi&p=A001719");
+    const card = await screen.findByRole("dialog");
+    expect(await within(await within(card).findByTestId("map")).findByText(/新[興兴]/)).toBeInTheDocument();
+  });
+
+  it("全屏长卷里搜大事：就地打开面板，不退出全屏", async () => {
+    renderPage("/history?view=scroll");
+    await screen.findByText("慧能");
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "静琬" } });
+    fireEvent.click(await screen.findByText(/大事 · .*静琬刻石经/));
+    expect(q().get("e")).toBeTruthy();
+    expect(q().get("view")).toBe("scroll");
+    expect(document.querySelector(".history-event-panel")).not.toBeNull();
+  });
+});
