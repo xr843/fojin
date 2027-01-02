@@ -283,6 +283,8 @@ export interface JuanContentResponse {
   next_juan: number | null;
   /** 本卷有读诵音频才为 true；旧后端副本不带这个字段（滚动部署期间）→ 当 false。 */
   has_audio?: boolean;
+  /** 正文取自 CBETA 哪一版（2025.R3）；非 CBETA 来源为 null，旧后端副本不带。 */
+  cbeta_release?: string | null;
   // Base-edition (底本) — derived from cbeta_id prefix by the backend.
   // canon is the machine code (taisho / xuzang / pali / kangyur / gretil);
   // canon_label is the Chinese display string (大正藏 / 卍续藏 / …).

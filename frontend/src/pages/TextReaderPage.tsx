@@ -1625,6 +1625,7 @@ export default function TextReaderPage() {
               quote: lineLocator.quote,
               cbetaId: content.cbeta_id,
               stem,
+              release: content.cbeta_release,
               startRef: lineLocator.ref,
               endRef: lineLocator.endRef,
               notes,

@@ -61,9 +61,11 @@ def test_plain_citation_matches_reader_copy_format():
         translator="曇無讖",
         dynasty="北涼",
         quote="諸行無常 是生滅法",
+        release="2025.R3",
     )
     # 与前端 formatCbetaCitation 同一写法；引文里的空白去掉
-    assert c["plain"] == "《大般涅槃經》卷14：「諸行無常是生滅法」(CBETA, T12, no. 374, p. 450a12)"
+    assert c["cbeta_release"] == "2025.R3" and "CBETA 2025.R3" in c["bibtex"]
+    assert c["plain"] == "《大般涅槃經》卷14：「諸行無常是生滅法」(CBETA 2025.R3, T12, no. 374, p. 450a12)"
     assert c["cbeta_line_head"] == "T12n0374_p0450a12"
     assert c["license"]["license"] == "CC BY-NC-SA 3.0 TW"
     assert c["license"]["commercial_use"] is False
@@ -93,6 +95,7 @@ class _Meta:
     fascicle_count = 40
     translator = "曇無讖"
     dynasty = "北涼"
+    cbeta_release = "2025.R3"
 
 
 def test_enrich_verdict_locates_first_matches_only(monkeypatch):
@@ -137,7 +140,7 @@ def test_enrich_verdict_locates_first_matches_only(monkeypatch):
     assert first.line_ref == "0450a12" and first.cbeta_line_head == "T12n0374_p0450a12"
     assert first.line_urn == "fojin:cbeta/T0374.14#p0450a12"
     assert first.reader_url.endswith("anchor=p0450a12&hl=100-108")
-    assert first.citation.startswith("《大般涅槃經》卷14：「諸行無常是生滅法」(CBETA, T12, no. 374, p. 450a12)")
+    assert first.citation.startswith("《大般涅槃經》卷14：「諸行無常是生滅法」(CBETA 2025.R3, T12, no. 374, p. 450a12)")
     # 定位不到：保持卷级，不编行号
     assert out.matches[1].line_ref is None and out.matches[1].reader_url.endswith("juan=13")
     # 只给前 3 条读全文定位；全部都带许可

@@ -254,8 +254,8 @@ async def test_export_endpoint_404_when_missing(client):
 from app.services.text_export import (
     CBETA_LICENSE_URL,
     CBETA_STATEMENT,
-    CBETA_VERSION,
     ExportSource,
+    cbeta_version,
 )
 
 _REDISTRIBUTION_CLAUSE = "需於成品附上本說明及版本資訊"
@@ -286,6 +286,7 @@ def _docx_text(doc) -> str:
 def test_cbeta_export_carries_statement_version_and_licence(fmt):
     doc = _doc()
     doc.text_id = 42
+    doc.cbeta_release = "2026.R2"
     if fmt == "epub":
         text = "\n".join(_epub_files(doc).values())
     elif fmt == "docx":
@@ -299,9 +300,14 @@ def test_cbeta_export_carries_statement_version_and_licence(fmt):
     assert _REDISTRIBUTION_CLAUSE in text
     for line in CBETA_STATEMENT:
         assert line in text
-    assert CBETA_VERSION in text
+    assert "版本資訊：CBETA 2026.R2（" in text
     assert CBETA_LICENSE_URL in text
     assert "https://fojin.app/texts/42" in text
+
+
+def test_cbeta_version_never_guesses_a_release():
+    assert cbeta_version("2025.R3").startswith("CBETA 2025.R3（")
+    assert "版次未記錄" in cbeta_version(None)
 
 
 def test_epub_colophon_is_in_spine_nav_and_rights_metadata():

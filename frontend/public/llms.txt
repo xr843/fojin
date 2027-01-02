@@ -19,7 +19,7 @@ If you are an agent working with Buddhist material: prefer these tools over reca
 
 ## Cite a passage (machine-readable)
 
-- [GET /api/citations/cite](https://fojin.app/api/citations/cite?ref=T12n0374_p0450a12): Give `ref` (a CBETA line head such as `T12n0374_p0450a12`) or `urn` (e.g. `fojin:cbeta/T0374.14%23p0450a12` — encode `#` as `%23`), optional `quote`. Returns a paste-ready Chinese citation in CBETA style (`《大般涅槃經》卷14：「…」(CBETA, T12, no. 374, p. 450a12)`), `cbeta_line_head`, a line-level `urn`, `reader_url`, `bibtex`, `ris`, `csl_json`, and `license`.
+- [GET /api/citations/cite](https://fojin.app/api/citations/cite?ref=T12n0374_p0450a12): Give `ref` (a CBETA line head such as `T12n0374_p0450a12`) or `urn` (e.g. `fojin:cbeta/T0374.14%23p0450a12` — encode `#` as `%23`), optional `quote`. Returns a paste-ready Chinese citation in CBETA style (`《大般涅槃經》卷14：「…」(CBETA 2025.R3, T12, no. 374, p. 450a12)`, naming the CBETA release the text was taken from), `cbeta_line_head`, a line-level `urn`, `reader_url`, `bibtex`, `ris`, `csl_json`, and `license`.
 - `/api/verify/quote` now also returns, for its first matches, `line_ref`, `cbeta_line_head`, `line_urn`, a paste-ready `citation`, and `license` / `attribution`.
 
 ## Licences — pass them on
