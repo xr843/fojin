@@ -813,9 +813,10 @@ def _parse_cbeta_id(cbeta_id: str) -> tuple[str, str, str] | None:
 
     Standard: T0001 → ('T', '0001', '')
     J series: JA042 → ('J', 'A042', ''), JB127 → ('J', 'B127', '')
+    Suffix: T0128a → 'a'; T2012A 傳心法要 and T2012B 宛陵錄 are two different works — case matters
     """
     # J collection special case: JA042, JB127 → dir=J, id_part=A042, B127
-    m = re.match(r"^J([AB])(\d+)([a-z]?)$", cbeta_id)
+    m = re.match(r"^J([AB])(\d+)([a-zA-Z]?)$", cbeta_id)
     if m:
         sub = m.group(1)  # A or B
         num_str = m.group(2).zfill(3)
@@ -823,12 +824,12 @@ def _parse_cbeta_id(cbeta_id: str) -> tuple[str, str, str] | None:
         return ("J", f"{sub}{num_str}", suffix)
 
     # 补遗编号：B00na001 → Ba001、ZW08na044 → ZWa044（大藏經補編、藏外佛教文獻等的附录篇）
-    m = re.match(r"^([A-Z]+)a(\d+)([a-z]?)$", cbeta_id)
+    m = re.match(r"^([A-Z]+)a(\d+)([a-zA-Z]?)$", cbeta_id)
     if m:
         return (m.group(1), f"a{m.group(2).zfill(3)}", m.group(3))
 
     # Standard: T0001, X0001, etc.
-    m = re.match(r"^([A-Z]+)(\d+)([a-z]?)$", cbeta_id)
+    m = re.match(r"^([A-Z]+)(\d+)([a-zA-Z]?)$", cbeta_id)
     if m:
         return (m.group(1), m.group(2).zfill(4), m.group(3))
 

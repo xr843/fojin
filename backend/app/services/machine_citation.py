@@ -19,9 +19,9 @@ from functools import lru_cache
 from pathlib import Path
 
 _STEMS_PATH = Path(__file__).resolve().parent.parent / "data" / "cbeta_stems.json"
-_STEM_RE = re.compile(r"^([A-Z]+)(\d+)n([A-Za-z]?)(\d+)([a-z]?)$")
+_STEM_RE = re.compile(r"^([A-Z]+)(\d+)n([A-Za-z]?)(\d+)([a-zA-Z]?)$")
 _LINE_RE = re.compile(r"^p?(\d{4})([a-z])(\d{2})$")
-_LINE_HEAD_RE = re.compile(r"^([A-Z]+\d+n[A-Za-z]?\d+[a-z]?)_p(\d{4}[a-z]\d{2})$")
+_LINE_HEAD_RE = re.compile(r"^([A-Z]+\d+n[A-Za-z]?\d+[a-zA-Z]?)_p(\d{4}[a-z]\d{2})$")
 
 # ---------- 许可（与 NOTICE 一致） ----------
 LICENSES: dict[str, dict] = {

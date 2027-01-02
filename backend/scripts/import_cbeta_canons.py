@@ -9,6 +9,9 @@
   CBETA 選集里两部现代学者整理/翻译的本子（EXCLUDED_WORKS）也不收；
 - 不生成向量（AI 问答的语义检索不覆盖这批经，全文检索与「全藏出处」覆盖）。
 
+大正藏、卍续藏里漏收的个别经（如编号带大写字母的 T2012A）用 --works 点名补收；之后要再跑
+upgrade_cbeta_release.py --works（夹注、序文）和 repair_stale_embeddings.py --pairs-file（向量）。
+
 磁盘保护：每部经导入前查一次磁盘占用，≥ --max-disk-pct（默认 86%）就停下。Elasticsearch 在 85%
 停止分配新分片、90% 迁移分片、95% 把索引置只读；停在这里留出余量。
 
@@ -44,7 +47,8 @@ from app.models.text import BuddhistText
 from app.services.gaiji import build_normalizer
 
 COLLECTIONS = ["J", "B", "ZW", "N", "D", "GA", "G", "L", "P", "C", "I", "K", "F", "A", "ZS", "U", "CC", "S", "GB", "M"]
-EXCLUDED_COLLECTIONS = {"T", "X", "Y", "TX", "LC", "YP"}
+NOT_LICENSED = {"Y", "TX", "LC", "YP"}
+EXCLUDED_COLLECTIONS = {"T", "X"} | NOT_LICENSED  # T/X 只能用 --works 点名补收
 # CBETA 選集：黃連忠校訂《敦博本六祖壇經校訂全文》、觀空還譯《解深密經疏（補篇）》是现代学者的整理/翻译，
 # CBETA 的授权说明没有明说其著作权归属，从严不收。
 EXCLUDED_WORKS = {"CC0002", "CC0003"}
@@ -76,9 +80,9 @@ def mark_done(cbeta_id: str) -> None:
         f.write(cbeta_id + "\n")
 
 
-def plan_records(xml_dir: str, collections: list[str]) -> list[dict]:
-    """扫 XML 表头得到经目记录；排除不收的藏与经。"""
-    bad = [c for c in collections if c in EXCLUDED_COLLECTIONS]
+def plan_records(xml_dir: str, collections: list[str], works: set[str] | None = None) -> list[dict]:
+    """扫 XML 表头得到经目记录；排除不收的藏与经。给了 works 就只取点名的那几部（T/X 也可以）。"""
+    bad = [c for c in collections if c in (NOT_LICENSED if works else EXCLUDED_COLLECTIONS)]
     if bad:
         raise SystemExit(f"这些藏不在本脚本范围内：{bad}")
     records = []
@@ -88,11 +92,15 @@ def plan_records(xml_dir: str, collections: list[str]) -> list[dict]:
             continue
         if collection_of(rec["cbeta_id"]) not in collections:
             continue
+        if works and rec["cbeta_id"] not in works:
+            continue
         if not find_all_xml_files(rec["cbeta_id"], xml_dir):
             # 经号与文件名对不上（新的编号格式）——宁可报出来也不建一条没有正文的空经目
             print(f"  ⚠️ {rec['cbeta_id']}: 按经号找不到 XML，跳过", flush=True)
             continue
         records.append(rec)
+    if works and (missing := sorted(works - {r["cbeta_id"] for r in records})):
+        raise SystemExit(f"这些经在 XML 里找不到：{missing}")
     return records
 
 
@@ -143,6 +151,7 @@ async def main() -> None:
     ap.add_argument("--xml-dir", required=True)
     ap.add_argument("--release", type=import_content.cbeta_release, required=True, help="这份 XML 是 CBETA 哪一版，如 2026.R3")
     ap.add_argument("--collections", default=",".join(COLLECTIONS))
+    ap.add_argument("--works", default="", help="只导点名的经（逗号分隔，如 T2012A,T2012B）；大正藏、卍续藏补收漏掉的经用它")
     ap.add_argument("--limit", type=int, default=0, help="最多导入几部（试导用）")
     ap.add_argument("--plan", action="store_true", help="只列清单，不写库")
     ap.add_argument("--max-disk-pct", type=float, default=86.0)
@@ -150,7 +159,13 @@ async def main() -> None:
     args = ap.parse_args()
 
     collections = [c.strip() for c in args.collections.split(",") if c.strip()]
-    records = plan_records(args.xml_dir, collections)
+    works = {w.strip() for w in args.works.split(",") if w.strip()}
+    if works:
+        unknown = sorted(w for w in works if not collection_of(w))
+        if unknown:
+            raise SystemExit(f"认不出的经号：{unknown}")
+        collections = sorted({collection_of(w) for w in works})
+    records = plan_records(args.xml_dir, collections, works)
     by_coll: dict[str, int] = {}
     for r in records:
         c = collection_of(r["cbeta_id"])

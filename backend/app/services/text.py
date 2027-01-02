@@ -104,6 +104,25 @@ async def get_text_id_by_cbeta(session: AsyncSession, cbeta_id: str) -> int | No
     return result.scalar_one_or_none()
 
 
+async def resolve_typed_cbeta_id(session: AsyncSession, typed: str) -> tuple[int, str] | None:
+    """A CBETA ID as a reader types it → (text id, the ID as stored).
+
+    Case is free (t0278, T0220A → T0220a). A bare number that only exists in lettered parts opens the
+    first part: 「T2012」 → T2012A 傳心法要, 「T0128」 → T0128a.
+    """
+    wanted = typed.strip().upper()
+    rows = (
+        await session.execute(
+            select(BuddhistText.id, BuddhistText.cbeta_id, BuddhistText.has_content).where(
+                func.upper(BuddhistText.cbeta_id).in_([wanted, *(wanted + c for c in "ABC")])
+            )
+        )
+    ).all()
+    # 同号的先取有正文的：T0128 这类经目空壳没有东西可读，T0128a 才有
+    rows = sorted(rows, key=lambda r: (not r.has_content, r.cbeta_id.upper() != wanted, r.cbeta_id, r.id))
+    return (rows[0].id, rows[0].cbeta_id) if rows else None
+
+
 async def get_text_count(session: AsyncSession) -> int:
     result = await session.execute(select(func.count(BuddhistText.id)))
     return result.scalar() or 0

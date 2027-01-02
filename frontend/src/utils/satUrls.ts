@@ -32,7 +32,13 @@ const VOLUME_STARTS: [number, number][] = [
 const LAST_IN_VOL_55 = 2184;
 const LAST_IN_VOL_85 = 2920;
 
-const TAISHO_ID = /^T(\d{4})([a-z]?)$/;
+const TAISHO_ID = /^T(\d{4})([a-zA-Z]?)$/;
+
+/** 大写后缀是大正藏自己的编号（T2012A 傳心法要、T2012B 宛陵錄是两部书），SAT 也带着；
+ *  小写后缀是 CBETA 把一个经号拆开用的（T0128a），SAT 没有。 */
+function satNumber(m: RegExpExecArray): string {
+  return /[A-Z]/.test(m[2]) ? m[1] + m[2] : m[1];
+}
 
 /** 大般若经 600 卷：第 5 册 1–200 卷、第 6 册 201–400、第 7 册 401–600；
  *  fojin 把它拆成 T0220a/b/c 三部，每部卷号从 1 起。 */
@@ -62,7 +68,7 @@ export function taishoVolume(cbetaId: string, juan?: number | null): number | nu
 /** SAT 上该经的页面；非大正藏返回 null。 */
 export function satTextUrl(cbetaId: string): string | null {
   const m = TAISHO_ID.exec(cbetaId);
-  return m ? `${SAT_BASE}/T${m[1]}.html` : null;
+  return m ? `${SAT_BASE}/T${satNumber(m)}.html` : null;
 }
 
 /** SAT 上该行所在页（定位到该行，可切「版面画像」看原页）；拿不到册号时退回经页面。 */
@@ -71,5 +77,5 @@ export function satLineUrl(cbetaId: string, lineRef: string, juan?: number | nul
   if (!m) return null;
   const vol = taishoVolume(cbetaId, juan);
   if (vol == null || !/^\d{4}[abc]\d{2}$/.test(lineRef)) return satTextUrl(cbetaId);
-  return `${SAT_BASE}/T${m[1]}_.${String(vol).padStart(2, "0")}.${lineRef}.html`;
+  return `${SAT_BASE}/T${satNumber(m)}_.${String(vol).padStart(2, "0")}.${lineRef}.html`;
 }

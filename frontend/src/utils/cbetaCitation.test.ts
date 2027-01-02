@@ -37,6 +37,7 @@ describe("parseStem", () => {
     expect(parseStem("T08n0235")).toEqual({ collection: "T", volume: "T08", no: "235" });
     expect(parseStem("T02n0128a")).toEqual({ collection: "T", volume: "T02", no: "128a" });
     expect(parseStem("J01nA042")).toEqual({ collection: "J", volume: "J01", no: "A42" });
+    expect(parseStem("T48n2012A")).toEqual({ collection: "T", volume: "T48", no: "2012A" });
   });
 });
 
@@ -144,6 +145,8 @@ describe("parseCbetaLocator", () => {
   it("行首", () => {
     expect(parseCbetaLocator("T08n0235_p0749a05")).toEqual({ cbetaId: "T0235", ref: "0749a05" });
     expect(parseCbetaLocator(" T02n0128a_p0835b12 ")).toEqual({ cbetaId: "T0128a", ref: "0835b12" });
+    expect(parseCbetaLocator("T48n2012A_p0379c18")).toEqual({ cbetaId: "T2012A", ref: "0379c18" });
+    expect(parseCbetaLocator("(CBETA 2026.R3, T48, no. 2012A, p. 379c18-20)")).toEqual({ cbetaId: "T2012A", ref: "0379c18" });
     expect(parseCbetaLocator("J20nB095_p0450a05")).toEqual({ cbetaId: "JB095", ref: "0450a05" });
     expect(parseCbetaLocator("ZW08na044_p0123b04")).toEqual({ cbetaId: "ZWa044", ref: "0123b04" });
   });

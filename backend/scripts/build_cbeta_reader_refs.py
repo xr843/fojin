@@ -33,7 +33,7 @@ from app.core.xml_parser import find_all_xml_files, is_alt_edition_lb
 
 TEI = "{http://www.tei-c.org/ns/1.0}"
 CB = "{http://www.cbeta.org/ns/1.0}"
-STEM_RE = re.compile(r"^([A-Z]+\d+n[A-Za-z]?\d+[a-z]?)(?:_\d+)?$")
+STEM_RE = re.compile(r"^([A-Z]+\d+n[A-Za-z]?\d+[a-zA-Z]?)(?:_\d+)?$")
 
 
 def scan_file(path: Path):
