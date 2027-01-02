@@ -6,7 +6,7 @@
 
 - 位置是码位，起止都含（与 TextReaderPage 的 ?hl= 一致）；
 - 比对只看字，不看标点、空白；
-- 只读数据库。有找不到的会逐条打印 ``!!``，并以退出码 1 结束；``--check`` 时位置偏了也算。
+- 只读数据库。定不下来的会逐条打印 ``!!``，并以退出码 1 结束；``--check`` 时位置偏了也算。
 
 用法（在后端容器里）::
 
@@ -35,6 +35,7 @@ LINK = re.compile(r"(/texts/(\d+)/read\?juan=(\d+)&anchor=p?(\w+)&hl=)(\d+)-(\d+
 # 引文里的省略号把它分成几段，「｜」分开不同出处
 _SPLIT = re.compile(r"…+|｜")
 _CLOSING = "。，；：、？！」』》）"
+_NOT_A_START = (*_CLOSING, "", " ", "\n", "\u3000")
 
 
 def links(node: object, quote: str = "") -> Iterator[tuple[re.Match, str]]:
@@ -56,27 +57,29 @@ def fragments(quote: str) -> list[str]:
 
 
 def is_aligned(content: str, first: int, last: int, quote: str) -> bool:
-    return bare(content[first : last + 1]) in fragments(quote)
+    """字与某一段相同，且不是从上一句的标点起头（标点增减时最常见的偏法）。"""
+    return content[first : first + 1] not in _NOT_A_START and bare(content[first : last + 1]) in fragments(quote)
 
 
 def relocate(content: str, line_start: int | None, line_end: int | None, quote: str) -> tuple[int, int] | None:
-    """引文中落在这一行的那一段，在正文里的起止（都含）。一段跨几行时，从哪行指过来都算。"""
+    """引文中落在这一行的那一段，在正文里的起止（都含）。一段跨几行时，从哪行指过来都算；
+    这一行碰到不止一段就不猜，交给人看。"""
     if line_start is None:
         return None
     end_of_line = len(content) if line_end is None else line_end
     at = [i for i, c in enumerate(content) if is_text(c)]
     flat = "".join(content[i] for i in at)
-    hits = []
+    hits = set()
     for frag in fragments(quote):
         k = flat.find(frag)
         while k >= 0:
             first, last = at[k], at[k + len(frag) - 1]
             if first < end_of_line and last >= line_start:
-                hits.append((abs(first - line_start), first, last))
+                hits.add((first, last))
             k = flat.find(frag, k + 1)
-    if not hits:
+    if len(hits) != 1:
         return None
-    _, first, last = min(hits)
+    first, last = hits.pop()
     while last + 1 < len(content) and content[last + 1] in _CLOSING:
         last += 1
     while content[last] in "，、；：":  # 句中停顿不带，句末标点带
@@ -119,7 +122,7 @@ async def main(src_dir: str, out_dir: str | None) -> int:
                 got = relocate(content, start, end, quote)
                 if got is None:
                     missing += 1
-                    print(f"!! {name} {m[0]} 找不到：{quote[:60]}")
+                    print(f"!! {name} {m[0]} 定不下来（这一行里没有引文，或不止一段）：{quote[:60]}")
                     continue
                 moved += 1
                 new[m[0]] = f"{m[1]}{got[0]}-{got[1]}"
@@ -129,7 +132,7 @@ async def main(src_dir: str, out_dir: str | None) -> int:
                 with open(os.path.join(out_dir, name), "w", encoding="utf8") as f:
                     f.write(LINK.sub(lambda m, new=new: new.get(m[0], m[0]), raw))
     await engine.dispose()
-    print(f"偏了 {moved} 处，找不到 {missing} 处")
+    print(f"偏了 {moved} 处，定不下来 {missing} 处")
     return 1 if missing or (moved and not out_dir) else 0
 
 

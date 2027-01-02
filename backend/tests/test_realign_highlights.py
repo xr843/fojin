@@ -22,6 +22,14 @@ def test_is_aligned_end_is_inclusive_and_punctuation_is_ignored():
     assert not is_aligned(CONTENT, first + 1, last + 1, QUOTE)
 
 
+def test_starting_on_the_previous_punctuation_counts_as_drifted():
+    content = "指地而言：『天上天下，唯我為尊。』"
+    first = content.index("天上")
+    assert is_aligned(content, first, first + 9, "天上天下，唯我為尊。")
+    assert not is_aligned(content, first - 2, first + 9, "天上天下，唯我為尊。")  # 從「：」起
+    assert is_aligned(content, first - 1, first + 9, "天上天下，唯我為尊。")  # 帶開引號沒問題
+
+
 def test_relocate_picks_the_fragment_on_the_line_the_link_points_to():
     assert relocate(CONTENT, 6, 23, QUOTE) == span("中大通元年。京城大疫")
     # 标点变了、跨行，仍认得；句末标点带上
@@ -34,6 +42,7 @@ def test_relocate_refuses_to_guess():
     assert relocate(CONTENT, 0, 6, QUOTE) is None  # 引文不在这一行
     assert relocate(CONTENT, None, None, QUOTE) is None  # 行号不存在
     assert relocate(CONTENT, 6, 23, "庫裡沒有的話") is None
+    assert relocate("甲乙丙丁，戊己庚辛。", 0, None, "甲乙丙丁……戊己庚辛。") is None  # 一行裡有兩段
 
 
 def test_links_carries_the_quote_of_the_enclosing_entry():
