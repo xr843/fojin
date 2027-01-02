@@ -9,6 +9,8 @@
  * - 夹注 <span class="inline-note">（2026-11-27 起显示）：先连夹注一起找（新划选会带进夹注），
  *   找不到再跳过夹注找——此前存的摘录里没有夹注。
  *
+ * - 都找不到再只比字、不比标点：CBETA 换标点（原书/AI 标点改成新式标点）后经文重导，字没变而标点变了。
+ *
  * - 正文切到简体显示时，比的仍是原文（每个文本节点取 readerScript.originalOfTextNode；转换逐字等长，位置不变）。
  *
  * 高亮用 CSS Custom Highlight API：不改经文 DOM（经文的行号锚点、划词、续读都靠 DOM），
@@ -23,12 +25,15 @@ export function normalizeQuote(s: string): string {
   return s.replace(/\[\d+\]/g, "").replace(/\s+/g, "");
 }
 
+/** 标点（含引号、括号）。缺字用的 □○ 与私用区字不是标点，照样要对得上。 */
+const PUNCTUATION = /\p{P}/gu;
+
 interface CharPos {
   node: Text;
   offset: number;
 }
 
-function indexContainer(container: HTMLElement, lineRef: string | null | undefined, skipNotes = false) {
+function indexContainer(container: HTMLElement, lineRef: string | null | undefined, skipNotes: boolean, skipPunctuation: boolean) {
   const chars: string[] = [];
   const map: CharPos[] = [];
   let lineStart = -1;
@@ -55,7 +60,7 @@ function indexContainer(container: HTMLElement, lineRef: string | null | undefin
     const text = originalOfTextNode(n as Text);
     for (let i = 0; i < text.length; i++) {
       const ch = text[i];
-      if (/\s/.test(ch)) continue;
+      if (/\s/.test(ch) || (skipPunctuation && /\p{P}/u.test(ch))) continue;
       chars.push(ch);
       map.push({ node: n as Text, offset: i });
     }
@@ -65,13 +70,16 @@ function indexContainer(container: HTMLElement, lineRef: string | null | undefin
 
 /** 在 container 里找回摘录原文，返回覆盖它的 Range；找不到返回 null。 */
 export function locateQuote(container: HTMLElement, quote: string, lineRef?: string | null): Range | null {
-  const q = normalizeQuote(quote);
-  if (!q) return null;
-  for (const skipNotes of [false, true]) {
-    const { str, map, lineStart } = indexContainer(container, lineRef, skipNotes);
-    let at = lineStart >= 0 ? str.indexOf(q, lineStart) : -1;
-    if (at < 0) at = str.indexOf(q);
-    if (at >= 0) return rangeOf(map, at, q.length);
+  const exact = normalizeQuote(quote);
+  for (const skipPunctuation of [false, true]) {
+    const q = skipPunctuation ? exact.replace(PUNCTUATION, "") : exact;
+    if (!q) return null;
+    for (const skipNotes of [false, true]) {
+      const { str, map, lineStart } = indexContainer(container, lineRef, skipNotes, skipPunctuation);
+      let at = lineStart >= 0 ? str.indexOf(q, lineStart) : -1;
+      if (at < 0) at = str.indexOf(q);
+      if (at >= 0) return rangeOf(map, at, q.length);
+    }
   }
   return null;
 }

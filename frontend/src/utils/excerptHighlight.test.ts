@@ -38,6 +38,25 @@ describe("locateQuote", () => {
     el.remove();
   });
 
+  it("经文换了标点、字没变，摘录仍找得回（含夹注里的标点）；字变了就不认", () => {
+    const el = mount(
+      '<p><span class="cbeta-line" data-ref="0001a01"></span>謂煗、頂、忍、世第一法<span class="inline-note">（煗，依明得定）</span>，是加行故。</p>',
+    );
+    const r = locateQuote(el, "謂煗頂忍，世第一法（煗依明得定）。是加行故", "0001a01")!;
+    expect(r).not.toBeNull();
+    expect(r.toString()).toBe("謂煗、頂、忍、世第一法（煗，依明得定），是加行故");
+    expect(locateQuote(el, "謂煗頂忍，世第二法", "0001a01")).toBeNull();
+    expect(locateQuote(el, "。」", "0001a01")).toBeNull();
+    el.remove();
+  });
+
+  it("原样对得上的优先：只差标点的另一处在前面也不抢", () => {
+    const el = mount("<p>如是，我聞一時。又云如是我聞一時。</p>");
+    const r = locateQuote(el, "如是我聞一時")!;
+    expect(r.startOffset).toBe("如是，我聞一時。又云".length);
+    el.remove();
+  });
+
   it("夹注：新划选连夹注一起找得回；此前存的摘录（不含夹注）跳过夹注也找得回", () => {
     const el = mount(
       '<p><span class="cbeta-line" data-ref="0512b04"></span>摩訶般若波羅蜜經四十卷<span class="inline-note">（弘始五年出）</span>小品般若</p>',
