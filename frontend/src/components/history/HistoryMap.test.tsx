@@ -3,22 +3,28 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { forwardRef, useImperativeHandle, type ReactNode } from "react";
 import HistoryMap, { HistoryMapLegend, type MapPoint } from "./HistoryMap";
 import { SILKROAD_BOUNDS } from "./historyMapLayers";
+import { isHistoryMapWarm, resetHistoryMapWarm } from "./historyMapWarm";
 
 // WebGL-free stand-in：记下 HistoryMap 交给地图的 props，镜头方法换成 spy
 const mapProps: Array<Record<string, unknown>> = [];
 // cameraForBounds：窄面板框住中国本部只要 3 级（< 3.6，沿用 3.6）；测试可改成宽画布的 4.6
+let contextLost = false;
+const canvas = { getContext: () => ({ isContextLost: () => contextLost }) } as unknown as HTMLCanvasElement;
 const camera = {
   fitBounds: vi.fn(),
   flyTo: vi.fn(),
   jumpTo: vi.fn(),
+  stop: vi.fn(),
   cameraForBounds: vi.fn(() => ({ zoom: 3 })),
   getZoom: () => 3.6,
+  getCanvas: () => canvas,
   getContainer: () => document.createElement("div"),
 };
 const layerProps: Array<Record<string, unknown>> = [];
+const attribProps: Array<Record<string, unknown>> = [];
 vi.mock("react-map-gl/maplibre", () => ({
   Map: forwardRef((props: Record<string, unknown> & { children?: ReactNode }, ref) => {
-    useImperativeHandle(ref, () => camera);
+    useImperativeHandle(ref, () => camera, []);
     mapProps.push(props);
     return <div data-testid="map">{props.children}</div>;
   }),
@@ -27,6 +33,11 @@ vi.mock("react-map-gl/maplibre", () => ({
     layerProps.push(props);
     return null;
   },
+  AttributionControl: (props: Record<string, unknown>) => {
+    attribProps.push(props);
+    return null;
+  },
+  useMap: () => ({ current: camera }),
   Popup: ({ children }: { children?: ReactNode }) => <div className="popup">{children}</div>,
 }));
 
@@ -61,11 +72,15 @@ async function renderMap(props: Partial<Parameters<typeof HistoryMap>[0]> = {}) 
 }
 
 beforeEach(() => {
+  resetHistoryMapWarm();
+  contextLost = false;
   mapProps.length = 0;
   layerProps.length = 0;
   camera.fitBounds.mockClear();
   camera.flyTo.mockClear();
   camera.jumpTo.mockClear();
+  camera.stop.mockClear();
+  attribProps.length = 0;
   camera.cameraForBounds.mockImplementation(() => ({ zoom: 3 }));
   vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ layers: [], sources: {} }) } as Response)));
 });
@@ -89,12 +104,12 @@ describe("HistoryMap 可读性", () => {
 
   it("全屏宽画布：「中国本部」按中国本部范围放大（3.6 级会把印度、中亚都框进来）", async () => {
     camera.cameraForBounds.mockImplementation(() => ({ zoom: 4.6 }));
-    await renderMap({ extent: "silkroad" });
+    const { unmount } = await renderMap({ extent: "silkroad" });
     fireEvent.click(screen.getByRole("button", { name: "中国本部" }));
     expect(camera.flyTo).toHaveBeenCalledWith(expect.objectContaining({ center: [112, 32], zoom: 4.6 }));
-    // 打开时就是中国本部：载入后也放大
+    unmount();
+    // 打开时就是中国本部：拿到地图就放大
     await renderMap();
-    act(() => last().onLoad(undefined));
     expect(camera.jumpTo).toHaveBeenCalledWith({ zoom: 4.6 });
   });
 
@@ -150,6 +165,71 @@ describe("HistoryMap 可读性", () => {
     expect(onPick).toHaveBeenCalledWith("solo");
     act(() => last().onClick({ features: [{ layer: { id: "hm-tour" }, properties: { stop: 3 } }] }));
     expect(onPickStop).toHaveBeenCalledWith(3);
+  });
+});
+
+// 每次点「佛教史」地图都重建、前后空白约 0.9 秒（2027-01-02 用户反馈「每次点都卡一下」）
+describe("HistoryMap 离开再回来", () => {
+  it("地图收着复用；底图样式只取一次，第二次打开立刻就有", async () => {
+    const { unmount } = await renderMap({ dark: true, traditional: true });
+    expect(last().reuseMaps).toBe(true);
+    const first = last().mapStyle;
+    unmount();
+    mapProps.length = 0;
+    vi.mocked(fetch).mockClear();
+    render(<HistoryMap points={POINTS} edges={[]} focus={[]} dark traditional onPick={vi.fn()} attribution="DILA" />);
+    // 不等任何异步：第一次渲染就有地图，且是同一份样式（换了对象地图会重载底图）
+    expect(screen.getByTestId("map")).toBeInTheDocument();
+    expect(last().mapStyle).toBe(first);
+    await act(async () => {});
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("拿到地图先停下动画、全部归位，再看该看的地方（上次可能放大过、给人物卡让过边）", async () => {
+    await renderMap({ focus: [[108.9, 34.2]] });
+    expect(camera.stop).toHaveBeenCalled();
+    expect(camera.jumpTo.mock.calls[0][0]).toEqual({
+      center: [112, 32],
+      zoom: 3.6,
+      bearing: 0,
+      pitch: 0,
+      padding: { top: 0, left: 0, right: 0, bottom: 0 },
+    });
+    expect(camera.flyTo).toHaveBeenCalledWith(expect.objectContaining({ center: [108.9, 34.2], duration: 0 }));
+    expect(camera.stop.mock.invocationCallOrder[0]).toBeLessThan(camera.jumpTo.mock.invocationCallOrder[0]);
+    expect(camera.jumpTo.mock.invocationCallOrder[0]).toBeLessThan(camera.flyTo.mock.invocationCallOrder[0]);
+  });
+
+  it("收着的时候显卡资源被收回：不拿坏的来用，另建一张；恢复后再复用", async () => {
+    expect(isHistoryMapWarm()).toBe(false);
+    (await renderMap()).unmount();
+    expect(isHistoryMapWarm()).toBe(true);
+    contextLost = true;
+    expect(isHistoryMapWarm()).toBe(false);
+    const second = await renderMap();
+    expect(last().reuseMaps).toBe(false);
+    second.unmount();
+    contextLost = false;
+    await renderMap();
+    expect(last().reuseMaps).toBe(true);
+  });
+
+  it("署名随组件挂上（写在建地图参数里的，复用时不会更新）", async () => {
+    await renderMap({ attribution: "新署名" });
+    expect(last().attributionControl).toBe(false);
+    expect(attribProps[attribProps.length - 1]).toMatchObject({ compact: true, customAttribution: "新署名" });
+  });
+
+  it("底图取不到（如 403）不留坏样式，下次打开重新取", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: false, status: 403, json: () => Promise.resolve({}) } as Response)));
+    const props = { points: POINTS, edges: [], focus: [] as Array<[number, number]>, dark: true, traditional: false, onPick: vi.fn(), attribution: "DILA" };
+    const { unmount } = render(<HistoryMap {...props} />);
+    await act(async () => {});
+    expect(screen.queryByTestId("map")).toBeNull();
+    unmount();
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ layers: [], sources: {} }) } as Response)));
+    render(<HistoryMap {...props} />);
+    expect(await screen.findByTestId("map")).toBeInTheDocument();
   });
 });
 
