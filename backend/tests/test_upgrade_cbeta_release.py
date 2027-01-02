@@ -3,7 +3,7 @@
 import random
 
 import pytest
-from scripts.upgrade_cbeta_release import OffsetMap, bare, locate_chunk, plan_work
+from scripts.upgrade_cbeta_release import OffsetMap, apparatus_row, bare, locate_chunk, plan_work
 
 from app.core import xml_parser
 from app.core.xml_parser import punctuation_type
@@ -176,3 +176,14 @@ def test_gaiji_ready_is_false_when_nothing_loaded(monkeypatch):
     assert xml_parser.gaiji_ready() is False
     monkeypatch.setattr(xml_parser, "_GAIJI_MAP", {"CB00001": "㸦"})
     assert xml_parser.gaiji_ready() is True
+
+
+def test_apparatus_row_notices_a_moved_anchor():
+    """同一条校勘从前一处「世尊」改锚到后一处：编号、原文、异文都没变，也要看得出不同。"""
+    stored = {1: "世尊告諸比丘世尊默然"}
+    e = {"juan_num": 1, "char_start": 0, "char_end": 2, "lemma": "世尊", "lemma_siglum": "【大】", "aligned": True,
+         "readings": [{"reading": "佛", "witnesses": ["【宋】"], "resp": None, "is_omission": False}]}  # fmt: skip
+    a = apparatus_row(e, stored)
+    assert a != apparatus_row({**e, "char_start": 6, "char_end": 8}, stored)
+    assert a[4] is True
+    assert apparatus_row({**e, "char_start": 1, "char_end": 3}, stored)[4] is False

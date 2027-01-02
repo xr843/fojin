@@ -374,6 +374,16 @@ async def move_annotations_and_audio(session: AsyncSession, text_id: int, jn: in
         tally["读诵时间点挪位置"] += len(params)
 
 
+def apparatus_row(e: dict, stored: dict[int, str]) -> tuple:
+    """一条校勘写进库里会是什么样（与 import_apparatus.import_work 同一规则），供比对。"""
+    aligned = e["aligned"]
+    if aligned and e["char_start"] is not None:
+        span = stored.get(e["juan_num"], "")[e["char_start"] : e["char_end"]]
+        aligned = span.replace("\n", "").replace(" ", "") == e["lemma"]
+    readings = sorted((r["reading"], tuple(r["witnesses"]), r["resp"] or "", r["is_omission"]) for r in e["readings"])
+    return (e["lemma"], e["lemma_siglum"], e["char_start"], e["char_end"], aligned, readings)
+
+
 async def derived_is_current(session: AsyncSession, text_id: int, files: list, stored: dict[int, str]) -> bool:
     """正文没变的经：库里的行号、校勘、夹注、序文是否已与这一版 XML 相同。"""
 
@@ -388,20 +398,20 @@ async def derived_is_current(session: AsyncSession, text_id: int, files: list, s
             lines.setdefault((la["juan_num"], la["line"]), la["offset"])
         for e in data["entries"]:
             if e["juan_num"] is not None:
-                readings = sorted((r["reading"] or "", tuple(r["witnesses"] or ())) for r in e["readings"])
-                apps.setdefault((e["juan_num"], e["app_n"]), (e["lemma"] or "", readings))
+                apps.setdefault((e["juan_num"], e["app_n"]), apparatus_row(e, stored))
     have = {(j, ref): o for j, ref, o in await rows(
         "SELECT juan_num, line_ref, char_offset FROM text_line_anchors WHERE text_id=:t")}  # fmt: skip
     if have != lines:
         return False
-    db_apps = {(j, n): (lemma or "", []) for j, n, lemma in await rows(
-        "SELECT juan_num, app_n, lemma FROM text_apparatus WHERE text_id=:t")}  # fmt: skip
-    for j, n, reading, wit in await rows(
-        """SELECT a.juan_num, a.app_n, r.reading, r.witnesses FROM apparatus_reading r
+    db_apps = {(j, n): (*rest, []) for j, n, *rest in await rows(
+        """SELECT juan_num, app_n, lemma, lemma_siglum, char_start, char_end, aligned
+           FROM text_apparatus WHERE text_id=:t""")}  # fmt: skip
+    for j, n, reading, wit, resp, omission in await rows(
+        """SELECT a.juan_num, a.app_n, r.reading, r.witnesses, r.resp, r.is_omission FROM apparatus_reading r
            JOIN text_apparatus a ON a.id = r.apparatus_id WHERE a.text_id=:t"""
     ):
-        db_apps[(j, n)][1].append((reading or "", tuple(wit or ())))
-    if {k: (v[0], sorted(v[1])) for k, v in db_apps.items()} != apps:
+        db_apps[(j, n)][-1].append((reading, tuple(wit), resp or "", omission))
+    if {k: (*v[:-1], sorted(v[-1])) for k, v in db_apps.items()} != apps:
         return False
 
     notes = import_inline_notes.notes_for_work(files, stored)[0]
@@ -409,8 +419,9 @@ async def derived_is_current(session: AsyncSession, text_id: int, files: list, s
     if sorted(await rows("SELECT juan_num, char_offset, seq, content FROM text_inline_notes WHERE text_id=:t")) != want:
         return False
     prefaces, _ = import_prefaces.choose([p for f in files for p in parse_prefaces(f)], stored)
-    want = [(i, p["juan_num"], p["title"][:200], p["content"]) for i, p in enumerate(prefaces)]
-    return sorted(await rows("SELECT seq, juan_num, title, content FROM text_prefaces WHERE text_id=:t")) == want
+    want = [(i, p["juan_num"], p["title"][:200], p["content"], p["line_ref"]) for i, p in enumerate(prefaces)]
+    have = await rows("SELECT seq, juan_num, title, content, line_ref FROM text_prefaces WHERE text_id=:t ORDER BY seq")
+    return have == want
 
 
 async def rewrite_derived(factory, es, bt_id: int, xml_dir: str, tally: Counter) -> None:
