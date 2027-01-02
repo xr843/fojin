@@ -2,11 +2,14 @@
 Import CBETA text content from XML files into PostgreSQL and Elasticsearch.
 
 Usage:
-    python scripts/import_content.py --collection T
-    python scripts/import_content.py --collection T --xml-dir /path/to/xml-p5
-    python scripts/import_content.py --work T0251
-    python scripts/import_content.py --all --xml-dir data/xml-p5
-    python scripts/import_content.py --all --resume
+    python scripts/import_content.py --release 2026.R3 --collection T
+    python scripts/import_content.py --release 2026.R3 --collection T --xml-dir /path/to/xml-p5
+    python scripts/import_content.py --release 2026.R3 --work T0251
+    python scripts/import_content.py --release 2026.R3 --all --xml-dir data/xml-p5
+    python scripts/import_content.py --release 2026.R3 --all --resume
+
+--release is the CBETA release the XML belongs to (the git tag of xml-p5: tag 2026R3 → 2026.R3). It is
+stored per text and shown to readers, so it must match the checkout; the XML itself does not carry it.
 
 The script expects CBETA xml-p5 repository to be cloned locally.
 If not found, it will attempt to clone it (shallow clone).
@@ -16,6 +19,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -46,6 +50,13 @@ CHECKPOINT_FILE = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     "data", "checkpoints", "import_content.json",
 )
+
+
+def cbeta_release(value: str) -> str:
+    """argparse type: a CBETA release label such as 2026.R3."""
+    if not re.fullmatch(r"20\d{2}\.R[1-4]", value):
+        raise argparse.ArgumentTypeError(f"{value!r} is not a CBETA release label like 2026.R3")
+    return value
 
 
 def load_checkpoint() -> dict:
@@ -118,6 +129,8 @@ async def import_work(
     bt: BuddhistText,
     xml_dir: str,
     gaiji_normalizer: "GaijiNormalizer | None" = None,
+    *,
+    release: str,
 ) -> int:
     """Import content for a single work. Returns number of juans imported."""
     xml_files = find_all_xml_files(bt.cbeta_id, xml_dir)
@@ -164,7 +177,7 @@ async def import_work(
     await session.execute(
         update(BuddhistText)
         .where(BuddhistText.id == bt.id)
-        .values(has_content=True, content_char_count=total_chars)
+        .values(has_content=True, content_char_count=total_chars, cbeta_release=release)
     )
 
     # Index content into Elasticsearch. When a gaiji normalizer is
@@ -222,6 +235,8 @@ async def import_collection(
     limit: int = 0,
     resume_after: str | None = None,
     gaiji_normalizer: "GaijiNormalizer | None" = None,
+    *,
+    release: str,
 ) -> tuple[int, int, str | None]:
     """Import all works in a collection. Returns (imported_count, juan_count, last_cbeta_id)."""
     async with session_factory() as session:
@@ -252,7 +267,7 @@ async def import_collection(
 
         for i, bt in enumerate(texts):
             n_juans = await import_work(
-                session, es, bt, xml_dir, gaiji_normalizer=gaiji_normalizer
+                session, es, bt, xml_dir, gaiji_normalizer=gaiji_normalizer, release=release
             )
             if n_juans > 0:
                 imported += 1
@@ -280,6 +295,7 @@ async def main():
     parser = argparse.ArgumentParser(description="Import CBETA text content")
     parser.add_argument("--collection", type=str, help="Collection prefix (e.g. T, X)")
     parser.add_argument("--work", type=str, help="Single work ID (e.g. T0251)")
+    parser.add_argument("--release", type=cbeta_release, required=True, help="CBETA release of the XML, e.g. 2026.R3")
     parser.add_argument("--xml-dir", type=str, default=DEFAULT_XML_DIR, help="Path to xml-p5 directory")
     parser.add_argument("--limit", type=int, default=0, help="Limit number of works to import (0=all)")
     parser.add_argument("--all", action="store_true", help="Import all collections")
@@ -323,7 +339,7 @@ async def main():
                     print(f"  Work '{args.work}' not found in database. Run import_catalog.py first.")
                     return
                 n_juans = await import_work(
-                    session, es, bt, args.xml_dir, gaiji_normalizer=gaiji_normalizer
+                    session, es, bt, args.xml_dir, gaiji_normalizer=gaiji_normalizer, release=args.release
                 )
                 await session.commit()
                 print(f"  Imported {n_juans} juans for {args.work}")
@@ -357,6 +373,7 @@ async def main():
                     session_factory, es, col, args.xml_dir,
                     limit=args.limit, resume_after=col_resume,
                     gaiji_normalizer=gaiji_normalizer,
+                    release=args.release,
                 )
                 total_imported += imported
                 total_juans += juans
@@ -380,6 +397,7 @@ async def main():
                 session_factory, es, args.collection, args.xml_dir,
                 limit=args.limit, resume_after=resume_after,
                 gaiji_normalizer=gaiji_normalizer,
+                release=args.release,
             )
 
             clear_checkpoint()
