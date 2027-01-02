@@ -84,7 +84,9 @@ def upgrade() -> None:
         )
         bind.execute(
             sa.text(
-                "UPDATE kg_entities SET name_zh = CAST(:title AS varchar) WHERE text_id = :id AND name_zh = CAST(:wrong AS varchar)"
+                "UPDATE kg_entities SET name_zh = CAST(:title AS varchar),"
+                " properties = CAST(replace(CAST(properties AS text), CAST(:old AS varchar), CAST(:new AS varchar)) AS json)"
+                " WHERE text_id = :id AND name_zh = CAST(:wrong AS varchar)"
             ),
             p,
         )

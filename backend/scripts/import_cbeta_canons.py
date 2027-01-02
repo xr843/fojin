@@ -42,7 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.config import settings
 from app.core.elasticsearch import init_es
-from app.core.xml_parser import collection_of, find_all_xml_files
+from app.core.xml_parser import collection_of, find_all_xml_files, gaiji_ready
 from app.models.text import BuddhistText
 from app.services.gaiji import build_normalizer
 
@@ -157,6 +157,8 @@ async def main() -> None:
     ap.add_argument("--max-disk-pct", type=float, default=86.0)
     ap.add_argument("--disk-path", default="/app", help="用来量磁盘占用的路径（与数据库同一块盘）")
     args = ap.parse_args()
+    if not gaiji_ready():
+        ap.error("缺字表没加载到：继续跑会把缺字写成「□」")
 
     collections = [c.strip() for c in args.collections.split(",") if c.strip()]
     works = {w.strip() for w in args.works.split(",") if w.strip()}

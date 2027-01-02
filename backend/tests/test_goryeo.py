@@ -42,3 +42,9 @@ def test_explicitly_mapped_suffix_variants_keep_their_own_K():
 def test_empty_and_none_return_none():
     assert goryeo_k("") is None
     assert goryeo_k(None) is None
+
+
+def test_lettered_works_match_whatever_the_case():
+    """大正藏的大写后缀（T1670A 那先比丘經）在对照表里写成小写；没有对照的 B 本不能借 A 本的。"""
+    assert goryeo_k("T1670A") == "K1002"
+    assert goryeo_k("T1670B") is None
