@@ -757,6 +757,12 @@ export default function TextReaderPage() {
     queryFn: () => getJuanList(textId),
     enabled: !!textId,
   });
+  // 有约 40 部经只存了某几卷（《金剛般若波羅蜜經傳外傳》只有卷下）：没有要开的那一卷时，开离它最近的一卷，
+  // 否则「在线阅读」默认开卷一，什么也看不到。渲染时直接改 state，改完即在列表里，不会循环。
+  const juans = juanList?.juans;
+  if (juans?.length && !juans.some((j) => j.juan_num === juanNum)) {
+    setJuanNum(juans.reduce((a, b) => (Math.abs(b.juan_num - juanNum) < Math.abs(a.juan_num - juanNum) ? b : a)).juan_num);
+  }
 
   const { data: content, isLoading } = useQuery({
     queryKey: ["juanContent", textId, juanNum],
