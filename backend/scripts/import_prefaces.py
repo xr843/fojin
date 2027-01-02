@@ -46,8 +46,12 @@ def choose(prefaces: list[dict], stored: dict[int, str]) -> tuple[list[dict], in
 
 
 async def import_work(session: AsyncSession, bt: BuddhistText, xml_dir: str, dry_run: bool) -> tuple[int, int, int]:
-    prefaces = [p for f in find_all_xml_files(bt.cbeta_id, xml_dir) if _has_preface(f) for p in parse_prefaces(f)]
+    xml_files = find_all_xml_files(bt.cbeta_id, xml_dir)
+    prefaces = [p for f in xml_files if _has_preface(f) for p in parse_prefaces(f)]
     if not prefaces:
+        if xml_files and not dry_run:  # 有 XML 但（新版）已无序：旧的要删
+            await session.execute(delete(TextPreface).where(TextPreface.text_id == bt.id))
+            await session.commit()
         return 0, 0, 0
     rows = await session.execute(
         select(TextContent.juan_num, TextContent.content).where(TextContent.text_id == bt.id, TextContent.lang == "lzh")

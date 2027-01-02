@@ -7,14 +7,17 @@ CBETA 一年发三版，多数改动是标点。正文一换，按字符位置�
   1. 把新旧正文去掉标点空白后逐字对齐，得到「旧位置 → 新位置」的对照；
   2. 检索片段原地换成新正文里同一段字，编号不变；只有用字真变了的片段才重算向量；
   3. 跨藏对读、逐句对读、批注、读诵时间点按同一张对照表挪位置；
-  4. 正文与以上改动在同一个事务里提交，再重写校勘、行号、夹注、序文（它们本来就从 XML 来）。
+  4. 正文与以上改动在同一个事务里提交（向量事先算好），再重写校勘、行号、夹注、序文及其检索字段
+     （它们本来就从 XML 来）。第 4 步中途断了，重跑会补做：正文已是这一版、但没记进断点文件的经，
+     照样重写这些。
 
-只动库里已有正文的经，不建新经。以下情况整部跳过并报出来，由人看：卷数对不上；用字差异过大
-（手工修过的卷，如資持記卷十一，重导会冲掉）；没有 XML。正文一字未变的经只更新版本号与标点类型。
+只动库里已有正文的经，不建新经。以下情况整部跳过并报出来，由人看过再用 --allow 放行：卷数对不上；
+用字差异过大（手工修过的卷，如資持記卷十一，重导会冲掉）；缺字「□」变多；没有 XML。
+正文一字未变的经只更新版本号与标点类型。小处手工改过的字脚本看不出来——先 --dry-run，看它列出的
+「用字有变」各卷。
 
-跑完后要做（脚本结尾也会提示）：
-  python scripts/index_inline_notes.py && python scripts/index_prefaces.py   # 夹注、序文的检索字段
-  重启后端（行号定位有进程内缓存）；重新生成 frontend/src/data/dailyPassages.json（高亮位置）
+跑完后要做（脚本结尾也会提示）：重启后端（行号定位有进程内缓存）；重新生成
+frontend/src/data/dailyPassages.json（高亮位置）；跑一次检索回归。
 
 用法（一次性容器里跑，别在线上容器里 exec——内存上限 1GB）：
     python scripts/upgrade_cbeta_release.py --release 2026.R3 --xml-dir /data/xml-p5-2026R3 --dry-run
@@ -42,21 +45,23 @@ import import_apparatus
 import import_content
 import import_inline_notes
 import import_prefaces
+from elasticsearch.helpers import async_bulk
 from import_cbeta_canons import disk_used_pct
 from sqlalchemy import select
 from sqlalchemy import text as sql
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.config import settings
-from app.core.elasticsearch import init_es
-from app.core.xml_parser import find_all_xml_files, parse_tei_xml, punctuation_type
+from app.core.elasticsearch import CONTENT_INDEX_NAME, init_es
+from app.core.xml_parser import find_all_xml_files, gaiji_ready, is_front_matter, parse_tei_xml, punctuation_type
 from app.models.text import BuddhistText
 from app.services.embedding import generate_embeddings_batch
 from app.services.gaiji import build_normalizer
 
-# 一卷里增删改的字超过这个比例（且超过这个字数）就当「不是同一份底本」，整部跳过
+# 一卷里增删改的字超过这个比例（且超过这个字数）就当「可能不是同一份底本」，整部跳过，人看过再放行
 MAX_CHANGED_RATIO = 0.05
-MAX_CHANGED_CHARS = 600
+MAX_CHANGED_CHARS = 60
+MIN_LOCATE_RATIO = 0.97  # 容错定位：低于这个相似度不认（般若类经文相邻几段只差一两个字）
 EMBED_BATCH = 20
 PROBE = 12  # 容错定位时，两头各取这么多字去找
 
@@ -98,8 +103,7 @@ class OffsetMap:
                     self._back[i1 + d] = j2 - 1
 
     def start(self, pos: int) -> int:
-        if pos <= 0:
-            return 0
+        pos = max(0, pos)
         k = bisect_left(self._ko, pos)
         if k >= len(self._ko):
             return len(self.new)
@@ -114,8 +118,7 @@ class OffsetMap:
 
     def end(self, pos: int) -> int:
         """终点（不含）。"""
-        if pos >= len(self.old):
-            return len(self.new)
+        pos = min(pos, len(self.old))
         k = bisect_left(self._ko, pos) - 1
         if k < 0:
             return 0
@@ -130,8 +133,11 @@ class OffsetMap:
                 at += 1
         return at
 
-    def span(self, start: int, end: int) -> tuple[int, int]:
-        s, e = self.start(start), self.end(end)
+    def span(self, start: int, end: int, whole: bool = False) -> tuple[int, int]:
+        """whole=True（检索片段用）：原来贴着卷首、卷末的，新版在卷首卷末补的字也收进来，不留空白；
+        对读、读诵时间点指的是具体那几个字，不收。"""
+        s = 0 if whole and start <= 0 else self.start(start)
+        e = len(self.new) if whole and end >= len(self.old) else self.end(end)
         return (s, e) if e >= s else (s, s)
 
 
@@ -181,7 +187,7 @@ def locate_chunk(old: str, chunk: str, expected: int, flat: tuple[str, list[int]
     s, e = max(0, head[0] - head[1]), min(len(text), tail[0] + len(needle) - tail[1])
     if not 0.9 * len(needle) <= e - s <= 1.1 * len(needle):
         return None
-    if SequenceMatcher(None, needle, text[s:e], autojunk=False).ratio() < 0.9:
+    if SequenceMatcher(None, needle, text[s:e], autojunk=False).ratio() < MIN_LOCATE_RATIO:
         return None
     return origin[s], origin[e - 1] + 1
 
@@ -193,8 +199,8 @@ class WorkPlan:
     maps: dict[int, OffsetMap] = field(default_factory=dict)
 
 
-def plan_work(stored: dict[int, str], parsed: dict[int, str]) -> WorkPlan:
-    """这部经该怎么处理。stored / parsed = {卷号: 正文}。"""
+def plan_work(stored: dict[int, str], parsed: dict[int, str], allow: bool = False) -> WorkPlan:
+    """这部经该怎么处理。stored / parsed = {卷号: 正文}；allow = 人看过，用字差异大也放行。"""
     if not parsed:
         return WorkPlan("skip", "没有 XML")
     if set(stored) != set(parsed):
@@ -205,66 +211,115 @@ def plan_work(stored: dict[int, str], parsed: dict[int, str]) -> WorkPlan:
     for jn in sorted(stored):
         if stored[jn] == parsed[jn]:
             continue
+        if parsed[jn].count("□") > stored[jn].count("□") and not allow:
+            return WorkPlan("skip", f"卷 {jn} 的「□」比库里多（缺字表不全？）")
         m = OffsetMap(stored[jn], parsed[jn])
-        if m.changed > MAX_CHANGED_CHARS and m.changed > MAX_CHANGED_RATIO * max(1, len(stored[jn])):
+        if not allow and m.changed > MAX_CHANGED_CHARS and m.changed > MAX_CHANGED_RATIO * max(1, len(stored[jn])):
             return WorkPlan("skip", f"卷 {jn} 用字差异 {m.changed} 字，不像同一底本（手工修过？）")
         maps[jn] = m
     return WorkPlan("changed" if maps else "same", maps=maps)
 
 
-async def move_chunks(session: AsyncSession, text_id: int, jn: int, m: OffsetMap, tally: Counter) -> list[int]:
-    """检索片段原地换成新正文；返回用字变了、要重算向量的片段 id。"""
+@dataclass
+class JuanChunks:
+    """一卷的检索片段：old = {片段编号: 旧文字}；updates = [(id, 新文字, 用字变了没有)]。"""
+
+    old: dict[int, str]
+    updates: list[tuple[int, str, bool]]
+
+
+async def plan_chunks(session: AsyncSession, text_id: int, jn: int, m: OffsetMap, tally: Counter) -> JuanChunks:
     rows = (
         await session.execute(
-            sql("SELECT id, chunk_index, chunk_text FROM text_embeddings WHERE text_id=:t AND juan_num=:j ORDER BY chunk_index"),
+            sql("SELECT id, chunk_index, chunk_text FROM text_embeddings WHERE text_id=:t AND juan_num=:j"),
             {"t": text_id, "j": jn},
         )
-    ).all()  # fmt: skip
+    ).all()
     flat = ("".join(c for c in m.old if is_text(c)), [i for i, c in enumerate(m.old) if is_text(c)])
-    updates, reembed = [], []
+    updates = []
     for cid, idx, chunk in rows:
         at = locate_chunk(m.old, chunk, idx * 450, flat)
-        if at is None:
-            tally["片段没找到位置，保持原样"] += 1
-            continue
-        s, e = m.span(*at)
-        new = m.new[s:e]
+        new = "" if at is None else m.new[slice(*m.span(*at, whole=True))]
         if len(new.strip()) < 10:
             tally["片段没找到位置，保持原样"] += 1
-            continue
-        if new == chunk:
-            continue
-        updates.append({"i": cid, "c": new})
-        if bare(new) != bare(chunk):
-            reembed.append(cid)
-    if updates:
-        await session.execute(sql("UPDATE text_embeddings SET chunk_text=:c WHERE id=:i"), updates)
-    tally["片段换文字"] += len(updates)
-    return reembed
+        elif new != chunk:
+            updates.append((cid, new, bare(new) != bare(chunk)))
+    return JuanChunks({r[1]: r[2] for r in rows}, updates)
 
 
-async def move_pairs(session: AsyncSession, text_id: int, jn: int, m: OffsetMap, tally: Counter) -> None:
-    """跨藏对读（片段级、逐句）的字符位置。"""
-    for table, side in (("alignment_pairs", "a"), ("alignment_pairs", "b"),
-                        ("sentence_alignments", "a"), ("sentence_alignments", "b")):  # fmt: skip
+async def embed(texts: list[str]) -> list[list[float]]:
+    out: list[list[float]] = []
+    for k in range(0, len(texts), EMBED_BATCH):
+        for attempt in range(5):
+            try:
+                out += await generate_embeddings_batch(texts[k : k + EMBED_BATCH])
+                break
+            except Exception:
+                if attempt == 4:
+                    raise
+                await asyncio.sleep(3 * (attempt + 1))
+    return out
+
+
+def same_words(a: str, b: str) -> bool:
+    a, b = bare(a), bare(b)
+    return a == b or SequenceMatcher(None, a, b, autojunk=False).ratio() >= 0.9
+
+
+async def move_pairs(session: AsyncSession, text_id: int, jn: int, m: OffsetMap, chunks: dict[int, str],
+                     tally: Counter) -> None:  # fmt: skip
+    """跨藏对读（片段级、逐句）的字符位置。旧位置上的字先与它该指的文字核对，对不上的（位置本来就错、
+    或存的是片段内的相对位置）不动，只计数——照着错位置换算只会错得更隐蔽。"""
+    where = {"t": text_id, "j": jn}
+    for side in "ab":
         rows = (
             await session.execute(
-                sql(f"""SELECT id, text_{side}_char_start, text_{side}_char_end FROM {table}
-                        WHERE text_{side}_id=:t AND text_{side}_juan_num=:j AND text_{side}_lang='lzh'
-                          AND text_{side}_char_start IS NOT NULL"""),
-                {"t": text_id, "j": jn},
+                sql(f"""SELECT id, text_{side}_char_start, text_{side}_char_end, text_{side}_chunk_index
+                        FROM alignment_pairs WHERE text_{side}_id=:t AND text_{side}_juan_num=:j
+                          AND text_{side}_lang='lzh' AND text_{side}_char_start IS NOT NULL"""),
+                where,
             )
         ).all()
-        if not rows:
-            continue
-        params = [{"i": i, "s": (p := m.span(s, e))[0], "e": p[1], "x": m.new[p[0] : p[1]]} for i, s, e in rows]
-        extra = f", sent_{side}_text=:x" if table == "sentence_alignments" else ""
-        if not extra:
-            params = [{k: v for k, v in p.items() if k != "x"} for p in params]
-        await session.execute(
-            sql(f"UPDATE {table} SET text_{side}_char_start=:s, text_{side}_char_end=:e{extra} WHERE id=:i"), params
-        )
-        tally[f"{table} 挪位置"] += len(params)
+        params = []
+        for i, s, e, idx in rows:
+            if idx in chunks and not same_words(m.old[s:e], chunks[idx]):
+                tally["⚠️ 对读位置原本就对不上，没动"] += 1
+                continue
+            ns, ne = m.span(s, e)
+            params.append({"i": i, "s": ns, "e": ne})
+        if params:
+            await session.execute(
+                sql(f"UPDATE alignment_pairs SET text_{side}_char_start=:s, text_{side}_char_end=:e WHERE id=:i"), params
+            )
+            tally["对读挪位置"] += len(params)
+
+        rows = (
+            await session.execute(
+                sql(f"""SELECT id, text_{side}_char_start, text_{side}_char_end, sent_{side}_text
+                        FROM sentence_alignments WHERE text_{side}_id=:t AND text_{side}_juan_num=:j
+                          AND text_{side}_lang='lzh'"""),
+                where,
+            )
+        ).all()
+        params = []
+        for i, s, e, sent in rows:
+            if bare(m.old[s:e]) != bare(sent):
+                tally["⚠️ 逐句对读位置原本就对不上，没动"] += 1
+                continue
+            ns, ne = m.span(s, e)
+            params.append({"i": i, "s": ns, "e": ne, "x": m.new[ns:ne]})
+        if params:
+            # 唯一约束含起点：先全部挪到互不相同的负数，再写真值，免得撞上还没挪的那一行
+            await session.execute(
+                sql(f"UPDATE sentence_alignments SET text_{side}_char_start=-id WHERE id = ANY(:i)"),
+                {"i": [p["i"] for p in params]},
+            )
+            await session.execute(
+                sql(f"""UPDATE sentence_alignments SET text_{side}_char_start=:s, text_{side}_char_end=:e,
+                        sent_{side}_text=:x WHERE id=:i"""),
+                params,
+            )
+            tally["逐句对读挪位置"] += len(params)
 
 
 async def move_annotations_and_audio(session: AsyncSession, text_id: int, jn: int, m: OffsetMap, tally: Counter) -> None:
@@ -299,31 +354,37 @@ async def move_annotations_and_audio(session: AsyncSession, text_id: int, jn: in
         tally["读诵时间点挪位置"] += len(params)
 
 
-async def reembed(factory, ids: list[int]) -> int:
-    """重算这些片段的向量。不在事务里等上游。"""
-    done = 0
-    for k in range(0, len(ids), EMBED_BATCH):
-        batch = ids[k : k + EMBED_BATCH]
-        async with factory() as s:
-            rows = (
-                await s.execute(sql("SELECT id, chunk_text FROM text_embeddings WHERE id = ANY(:i)"), {"i": batch})
-            ).all()
-        for attempt in range(5):
-            try:
-                vecs = await generate_embeddings_batch([r[1] for r in rows])
-                break
-            except Exception:
-                if attempt == 4:
-                    raise
-                await asyncio.sleep(3 * (attempt + 1))
-        async with factory() as s:
-            await s.execute(
-                sql("UPDATE text_embeddings SET embedding=CAST(:e AS vector) WHERE id=:i"),
-                [{"i": r[0], "e": "[" + ",".join(map(str, v)) + "]"} for r, v in zip(rows, vecs, strict=True)],
+async def rewrite_derived(factory, es, bt_id: int, xml_dir: str, tally: Counter) -> None:
+    """从 XML 来的其余数据：校勘、行号、夹注、序文，以及后两者的检索字段。可重复执行。"""
+    async with factory() as session:
+        counts = await import_apparatus.import_work(session, await session.get(BuddhistText, bt_id), xml_dir)
+        if counts.get("anchor_juans_skipped"):
+            tally["⚠️ 行号没写的卷"] += counts["anchor_juans_skipped"]
+        await import_inline_notes.import_work(session, await session.get(BuddhistText, bt_id), xml_dir)
+        await import_prefaces.import_work(session, await session.get(BuddhistText, bt_id), xml_dir, False)
+        bt = await session.get(BuddhistText, bt_id)
+        if is_front_matter(bt.cbeta_id):
+            return  # 现代附文不进检索
+        rows = (
+            await session.execute(
+                sql("""SELECT c.juan_num,
+                         (SELECT string_agg(n.content, '　' ORDER BY n.seq) FROM text_inline_notes n
+                           WHERE n.text_id=c.text_id AND n.juan_num=c.juan_num),
+                         (SELECT string_agg(p.title || chr(10) || p.content, '　' ORDER BY p.seq) FROM text_prefaces p
+                           WHERE p.text_id=c.text_id AND p.juan_num=c.juan_num)
+                       FROM text_contents c WHERE c.text_id=:t AND c.lang='lzh'"""),
+                {"t": bt_id},
             )
-            await s.commit()
-        done += len(rows)
-    return done
+        ).all()
+    # 与 index_inline_notes.py / index_prefaces.py 同一写法；没有的写 null（等于清掉旧的）
+    await async_bulk(
+        es,
+        [
+            {"_op_type": "update", "_index": CONTENT_INDEX_NAME, "_id": f"{bt_id}_{jn}_lzh",
+             "doc": {"notes": notes, "prefaces": prefaces}}  # fmt: skip
+            for jn, notes, prefaces in rows
+        ],
+    )
 
 
 async def upgrade_work(factory, es, bt_id: int, args, normalizer, tally: Counter) -> str:
@@ -342,7 +403,7 @@ async def upgrade_work(factory, es, bt_id: int, args, normalizer, tally: Counter
                 )
             ).all()
         )
-        plan = plan_work(stored, parsed)
+        plan = plan_work(stored, parsed, allow=cbeta_id in args.allow)
         tally[f"经：{plan.status}"] += 1
         if plan.status == "skip":
             print(f"  跳过 {cbeta_id}：{plan.reason}", flush=True)
@@ -350,30 +411,44 @@ async def upgrade_work(factory, es, bt_id: int, args, normalizer, tally: Counter
         tally["卷：只动标点空白"] += sum(m.same_text for m in plan.maps.values())
         tally["卷：用字有变"] += sum(not m.same_text for m in plan.maps.values())
         if args.dry_run:
+            words = {jn: m.changed for jn, m in plan.maps.items() if not m.same_text}
+            if words:
+                print(f"  用字有变 {cbeta_id}：" + "，".join(f"卷{jn} {n} 字" for jn, n in words.items()), flush=True)
             return plan.status
+
         if plan.status == "same":
+            resumed = bt.cbeta_release == args.release  # 正文已是这一版：上次可能断在后半截，补做
             bt.cbeta_release, bt.cbeta_punctuation = args.release, punctuation_type(files)
             await session.commit()
-            return plan.status
+        else:
+            resumed = True
+            chunks = {jn: await plan_chunks(session, bt_id, jn, m, tally) for jn, m in plan.maps.items()}
+            await session.rollback()  # 等上游算向量时不占着事务
+            updates = [u for c in chunks.values() for u in c.updates]
+            todo = [(cid, new) for cid, new, changed in updates if changed]
+            vectors = await embed([new for _, new in todo])
 
-        todo: list[int] = []
-        for jn, m in plan.maps.items():
-            todo += await move_chunks(session, bt_id, jn, m, tally)
-            await move_pairs(session, bt_id, jn, m, tally)
-            await move_annotations_and_audio(session, bt_id, jn, m, tally)
-        await import_content.import_work(
-            session, es, bt, args.xml_dir, gaiji_normalizer=normalizer, release=args.release
-        )
-        await session.commit()
-
-        bt = await session.get(BuddhistText, bt_id)
-        counts = await import_apparatus.import_work(session, bt, args.xml_dir)
-        if counts.get("anchor_juans_skipped"):
-            tally["⚠️ 行号没写的卷"] += counts["anchor_juans_skipped"]
-        await import_inline_notes.import_work(session, await session.get(BuddhistText, bt_id), args.xml_dir)
-        await import_prefaces.import_work(session, await session.get(BuddhistText, bt_id), args.xml_dir, False)
-    if todo:
-        tally["片段重算向量"] += await reembed(factory, todo)
+            bt = await session.get(BuddhistText, bt_id)
+            if updates:
+                await session.execute(
+                    sql("UPDATE text_embeddings SET chunk_text=:c WHERE id=:i"), [{"i": u[0], "c": u[1]} for u in updates]
+                )
+            if todo:
+                await session.execute(
+                    sql("UPDATE text_embeddings SET embedding=CAST(:e AS vector) WHERE id=:i"),
+                    [{"i": t[0], "e": "[" + ",".join(map(str, v)) + "]"} for t, v in zip(todo, vectors, strict=True)],
+                )
+            for jn, m in plan.maps.items():
+                await move_pairs(session, bt_id, jn, m, chunks[jn].old, tally)
+                await move_annotations_and_audio(session, bt_id, jn, m, tally)
+            await import_content.import_work(
+                session, es, bt, args.xml_dir, gaiji_normalizer=normalizer, release=args.release
+            )
+            await session.commit()
+            tally["片段换文字"] += len(updates)
+            tally["片段重算向量"] += len(todo)
+    if resumed:
+        await rewrite_derived(factory, es, bt_id, args.xml_dir, tally)
     return plan.status
 
 
@@ -383,10 +458,14 @@ async def main() -> int:
     ap.add_argument("--xml-dir", required=True, help="该版 xml-p5（git 标签，如 2026R3）")
     ap.add_argument("--works", help="只做这些经，逗号分隔；不给则为全部有正文的 CBETA 经")
     ap.add_argument("--exclude", default="", help="不做这些经，逗号分隔")
+    ap.add_argument("--allow", default="", help="人看过、差异大也放行的经，逗号分隔")
     ap.add_argument("--done-file", help="断点文件：做完的经号，重跑时跳过")
     ap.add_argument("--dry-run", action="store_true", help="只比对、不写库")
     ap.add_argument("--max-disk-pct", type=float, default=86.0)
     args = ap.parse_args()
+    args.allow = {w for w in args.allow.split(",") if w}
+    if not gaiji_ready():
+        ap.error("缺字表没加载到：继续跑会把缺字写成「□」")
 
     done: set[str] = set()
     if args.done_file and os.path.exists(args.done_file):
@@ -419,7 +498,7 @@ async def main() -> int:
                 return 1
             try:
                 status = await upgrade_work(factory, es, tid, args, normalizer, tally)
-            except Exception as exc:  # 一部出错不拖累其余；整部回滚，重跑时会再做
+            except Exception as exc:  # 一部出错不拖累其余；没记进断点文件，重跑时会接着做完
                 failed.append(cid)
                 print(f"  失败 {cid}：{type(exc).__name__}: {str(exc)[:300]}", flush=True)
                 continue
@@ -434,7 +513,7 @@ async def main() -> int:
         await engine.dispose()
     print(f"完成：{dict(tally)}；失败 {len(failed)} {failed[:20]}", flush=True)
     if not args.dry_run:
-        print("接着：index_inline_notes.py、index_prefaces.py → 重启后端 → 重新生成 dailyPassages.json", flush=True)
+        print("接着：重启后端 → 重新生成 dailyPassages.json → 跑检索回归", flush=True)
     return 1 if failed else 0
 
 

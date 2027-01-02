@@ -5,6 +5,7 @@ import random
 import pytest
 from scripts.upgrade_cbeta_release import OffsetMap, bare, locate_chunk, plan_work
 
+from app.core import xml_parser
 from app.core.xml_parser import punctuation_type
 
 OLD = "如是我聞一時佛在舍衛國\n祇樹給孤獨園與大比丘眾千二百五十人俱"
@@ -60,6 +61,15 @@ def test_substitution_and_deletion():
     assert OffsetMap("甲乙丙", "甲").span(1, 3) == (1, 1)
 
 
+def test_text_added_at_the_ends_goes_to_chunks_but_not_to_pointers():
+    """卷首卷末新补的字：检索片段要收进来；对读、读诵时间点仍只指原来那几个字。"""
+    old, new = "甲乙丙丁。", "卷第一\n甲乙丙丁。\n經卷第一終"
+    m = OffsetMap(old, new)
+    assert new[slice(*m.span(0, len(old)))] == "甲乙丙丁。"
+    assert m.span(0, len(old), whole=True) == (0, len(new))
+    assert new[slice(*m.span(2, 4))] == "丙丁"
+
+
 def test_private_use_glyphs_count_as_characters():
     assert bare("\ue001，□甲─") == "\ue001甲"
 
@@ -91,6 +101,15 @@ def test_locate_chunk_tolerates_old_private_use_glyphs():
     assert at and old[slice(*at)] == old[: old.index("，僧")]
     other = "上堂舉野狐話曰不落不昧" + "甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳" + "可憐柳絮隨春風自西自東"
     assert locate_chunk(old, other, 0, _flat(old)) is None
+
+
+def test_locate_chunk_does_not_take_a_near_twin():
+    """般若类经文：相邻几段只差一两个字，不能拿「不見色」去配「不見觸」。"""
+    def para(x):
+        return f"菩薩摩訶薩修行般若波羅蜜多時不見{x}若常若無常不見{x}若樂若苦不見{x}若我若無我不見{x}若淨若不淨"
+
+    old = para("色") + para("受")
+    assert locate_chunk(old, para("觸"), 0, _flat(old)) is None
 
 
 def test_plan_work():
@@ -129,3 +148,24 @@ def test_punctuation_type_unknown_when_files_disagree(tmp_path):
         fs.append(f)
     assert punctuation_type(fs) is None
     assert punctuation_type([]) is None
+
+
+def test_plan_work_skips_when_missing_glyph_boxes_increase():
+    """缺字表没加载到时，缺字会变成「□」——不能拿这样的正文覆盖库里的。"""
+    p = plan_work({1: "甲乙丙\U00020000丁"}, {1: "甲乙丙□丁"})
+    assert p.status == "skip" and "□" in p.reason
+    assert plan_work({1: "甲□丙"}, {1: "甲□，丙"}).status == "changed"
+
+
+def test_plan_work_short_juan_needs_a_human_look_and_can_be_allowed():
+    a, b = "".join(chr(0x4E00 + i) for i in range(300)), "".join(chr(0x6000 + i) for i in range(300))
+    assert plan_work({1: a}, {1: b}).status == "skip"
+    assert plan_work({1: a}, {1: b}, allow=True).status == "changed"
+
+
+def test_gaiji_ready_is_false_when_nothing_loaded(monkeypatch):
+    monkeypatch.setattr(xml_parser, "_GAIJI_LOADED", True)
+    monkeypatch.setattr(xml_parser, "_GAIJI_MAP", {})
+    assert xml_parser.gaiji_ready() is False
+    monkeypatch.setattr(xml_parser, "_GAIJI_MAP", {"CB00001": "㸦"})
+    assert xml_parser.gaiji_ready() is True

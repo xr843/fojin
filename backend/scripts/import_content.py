@@ -224,7 +224,7 @@ async def import_work(
     if is_front_matter(bt.cbeta_id):
         return len(unique_juans)  # 现代附文：只存库、不进搜索（见 is_front_matter）
 
-    await async_bulk(es, gen_es_actions(), raise_on_error=False)
+    await async_bulk(es, gen_es_actions())  # 有一条写失败就抛出：调用方还没提交，正文与索引不会各说各话
 
     # 经题索引（buddhist_texts）里的「有正文」也要跟着更新：经目先于正文入索引时这两个字段是空的，
     # 搜索卡片会显示「目录数据」（2026-11-25 新导入的 1,108 部就因此全显示成无正文）。

@@ -160,6 +160,13 @@ def _load_gaiji():
         _GAIJI_LOADED = True  # Don't retry on every call
 
 
+def gaiji_ready() -> bool:
+    """Whether the gaiji mapping is loaded. Without it every missing glyph silently becomes □, so
+    scripts that overwrite stored text must check this first."""
+    _load_gaiji()
+    return bool(_GAIJI_MAP)
+
+
 def _build_gaiji_map(raw: dict):
     """Build CB ID → best character mapping from cbeta_gaiji.json."""
     for cb_id, info in raw.items():

@@ -102,8 +102,12 @@ def notes_for_work(xml_files, stored: dict[int, str]) -> tuple[dict[int, list[di
 
 
 async def import_work(session: AsyncSession, bt: BuddhistText, xml_dir: str) -> dict:
-    xml_files = [f for f in find_all_xml_files(bt.cbeta_id, xml_dir) if _has_inline_notes(f)]
+    all_files = find_all_xml_files(bt.cbeta_id, xml_dir)
+    xml_files = [f for f in all_files if _has_inline_notes(f)]
     if not xml_files:
+        if all_files:  # 有 XML 但（新版）已无夹注：旧的要删，否则会插在旧位置上
+            await session.execute(delete(TextInlineNote).where(TextInlineNote.text_id == bt.id))
+            await session.commit()
         return {}
     res = await session.execute(
         select(TextContent.juan_num, TextContent.content).where(TextContent.text_id == bt.id, TextContent.lang == "lzh")
