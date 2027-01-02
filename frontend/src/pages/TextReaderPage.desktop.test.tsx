@@ -140,7 +140,7 @@ describe("阅读器桌面端：AI 面板记忆与外链标识", () => {
       };
     });
     await renderReader();
-    expect(vi.mocked(getJuanContent).mock.calls.at(-1)?.[1]).toBe(4);
+    expect(vi.mocked(getJuanContent)).toHaveBeenLastCalledWith(TEXT_ID, 4);
   });
 
   // 「高丽藏」是 window.open 去东国大学 KABC 的外链，却长得和「跨藏对照」这种面板开关
