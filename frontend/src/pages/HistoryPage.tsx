@@ -429,6 +429,9 @@ export default function HistoryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step?.id, placedById]);
 
+  /** 上一次点提示的方向。读者自己换了地方（点朝代、拖动、回到最左）就复位，否则点过一次「往左看」后，
+   *  眼前只剩一两人的泳道不再提示右边还有人 */
+  const hintSide = useRef<LaneHint["side"]>("right");
   /** 点朝代名：那一朝的开头放到左边，纵向挪到那一朝人多的地方 */
   const jumpToBand = (b: DynastyBand) => {
     const el = scrollRef.current;
@@ -436,6 +439,7 @@ export default function HistoryPage() {
     setPlaying(false);
     const inView = Math.max(1, Math.floor((el.clientHeight - TOP) / ROW_H));
     const topRow = Math.round(el.scrollTop / ROW_H);
+    hintSide.current = "right";
     const row = rowForYears(placed, b.from, b.to, topRow, inView);
     el.scrollTo({
       left: Math.max(0, xOf(b.from) - Math.min(90, el.clientWidth * 0.2)),
@@ -444,7 +448,6 @@ export default function HistoryPage() {
     track("history_band", { d: b.name });
   };
   /** 点「往右看：某某」：只横着走，不换行 */
-  const hintSide = useRef<LaneHint["side"]>("right");
   const jumpToHint = (h: LaneHint, byKeyboard: boolean) => {
     const el = scrollRef.current;
     const pl = placedById.get(h.id);
@@ -709,6 +712,7 @@ export default function HistoryPage() {
   const onPan = useCallback(() => {
     // 播放年代会把画面拽回那一年：读者自己拖了就停下（同点朝代名）
     setPlaying(false);
+    hintSide.current = "right";
     if (panned.current) return;
     panned.current = true;
     track("history_pan");
