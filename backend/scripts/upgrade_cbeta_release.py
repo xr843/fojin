@@ -556,6 +556,9 @@ async def upgrade_work(factory, es, bt_id: int, args, normalizer, tally: Counter
         if args.dry_run:
             words = {jn: m.changed for jn, m in plan.maps.items() if not m.same_text}
             words |= {jn: f"新增 {len(parsed[jn])}" for jn in plan.new_juans}
+            boxes = {jn: n for jn in parsed if (n := parsed[jn].count("□") - stored.get(jn, "").count("□")) > 0}
+            if boxes:
+                print(f"  「□」变多 {cbeta_id}：" + "，".join(f"卷{jn} {n} 个" for jn, n in boxes.items()), flush=True)
             if words:
                 print(f"  用字有变 {cbeta_id}：" + "，".join(f"卷{jn} {n} 字" for jn, n in words.items()), flush=True)
             return plan.status
