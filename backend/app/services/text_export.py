@@ -79,9 +79,15 @@ CBETA_STATEMENT: tuple[str, ...] = (
 CBETA_LICENSE_NAME = "Creative Commons 姓名標示-非商業性-相同方式分享 3.0 台灣 (中華民國) 授權條款"
 CBETA_LICENSE_URL = "https://creativecommons.org/licenses/by-nc-sa/3.0/tw/"
 CBETA_COPYRIGHT_URL = "https://www.cbeta.org/copyright.php"
-# 版本資訊: which CBETA release the text was taken from. FoJin imported the
-# cbeta-org/xml-p5 repository in 2026-03/04 (text_contents.created_at on prod).
-CBETA_VERSION = "CBETA XML P5（https://github.com/cbeta-org/xml-p5），佛津於 2026 年 3–4 月匯入"
+CBETA_XML_URL = "https://github.com/cbeta-org/xml-p5"
+
+
+def cbeta_version(release: str | None) -> str:
+    """版本資訊: which CBETA release this text was taken from (buddhist_texts.cbeta_release)."""
+    if release:
+        return f"CBETA {release}（{CBETA_XML_URL}）"
+    return f"CBETA XML P5（{CBETA_XML_URL}），版次未記錄"
+
 
 # FoJin's own processing, stated so readers can tell it apart from the source.
 # Deliberately not "未改動經文文字": import normalises gaiji and joins hard-wrapped
@@ -101,6 +107,7 @@ class ExportDoc:
     text_id: int | None = None
     lang: str = "lzh"
     source: ExportSource = field(default_factory=lambda: ExportSource(code="cbeta"))
+    cbeta_release: str | None = None
 
 
 def _byline(doc: ExportDoc) -> str:
@@ -179,7 +186,7 @@ def colophon_lines(doc: ExportDoc) -> list[str]:
     if _is_cbeta(doc):
         out.append("經文出處：CBETA 電子佛典資料庫，財團法人佛教電子佛典基金會（原中華電子佛典協會）")
         out.append(f"經號：{doc.cbeta_id}")
-        out.append(f"版本資訊：{CBETA_VERSION}")
+        out.append(f"版本資訊：{cbeta_version(doc.cbeta_release)}")
         out.append(f"授權條款：{CBETA_LICENSE_NAME}，{CBETA_LICENSE_URL}")
         out.extend(CBETA_STATEMENT)
         out.append(f"完整版權宣告：{CBETA_COPYRIGHT_URL}")
@@ -528,4 +535,5 @@ async def build_export_doc(
         text_id=bt.id,
         lang=bt.lang or "lzh",
         source=source,
+        cbeta_release=bt.cbeta_release,
     )

@@ -79,6 +79,7 @@ async def build_cite_response(db: AsyncSession, *, urn: str | None, ref: str | N
         translator=bt.translator,
         dynasty=bt.dynasty,
         quote=quote,
+        release=bt.cbeta_release,
     )
 
 
@@ -112,6 +113,7 @@ async def enrich_verdict(db: AsyncSession, verdict: QuoteVerdict) -> QuoteVerdic
                 translator=bt.translator if bt else None,
                 dynasty=bt.dynasty if bt else None,
                 quote=needle,
+                release=bt.cbeta_release if bt else None,
             )
             update |= {
                 "line_ref": line_ref,

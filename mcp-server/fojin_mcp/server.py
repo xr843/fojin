@@ -230,7 +230,7 @@ async def cite(urn: str | None = None, ref: str | None = None, quote: str | None
     Zotero) or when you finish an answer that quoted scripture. Give either a
     fojin `urn` (e.g. "fojin:cbeta/T0374.14#p0450a12", from search/verify results)
     or a CBETA line head `ref` (e.g. "T12n0374_p0450a12"); optional `quote` is put
-    into the citation. Returns `plain` (《大般涅槃經》卷14：「…」(CBETA, T12, no. 374,
+    into the citation. Returns `plain` (《大般涅槃經》卷14：「…」(CBETA 2025.R3, T12, no. 374,
     p. 450a12)), `cbeta_line_head`, line-level `urn`, `reader_url`, `bibtex`, `ris`,
     `csl_json`, and `license` (with attribution, commercial-use flag and conditions)
     — pass the licence on to the user.
