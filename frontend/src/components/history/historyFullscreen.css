@@ -1,19 +1,19 @@
-/* 佛教史「全屏地图」（/history?view=map）。所有规则都挂在 .history-fs 下，或用 :has(.history-fs) 限定：
-   普通版面（不带 view=map）一条都不受影响。 */
+/* 佛教史「全屏地图」（/history?view=map）与「全屏长卷」（?view=scroll，见文件末尾）。
+   规则都挂在 .history-fs / .history-page--scrollfs 下，或用 :has() 限定：普通版面一条都不受影响。 */
 
 :root {
   --history-fs-bar-h: 64px;
 }
 
 /* 全屏时站点顶栏、页脚、手机底部 Tab 都让位（同阅读页 .reader-m-shell 的做法）；页面本身不滚动 */
-html:has(.history-fs),
-html:has(.history-fs) body {
+html:has(.history-fs, .history-page--scrollfs),
+html:has(.history-fs, .history-page--scrollfs) body {
   overflow: hidden;
 }
-body:has(.history-fs) .ant-layout-header,
-body:has(.history-fs) .ant-layout-footer,
-body:has(.history-fs) .bottom-tabs,
-body:has(.history-fs) .bottom-tabs-spacer {
+body:has(.history-fs, .history-page--scrollfs) .ant-layout-header,
+body:has(.history-fs, .history-page--scrollfs) .ant-layout-footer,
+body:has(.history-fs, .history-page--scrollfs) .bottom-tabs,
+body:has(.history-fs, .history-page--scrollfs) .bottom-tabs-spacer {
   display: none !important;
 }
 /* 长卷仍挂着（退出全屏时滚动位置、尺寸监听都还在），只是不显示。用类名不用
@@ -398,4 +398,136 @@ body:has(.history-fs) .bottom-tabs-spacer {
 .history-fs-map .hm-extent {
   top: 54px;
   left: 12px;
+}
+
+/* ---- 全屏长卷（?view=scroll）：页面本身铺满视口、竖向排开，长卷吃掉余下高度，只剩它自己一条滚动条 ---- */
+.history-page--scrollfs {
+  position: fixed;
+  inset: 0;
+  z-index: 900; /* 同 .history-fs：低于人物卡抽屉与下拉框 */
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+  background: var(--fj-bg);
+}
+.history-page--scrollfs > * {
+  flex: none;
+}
+.history-page--scrollfs > .history-head,
+.history-page--scrollfs > .history-legend,
+.history-page--scrollfs > .history-attrib {
+  display: none;
+}
+.history-page--scrollfs > .history-main {
+  flex: 1;
+  min-height: 0;
+}
+.history-page--scrollfs .history-scroll-wrap {
+  height: 100%;
+}
+/* 手机弹层打开时 history.css 另有一条限高（.history-page--sheet .history-scroll），这里要盖过它 */
+.history-page.history-page--scrollfs .history-scroll {
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+}
+.history-scrollfs-exit {
+  order: 1;
+  margin-left: auto;
+}
+/* 年份那行最多两行名字，再多在里面滚，不挤长卷 */
+.history-page--scrollfs .history-cursor-bar {
+  max-height: 64px;
+  overflow-y: auto;
+}
+.history-page--scrollfs .history-event-panel {
+  max-height: 34vh;
+  overflow-y: auto;
+}
+@media (min-width: 641px) {
+  /* 导览说明栏收成两行：路线与支线一行、当前站一行（路线简介在普通版面里看） */
+  .history-page--scrollfs .history-tour-panel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 16px;
+  }
+  .history-page--scrollfs .history-tour-panel .history-tour-intro {
+    display: none;
+  }
+  .history-page--scrollfs .history-tour-head,
+  .history-page--scrollfs .history-tour-branches {
+    margin: 0;
+  }
+  .history-page--scrollfs .history-tour-panel .history-tour-step {
+    flex: 1 1 100%;
+  }
+}
+/* 手机：退出钮排在工具行第一个；弹层打开时搜索、导览、年份几行让位给长卷 */
+@media (max-width: 640px) {
+  .history-tools-row > .history-scrollfs-exit {
+    order: -2;
+    margin-left: 0;
+  }
+  /* 面板不浮动，排在长卷下面：面板多高长卷就让多高，中间不留空 */
+  .history-page--scrollfs.history-page--sheet {
+    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+  .history-page.history-page--scrollfs.history-page--sheet .history-tour-panel,
+  .history-page.history-page--scrollfs.history-page--sheet .history-event-panel {
+    position: static;
+    order: 1;
+    max-height: 46vh;
+    margin-top: 6px;
+  }
+  .history-page--scrollfs.history-page--sheet .history-search,
+  .history-page--scrollfs.history-page--sheet .history-cursor-bar,
+  .history-page--scrollfs.history-page--sheet .history-tours {
+    display: none;
+  }
+}
+/* 手机横过来看（高不足 500px）：工具栏压成一行横向滑，导览按钮让位；
+   导览 / 大事 / 译经长河面板改到右侧一栏，不占高度（否则长卷只剩表头） */
+@media (max-height: 500px) and (min-width: 641px) {
+  .history-page--scrollfs .history-tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .history-page--scrollfs .history-tools > *,
+  .history-page--scrollfs .history-tools-row > * {
+    flex: none;
+  }
+  .history-page--scrollfs .history-search {
+    width: 180px;
+  }
+  .history-page--scrollfs .history-scrollfs-exit {
+    order: -1;
+    margin-left: 0;
+  }
+  .history-page--scrollfs .history-tours,
+  .history-page--scrollfs.history-page--panel .history-cursor-bar {
+    display: none;
+  }
+  .history-page--scrollfs .history-cursor-bar {
+    max-height: 34px;
+  }
+  .history-page--scrollfs.history-page--panel {
+    padding-right: 308px;
+  }
+  .history-page--scrollfs .history-tour-panel,
+  .history-page--scrollfs .history-event-panel {
+    position: fixed;
+    top: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: 292px;
+    max-height: none;
+    margin: 0;
+    box-sizing: border-box;
+    align-content: flex-start;
+    overflow-y: auto;
+  }
 }
