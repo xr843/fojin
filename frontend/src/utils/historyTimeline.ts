@@ -408,3 +408,151 @@ export function placeNames(names: string[], more: (n: number) => string): string
 export function innerQuotes(s: string): string {
   return s.replace(/「/g, "『").replace(/」/g, "』");
 }
+
+// ---- 大事名的排布 ----
+
+/** right：名字在菱形右边（平常）；left：名字翻到菱形左边；compact：只画菱形 */
+export type EventLabel = "right" | "left" | "compact";
+export interface PlacedEvent<T> {
+  ev: T;
+  row: number;
+  label: EventLabel;
+}
+
+const EVT_DIAMOND = 12;
+const EVT_GAP = 4;
+
+/**
+ * 大事标记分行。一行放不下换下一行；每行都满时，先把某一行最后那个的名字翻到菱形左边，
+ * 翻不开才收起它的名字（只留菱形，名字在悬停提示里）。菱形不压在别的名字上。
+ * 2027-01-02 前只有「收起」一招，默认刻度下三件事没有名字，「法顯西行」还被「不敬王者論」的菱形压住。
+ */
+export function placeEvents<T extends { y: number; s: string }>(events: T[], xOf: (year: number) => number, rowCount: number): Array<PlacedEvent<T>> {
+  type Item = PlacedEvent<T> & { x: number; w: number };
+  const rows: Item[][] = Array.from({ length: rowCount }, () => []);
+  const endOf = (it: Item | undefined) => (!it ? -Infinity : it.label === "right" ? it.x + it.w : it.x + EVT_DIAMOND);
+  const last = (r: Item[], back = 1) => r[r.length - back];
+  const out: Item[] = [];
+  for (const ev of events) {
+    const it: Item = { ev, row: 0, label: "right", x: xOf(ev.y) - 5, w: ev.s.length * 12 + 20 };
+    let row = rows.findIndex((r) => endOf(last(r)) + EVT_GAP <= it.x);
+    if (row === -1) {
+      row = rows.findIndex((r) => {
+        const p = last(r);
+        const left = p.x + EVT_DIAMOND - p.w;
+        return p.label === "right" && p.x + EVT_DIAMOND + EVT_GAP <= it.x && left >= 0 && endOf(last(r, 2)) + EVT_GAP <= left;
+      });
+      if (row !== -1) last(rows[row]).label = "left";
+    }
+    if (row === -1) {
+      row = rows.findIndex((r) => last(r).label !== "compact" && last(r).x + EVT_DIAMOND + EVT_GAP <= it.x);
+      if (row !== -1) last(rows[row]).label = "compact";
+    }
+    if (row === -1) {
+      // 还是让不开：新来的只画菱形，放在最早空出的一行
+      it.label = "compact";
+      const ends = rows.map((r) => endOf(last(r)));
+      row = ends.indexOf(Math.min(...ends));
+    }
+    it.row = row;
+    rows[row].push(it);
+    out.push(it);
+  }
+  return out.map(({ ev, row, label }) => ({ ev, row, label }));
+}
+
+// ---- 长卷可见区：这一屏没人时指个方向 ----
+
+/** 长卷当前看得见的范围：横向像素 [left, right]，纵向行号 [firstRow, lastRow] */
+export interface ScrollWindow {
+  left: number;
+  right: number;
+  firstRow: number;
+  lastRow: number;
+}
+export interface LaneHint {
+  /** 泳道（按年代看时没有泳道，为空串） */
+  lane: string;
+  side: "left" | "right";
+  /** 横向最近的那个人 */
+  id: string;
+}
+
+/** 露出不到这么多像素的条子不算看得见 */
+const PEEK_PX = 16;
+/** 眼前有人的行不到这个比例，也算「没什么人」（按年代看时往下滚，只剩最底下几位生卒不详的） */
+const SPARSE = 0.25;
+
+/**
+ * 各泳道在当前画面里的那几行，如果（几乎）看不到人，给出往哪边、最近的是谁。
+ * 人按年代横着排开，停在公元初年往下滚，唯识、华严整条都是空的（2027-01-02 实测八屏里有两屏一个人都没有），
+ * 读者看不出人在右边。
+ * 眼前还有零星几人时只往 prefer（上一次点提示的方向）指，否则会在两个人之间来回打转。
+ */
+export function laneHints(
+  items: PlacedPerson[],
+  lanes: LaneLayout["lanes"],
+  rows: number,
+  win: ScrollWindow,
+  xOf: (year: number) => number,
+  prefer: LaneHint["side"] = "right",
+): LaneHint[] {
+  const groups = lanes.length ? lanes.map((l) => ({ key: l.key, from: l.firstRow, to: l.firstRow + l.rows - 1 })) : [{ key: "", from: 0, to: rows - 1 }];
+  const out: LaneHint[] = [];
+  for (const g of groups) {
+    const from = Math.max(g.from, win.firstRow);
+    const to = Math.min(g.to, win.lastRow);
+    if (from > to) continue;
+    const best: Partial<Record<LaneHint["side"], { d: number; id: string }>> = {};
+    const seen = new Set<number>();
+    for (const it of items) {
+      if (it.row < from || it.row > to) continue;
+      const a = xOf(it.span.start);
+      const b = Math.max(a + PEEK_PX, xOf(it.span.end));
+      if (b >= win.left + PEEK_PX && a <= win.right - PEEK_PX) {
+        seen.add(it.row);
+        continue;
+      }
+      const side = a > win.right - PEEK_PX ? "right" : "left";
+      const d = side === "right" ? a - win.right : win.left - b;
+      const old = best[side];
+      if (!old || d < old.d) best[side] = { d, id: it.person.id };
+    }
+    if (seen.size > (to - from + 1) * SPARSE) continue;
+    const nearer = best.left && (!best.right || best.left.d < best.right.d) ? "left" : "right";
+    const side = seen.size > 0 ? prefer : nearer;
+    const hit = best[side];
+    if (hit) out.push({ lane: g.key, side, id: hit.id });
+  }
+  return out;
+}
+
+/**
+ * 跳到某个朝代时，纵向停在哪一行。眼前这几行里那一朝的人已经不少（不低于最密处的一半）就不动；
+ * 否则挪到最密的地方——明清的人多在下面的禅宗、净土，停在最上面的译经泳道只看到空白。
+ */
+export function rowForYears(items: PlacedPerson[], from: number, to: number, topRow: number, rowsInView: number): number {
+  const perRow = new Map<number, number>();
+  let last = 0;
+  for (const it of items) {
+    last = Math.max(last, it.row);
+    if (it.span.start < to && it.span.end > from) perRow.set(it.row, (perRow.get(it.row) ?? 0) + 1);
+  }
+  const n = Math.max(1, rowsInView);
+  const count = (r: number) => {
+    let c = 0;
+    for (let i = r; i < r + n; i++) c += perRow.get(i) ?? 0;
+    return c;
+  };
+  let best = topRow;
+  let bestCount = count(topRow);
+  const here = bestCount;
+  for (let r = 0; r <= Math.max(0, last - n + 1); r++) {
+    const c = count(r);
+    if (c > bestCount) {
+      best = r;
+      bestCount = c;
+    }
+  }
+  return here * 2 >= bestCount ? topRow : best;
+}

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { Helmet } from "react-helmet-async";
 import { useTranslation } from "react-i18next";
@@ -6,13 +6,17 @@ import { useQuery } from "@tanstack/react-query";
 import { AutoComplete, Button, Drawer, Empty, Segmented, Spin, Tooltip } from "antd";
 import { MinusOutlined, PauseOutlined, CaretRightOutlined, PlusOutlined, FullscreenOutlined, FullscreenExitOutlined } from "@ant-design/icons";
 import { localizeHan, scriptForLanguage } from "../utils/hanScript";
-import { BANDS, TIMELINE_END, TIMELINE_START, dynastyAt } from "../data/historyDynasties";
+import { BANDS, TIMELINE_END, TIMELINE_START, dynastyAt, type DynastyBand } from "../data/historyDynasties";
 import { innerQuotes,
   aliveAt,
   fixZhuAfterSimplify,
   foldNameVariants,
   formatYears,
+  laneHints,
   layoutLanes,
+  placeEvents,
+  rowForYears,
+  type LaneHint,
   personRole,
   personSpan,
   searchHistory,
@@ -36,7 +40,8 @@ import { innerQuotes,
 import TOURS_DATA from "../data/historyTours.json";
 import EVENTS_DATA from "../data/historyEvents.json";
 import { useEffectiveTheme } from "../hooks/useTheme";
-import { PHONE_VIEWPORT_QUERY, useNarrowViewport } from "../hooks/useNarrowViewport";
+import { PHONE_VIEWPORT_QUERY, isNarrowViewport, useNarrowViewport } from "../hooks/useNarrowViewport";
+import { useDragPan } from "../hooks/useDragPan";
 import { useWhenIdle } from "../hooks/useWhenIdle";
 import type { MapEdge, MapPoint } from "../components/history/HistoryMap";
 // 直接从图例文件导入：从 HistoryMap 导入会把整个地图库拉进首屏
@@ -95,12 +100,16 @@ const TOUR_GROUPS = [...new Set(TOUR_BUTTONS.map((x) => x.group))];
 
 const ZOOMS = [1, 1.5, 2.2, 3.2, 4.6, 6.5];
 const DEFAULT_ZOOM = 2;
+/** 手机屏窄：默认刻度下首屏只有公元 0–170 年、4 个人，缩到最小是 0–360 年、16 个人（2027-01-02 实测） */
+const PHONE_ZOOM = 0;
+/** ≤640px 的手机版面，与 history.css 同一断点 */
+const SHEET_QUERY = "(max-width: 640px)";
 const AXIS_H = 26;
 const BAND_H = 22;
-const RIVER_H = 44;
-/** 大事：最多三行；三行都排不下的只画菱形（名字在悬停提示里），点击照样能打开 */
+const RIVER_H = 36;
+/** 大事：最多四行（默认刻度下 43 件都有名字）；缩小后排不下的只画菱形（名字在悬停提示里），点击照样能打开 */
 const EVENT_ROW_H = 17;
-const EVENT_ROWS = 3;
+const EVENT_ROWS = 4;
 const EVENT_H = EVENT_ROW_H * EVENT_ROWS + 4;
 const ROW_H = 24;
 /** 第一次只画前这么多行（约 960px，盖住常见屏幕的首屏），其余等浏览器空闲再补。见 allRowsReady */
@@ -152,6 +161,9 @@ async function fetchTranslations(): Promise<TranslationData> {
 
 const RIVER_BIN = 10;
 
+/** 读者往右走到了哪里：可见区中线越过这些年份时各记一次（每次打开页面），用来判断「走不动」改好没有 */
+const REACH_YEARS = [600, 900, 1300, 1700];
+
 /** 从第 i 格往 dir 方向找下一个有经的格子，没有返回 -1 */
 function nearestBin(bins: unknown[][], i: number, dir: 1 | -1): number {
   for (let k = i + dir; k >= 0 && k < bins.length; k += dir) if (bins[k].length > 0) return k;
@@ -177,7 +189,7 @@ export default function HistoryPage() {
   // 深链到某人、导览时人物条本来就一次画全（见人物条那里），地图不必再等一轮
   const sideMapReady = useWhenIdle(allRowsReady || (!!data && (!!params.get("p") || !!params.get("tour"))));
 
-  const [zoom, setZoom] = useState(DEFAULT_ZOOM);
+  const [zoom, setZoom] = useState(() => (isNarrowViewport(SHEET_QUERY) ? PHONE_ZOOM : DEFAULT_ZOOM));
   // 自动播放中（见下方「自动播放」一节）
   const [playing, setPlaying] = useState(false);
   const [onlyTr, setOnlyTr] = useState(false);
@@ -197,7 +209,7 @@ export default function HistoryPage() {
   // 窄于 1200px：地图默认收起、人物卡盖在长卷上
   const narrow = useNarrowViewport("(max-width: 1199px)");
   // 手机：导览 / 大事 / 译经长河面板改成底部弹层（history.css），长卷留在弹层上方
-  const phone = useNarrowViewport("(max-width: 640px)");
+  const phone = useNarrowViewport(SHEET_QUERY);
   // 全屏地图（?view=map，借鉴「江山时序」）：地图铺满、底部朝代时间轴；年份、播放、选中的人、导览都与长卷共用
   const fullscreen = params.get("view") === "map";
   // 全屏长卷（?view=scroll，2027-01-02 读者：地图能全屏、长卷不行，要上下翻）：页面自己铺满视口，
@@ -346,6 +358,17 @@ export default function HistoryPage() {
     [px],
   );
 
+  // 缩放时眼前的年份不动：原先只改刻度、不改滚动位置，在唐代点「放大」会跳到南北朝
+  const lastPx = useRef(px);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const old = lastPx.current;
+    lastPx.current = px;
+    if (!el || old === px || el.scrollLeft <= 0) return;
+    const half = el.clientWidth / 2;
+    el.scrollLeft = Math.max(0, ((el.scrollLeft + half - PAD) / old) * px + PAD - half);
+  }, [px]);
+
   const openPerson = useCallback(
     (id: string, via: string) => {
       setParam("p", id);
@@ -405,6 +428,38 @@ export default function HistoryPage() {
     // 只在换站时滚；关掉人物卡不要把视野拽回来
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step?.id, placedById]);
+
+  /** 上一次点提示的方向。读者自己换了地方（点朝代、拖动、回到最左）就复位，否则点过一次「往左看」后，
+   *  眼前只剩一两人的泳道不再提示右边还有人 */
+  const hintSide = useRef<LaneHint["side"]>("right");
+  /** 点朝代名：那一朝的开头放到左边，纵向挪到那一朝人多的地方 */
+  const jumpToBand = (b: DynastyBand) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    setPlaying(false);
+    const inView = Math.max(1, Math.floor((el.clientHeight - TOP) / ROW_H));
+    const topRow = Math.round(el.scrollTop / ROW_H);
+    hintSide.current = "right";
+    const row = rowForYears(placed, b.from, b.to, topRow, inView);
+    el.scrollTo({
+      left: Math.max(0, xOf(b.from) - Math.min(90, el.clientWidth * 0.2)),
+      top: row === topRow ? el.scrollTop : row * ROW_H,
+    });
+    track("history_band", { d: b.name });
+  };
+  /** 点「往右看：某某」：只横着走，不换行 */
+  const jumpToHint = (h: LaneHint, byKeyboard: boolean) => {
+    const el = scrollRef.current;
+    const pl = placedById.get(h.id);
+    if (!el || !pl) return;
+    setPlaying(false);
+    hintSide.current = h.side;
+    const x = h.side === "right" ? xOf(pl.span.start) - el.clientWidth * 0.3 : xOf(pl.span.end) - el.clientWidth * 0.7;
+    el.scrollTo({ left: Math.max(0, x), top: el.scrollTop });
+    // 提示按钮随即消失：键盘操作的，焦点接到那个人的条子上，不然掉回页面开头
+    if (byKeyboard) el.querySelector<HTMLElement>(`[data-pid="${h.id}"]`)?.focus({ preventScroll: true });
+    track("history_lane_hint", { lane: h.lane || "all", side: h.side });
+  };
 
   const startTour = useCallback(
     (id: string | null) => {
@@ -592,6 +647,8 @@ export default function HistoryPage() {
     // 有人物或导览时由上面的 ensureVisible 负责定位，这里不能再把视野拽回 520 年
     if (selectedId || tour) return;
     if (cursor !== null) scrollToYear(cursor);
+    // 分享出去的大事链接只带 ?e=，没有年份
+    else if (selEvent) scrollToYear(selEvent.y);
     else if (rParam !== null && Number.isFinite(Number(rParam))) scrollToYear(Number(rParam) + 5);
     else scrollRef.current.scrollTo({ left: 0 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -622,10 +679,12 @@ export default function HistoryPage() {
 
   // 选了年份后，那年在世的人分散在各宗派泳道里，多半在长卷可见区外（11-27 用户：1947 年「在世 7 位」只看见法尊）。
   // 记下长卷的纵向可见区，算出上下各还有几位，在长卷边缘提示、点了滚过去。
+  // 没选年份时用不着，不记（否则每滚一帧整页重画一次）。
   const [view, setView] = useState({ top: 0, h: 0 });
+  const hasCursor = cursor !== null;
   useEffect(() => {
     const el = scrollRef.current;
-    if (!el) return;
+    if (!el || !hasCursor) return;
     let raf = 0;
     const read = () => {
       raf = 0;
@@ -646,7 +705,63 @@ export default function HistoryPage() {
       ro?.disconnect();
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [data]);
+  }, [data, hasCursor]);
+
+  // 按住鼠标拖动长卷
+  const panned = useRef(false);
+  const onPan = useCallback(() => {
+    // 播放年代会把画面拽回那一年：读者自己拖了就停下（同点朝代名）
+    setPlaying(false);
+    hintSide.current = "right";
+    if (panned.current) return;
+    panned.current = true;
+    track("history_pan");
+  }, []);
+  useDragPan(scrollRef, !!data, onPan);
+
+  // 眼前这几行没有人的泳道：标出往哪边、最近的是谁（只在结果变了才重画）；顺带记读者走到了哪一年
+  const [hints, setHints] = useState<LaneHint[]>([]);
+  const reached = useRef(new Set<number>());
+  const guided = !!(selectedId || tour || cursor !== null);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    let raf = 0;
+    const read = () => {
+      raf = 0;
+      if (!el.clientWidth) return;
+      const win = {
+        left: el.scrollLeft,
+        right: el.scrollLeft + el.clientWidth,
+        firstRow: Math.ceil((el.scrollTop - ROW_H / 2) / ROW_H),
+        lastRow: Math.floor((el.scrollTop + el.clientHeight - TOP - ROW_H / 2) / ROW_H),
+      };
+      if (el.scrollLeft <= 0) hintSide.current = "right";
+      const next = laneHints(placed, lanes, rows, win, (y) => PAD + (y - TIMELINE_START) * px, hintSide.current);
+      setHints((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
+      if (el.scrollLeft <= 0) return;
+      const mid = TIMELINE_START + (el.scrollLeft + el.clientWidth / 2 - PAD) / px;
+      for (const y of REACH_YEARS) {
+        if (mid < y || reached.current.has(y)) continue;
+        reached.current.add(y);
+        track("history_reach", { y: String(y), mode: guided ? "guided" : "free" });
+      }
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(read);
+    };
+    onScroll();
+    el.addEventListener("scroll", onScroll, { passive: true });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(onScroll);
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      ro?.disconnect();
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [placed, lanes, rows, px, guided]);
+  // 手机上选了年份：已有「上方 / 下方还有 N 位在世」指路，屏窄放不下两种提示
+  const hintByLane = new Map((phone && hasCursor ? [] : hints).map((h) => [h.lane, h]));
   const aliveRows = useMemo(
     () => alive.map((p) => placedById.get(p.id)?.row).filter((r): r is number => r !== undefined),
     [alive, placedById],
@@ -836,35 +951,7 @@ export default function HistoryPage() {
     return out;
   }, [px]);
 
-  // 大事名字在顶部一行排不下就落到第二行
-  const eventsPlaced = useMemo(() => {
-    type Placed = { ev: HistoryEvent; row: number; compact: boolean; x: number };
-    const ends = new Array(EVENT_ROWS).fill(-Infinity) as number[];
-    const last: Array<Placed | null> = new Array(EVENT_ROWS).fill(null);
-    const out: Placed[] = [];
-    const DIAMOND = 12;
-    for (const ev of EVENTS) {
-      const x = PAD + (ev.y - TIMELINE_START) * px - 5;
-      const w = ev.s.length * 12 + 20;
-      let row = ends.findIndex((end) => end + 4 <= x);
-      let compact = false;
-      if (row === -1) {
-        // 三行都满：找一行把上一个的名字收起（只留菱形）给新来的让位
-        row = last.findIndex((it) => !!it && !it.compact && it.x + DIAMOND + 4 <= x);
-        if (row !== -1) last[row]!.compact = true;
-      }
-      if (row === -1) {
-        // 还是让不开：新来的只画菱形，放在最早空出的一行
-        compact = true;
-        row = ends.indexOf(Math.min(...ends));
-      }
-      const item: Placed = { ev, row, compact, x };
-      ends[row] = compact ? Math.max(ends[row], x + DIAMOND) : x + w;
-      last[row] = item;
-      out.push(item);
-    }
-    return out;
-  }, [px]);
+  const eventsPlaced = useMemo(() => placeEvents(EVENTS, (y) => PAD + (y - TIMELINE_START) * px, EVENT_ROWS), [px]);
 
   const kindNote = (s: PersonSpan | null | undefined) =>
     s && s.kind !== "full" ? t(`history.kind_${s.kind}`) : null;
@@ -1024,12 +1111,8 @@ export default function HistoryPage() {
             </div>
           )}
           <div className="history-tour-step">
+            {/* 换站按钮跟在站数后面：原先在最右端，宽屏上离说明隔着一整屏，电脑上 28 人开导览只有 2 人点过（2027-01-02） */}
             <span className="history-tour-count">{t("history.tour_step", { k: stepIdx + 1, n: tour.steps.length })}</span>
-            <button type="button" className="history-tour-name" onClick={() => openPerson(step.id, "tour")}>
-              {L(byId.get(step.id)?.n ?? "")}
-            </button>
-            <span className="history-tour-years">{byId.get(step.id) ? formatYears(byId.get(step.id)!, t("history.approx")) : ""}</span>
-            <span className="history-tour-text">{L(step.t)}</span>
             <span className="history-tour-nav">
               <Button size="small" disabled={stepIdx === 0} onClick={() => goStep(stepIdx - 1)}>
                 {t("history.tour_prev")}
@@ -1038,6 +1121,11 @@ export default function HistoryPage() {
                 {t("history.tour_next")}
               </Button>
             </span>
+            <button type="button" className="history-tour-name" onClick={() => openPerson(step.id, "tour")}>
+              {L(byId.get(step.id)?.n ?? "")}
+            </button>
+            <span className="history-tour-years">{byId.get(step.id) ? formatYears(byId.get(step.id)!, t("history.approx")) : ""}</span>
+            <span className="history-tour-text">{L(step.t)}</span>
           </div>
         </div>
       ) : (
@@ -1136,7 +1224,8 @@ export default function HistoryPage() {
           <button
             type="button"
             className="history-alive-hint history-alive-hint--up"
-            style={{ top: TOP + 6 }}
+            // 表头下第一行留给吸顶的泳道名
+            style={{ top: TOP + 24 }}
             onClick={() => scrollToRow(Math.max(...aliveAbove))}
           >
             {t("history.alive_above", { n: aliveAbove.length })}
@@ -1160,24 +1249,31 @@ export default function HistoryPage() {
                 </span>
               ))}
               {BANDS.map((b) => (
-                <div
+                <button
                   key={`${b.name}-${b.from}`}
+                  type="button"
                   className={`history-band history-band--${b.row}`}
                   style={{ left: xOf(b.from), width: (b.to - b.from) * px, top: AXIS_H + b.row * BAND_H }}
-                  title={`${L(b.name)} ${b.from}–${b.to}`}
+                  title={t("history.band_jump", { d: L(b.name), a: b.from, b: b.to })}
+                  aria-label={t("history.band_jump", { d: L(b.name), a: b.from, b: b.to })}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    jumpToBand(b);
+                  }}
                 >
-                  {(b.to - b.from) * px > L(b.name).length * 12 + 6 ? L(b.name) : ""}
-                </div>
+                  {(b.to - b.from) * px > L(b.name).length * 12 + 6 ? <span>{L(b.name)}</span> : ""}
+                </button>
               ))}
               <div className="history-events" style={{ top: AXIS_H + BAND_H * 2 + 2, height: EVENT_H }}>
                 <span className="history-river-label">{t("history.events")}</span>
-                {eventsPlaced.map(({ ev, row, compact }) => (
+                {eventsPlaced.map(({ ev, row, label }) => (
                   <button
                     key={ev.id}
                     type="button"
                     aria-label={L(ev.s)}
-                    className={`history-evt${compact ? " history-evt--compact" : ""}${selEvent?.id === ev.id ? " is-on" : ""}`}
-                    style={{ left: xOf(ev.y) - 5, top: row * EVENT_ROW_H }}
+                    className={`history-evt${label === "right" ? "" : ` history-evt--${label}`}${selEvent?.id === ev.id ? " is-on" : ""}`}
+                    // 名字翻到左边的：右端（菱形）对准那一年
+                    style={label === "left" ? { right: width - xOf(ev.y) - 7, top: row * EVENT_ROW_H } : { left: xOf(ev.y) - 5, top: row * EVENT_ROW_H }}
                     title={`${ev.approx ? t("history.approx") : ""}${ev.y} · ${L(ev.s)}`}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -1185,7 +1281,7 @@ export default function HistoryPage() {
                     }}
                   >
                     <i aria-hidden />
-                    {!compact && L(ev.s)}
+                    {label !== "compact" && L(ev.s)}
                   </button>
                 ))}
               </div>
@@ -1214,17 +1310,7 @@ export default function HistoryPage() {
                 key={l.key}
                 className={`history-lane${i % 2 ? " history-lane--alt" : ""}`}
                 style={{ top: TOP + l.firstRow * ROW_H, height: l.rows * ROW_H, width }}
-              >
-                <span className="history-lane-label">
-                  {t(`history.school.${SCHOOL_KEY[l.key] ?? "other"}`)}
-                  <small>{l.count}</small>
-                  {cursor !== null &&
-                    (() => {
-                      const n = aliveRows.filter((r) => r >= l.firstRow && r < l.firstRow + l.rows).length;
-                      return n > 0 ? <small className="history-lane-alive">{t("history.lane_alive", { n })}</small> : null;
-                    })()}
-                </span>
-              </div>
+              />
             ))}
             {cursor !== null && <div className="history-cursor" style={{ left: xOf(cursor), height }} />}
             {tour && !selected && <TourPath steps={tour.steps} current={step?.id ?? ""} placedById={placedById} xOf={xOf} width={width} height={height} />}
@@ -1260,6 +1346,7 @@ export default function HistoryPage() {
                 <button
                   key={p.id}
                   type="button"
+                  data-pid={p.id}
                   className={cls}
                   style={{ left, top: TOP + row * ROW_H, width: w }}
                   title={`${L(p.n)} ${formatYears(p, t("history.approx")) || t("history.years_unknown")} · ${L(p.dy)}`}
@@ -1270,6 +1357,33 @@ export default function HistoryPage() {
                     {L(p.n)}
                   </span>
                 </button>
+              );
+            })}
+            {/* 泳道名单独一层，压在人物条上面：往下滚时停在表头下方（禅宗一道有四十多行，滚到中间原先看不出是哪一宗） */}
+            {(lanes.length ? lanes : [{ key: "", firstRow: 0, rows, count: 0 }]).map((l) => {
+              const hint = hintByLane.get(l.key);
+              const inLane = cursor === null ? 0 : aliveRows.filter((r) => r >= l.firstRow && r < l.firstRow + l.rows).length;
+              if (!l.key && !hint) return null;
+              return (
+                <div key={l.key} className="history-lane-over" style={{ top: TOP + l.firstRow * ROW_H, height: l.rows * ROW_H, width }}>
+                  <span className={l.key ? "history-lane-label" : "history-lane-label history-lane-label--bare"} style={{ top: TOP - 5 }}>
+                    {l.key && t(`history.school.${SCHOOL_KEY[l.key] ?? "other"}`)}
+                    {l.key && <small>{l.count}</small>}
+                    {l.key && inLane > 0 && <small className="history-lane-alive">{t("history.lane_alive", { n: inLane })}</small>}
+                    {hint && (
+                      <button
+                        type="button"
+                        className="history-lane-hint"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          jumpToHint(hint, e.detail === 0);
+                        }}
+                      >
+                        {t(`history.look_${hint.side}`, { n: L(byId.get(hint.id)?.n ?? "") })}
+                      </button>
+                    )}
+                  </span>
+                </div>
               );
             })}
           </div>
