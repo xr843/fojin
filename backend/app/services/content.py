@@ -119,6 +119,7 @@ async def get_juan_content(
         canon=canon,
         canon_label=canon_label_zh(canon),
         cbeta_release=bt.cbeta_release,
+        cbeta_punctuation=bt.cbeta_punctuation,
     )
 
 

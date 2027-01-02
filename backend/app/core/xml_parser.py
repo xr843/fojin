@@ -324,6 +324,21 @@ def parse_tei_xml(xml_path: str | Path) -> list[dict]:
     return _parse_body(body)
 
 
+_PUNCTUATION_CODES = {"新式標點": "new", "原書標點": "original", "基本句讀": "basic", "AI標點": "ai"}
+
+
+def punctuation_type(xml_files: list[Path]) -> str | None:
+    """Who punctuated a work, per its TEI header (<editorialDecl><punctuation>): new / original / basic / ai.
+    None when the header does not say, says something unknown, or the files of the work disagree."""
+    found = set()
+    for path in xml_files:
+        with open(path, encoding="utf-8") as f:
+            head = f.read().split("</teiHeader>", 1)[0]
+        m = re.search(r"<punctuation\b[^>]*>(.*?)</punctuation>", head, re.S)
+        found.add(_PUNCTUATION_CODES.get(re.sub(r"<[^>]+>|\s", "", m.group(1))) if m else None)
+    return found.pop() if len(found) == 1 else None
+
+
 def parse_prefaces(xml_path: str | Path) -> list[dict]:
     """The 序 / 敘 (<cb:div type="xu">) that ``parse_tei_xml`` keeps out of the scripture body.
 

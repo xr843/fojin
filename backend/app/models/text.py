@@ -25,6 +25,8 @@ class BuddhistText(Base):
     cbeta_url: Mapped[str | None] = mapped_column(String(500))
     # 正文取自 CBETA 哪一版，如 "2025.R3"；非 CBETA 来源或没有正文的经目为 NULL。
     cbeta_release: Mapped[str | None] = mapped_column(String(10))
+    # 标点是谁加的（CBETA 文件头所记）：new 新式 / original 原书 / basic 基本句读 / ai AI 所加；不明为 NULL。
+    cbeta_punctuation: Mapped[str | None] = mapped_column(String(10))
     has_content: Mapped[bool] = mapped_column(Boolean, server_default="false")
     content_char_count: Mapped[int] = mapped_column(Integer, server_default="0")
     source_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("data_sources.id", ondelete="SET NULL"), index=True)

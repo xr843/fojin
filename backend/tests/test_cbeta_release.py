@@ -48,7 +48,9 @@ async def test_import_work_stores_release(monkeypatch):
     monkeypatch.setattr(
         import_content, "parse_tei_xml", lambda _: [{"juan_num": 1, "content": "菩提", "char_count": 2}]
     )
-    monkeypatch.setattr(import_content, "async_bulk", AsyncMock())
+    monkeypatch.setattr(import_content, "punctuation_type", lambda _: "ai")
+    bulk = AsyncMock()
+    monkeypatch.setattr(import_content, "async_bulk", bulk)
     session = AsyncMock()
     bt = BuddhistText(id=1, cbeta_id="T2007", title_zh="壇經")
     assert await import_content.import_work(session, AsyncMock(), bt, "xml", release="2026.R3") == 1
@@ -57,7 +59,10 @@ async def test_import_work_stores_release(monkeypatch):
         for c in session.execute.await_args_list
         if getattr(c.args[0], "is_update", False)
     ]
-    assert [v["cbeta_release"] for v in values] == ["2026.R3"]
+    assert [(v["cbeta_release"], v["cbeta_punctuation"]) for v in values] == [("2026.R3", "ai")]
+    # 检索文档是部分更新：同一份文档里的 notes / prefaces 由别的脚本写入，整份覆盖会把它们冲掉
+    actions = [a async for a in bulk.await_args.args[1]]
+    assert [(a["_op_type"], a["doc_as_upsert"], a["doc"]["content"]) for a in actions] == [("update", True, "菩提")]
 
 
 async def test_juan_content_returns_release():
