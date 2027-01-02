@@ -2,7 +2,7 @@
 
 CBETA 一年发三版，多数改动是标点。正文一换，按字符位置或检索片段编号指着它的数据
 （检索片段、跨藏对读、读者批注、读诵时间点……）就都要跟着动。直接重导 + 重建向量会让片段重新编号，
-8 万多条对读随之错位；所以这里不重切片段，而是：
+8 万多条对读随之错位；所以这里一般不重切片段，而是：
 
   1. 把新旧正文去掉标点空白后逐字对齐，得到「旧位置 → 新位置」的对照；
   2. 检索片段原地换成新正文里同一段字，编号不变；只有用字真变了的片段才重算向量；
@@ -11,8 +11,12 @@ CBETA 一年发三版，多数改动是标点。正文一换，按字符位置�
      （它们本来就从 XML 来）。第 4 步中途断了，重跑会补做：正文已是这一版、但没记进断点文件的经，
      照样重写这些。
 
-只动库里已有正文的经，不建新经。以下情况整部跳过并报出来，由人看过再用 --allow 放行：卷数对不上；
-用字差异过大（手工修过的卷，如資持記卷十一，重导会冲掉）；缺字「□」变多；没有 XML。
+例外是大段补字的卷（以前整篇序或咒语没收进来）和新增的卷：原地撑大会得到一个几万字的片段，向量等于
+没有，所以整卷重切、重算向量；MITRA 对读的片段编号跟着换。这种卷若有跨藏对读指着，则不重切，报出来。
+
+只动库里已有正文的经，不建新经。以下情况整部跳过并报出来，由人看过再用 --allow 放行：新版多出卷；
+用字差异过大（手工修过的卷，如資持記卷十一，重导会冲掉）；缺字「□」变多。库里有而新版没有的卷、
+没有 XML 的经，--allow 也不放行。
 正文一字未变的经只更新版本号与标点类型。小处手工改过的字脚本看不出来——先 --dry-run，看它列出的
 「用字有变」各卷。
 
@@ -63,13 +67,15 @@ from app.core.xml_parser import (
     punctuation_type,
 )
 from app.models.text import BuddhistText
-from app.services.embedding import generate_embeddings_batch
+from app.services.embedding import chunk_text, generate_embeddings_batch
 from app.services.gaiji import build_normalizer
 
 # 一卷里增删改的字超过这个比例（且超过这个字数）就当「可能不是同一份底本」，整部跳过，人看过再放行
 MAX_CHANGED_RATIO = 0.05
 MAX_CHANGED_CHARS = 60
 EMBED_BATCH = 20
+MAX_CHUNK_CHARS = 1000  # 原地撑到这么长的片段就不合用了（正常 500 字），整卷重切
+MIN_CHUNK_CHARS = 10
 PROBE = 12  # 容错定位时，两头各取这么多字去找
 
 _OPENING = {"Ps", "Pi"}  # 「『《（ 之类：跟着后面的字走
@@ -215,27 +221,29 @@ class WorkPlan:
     status: str  # changed / same / skip
     reason: str = ""
     maps: dict[int, OffsetMap] = field(default_factory=dict)
+    new_juans: list[int] = field(default_factory=list)
 
 
 def plan_work(stored: dict[int, str], parsed: dict[int, str], allow: bool = False) -> WorkPlan:
-    """这部经该怎么处理。stored / parsed = {卷号: 正文}；allow = 人看过，用字差异大也放行。"""
+    """这部经该怎么处理。stored / parsed = {卷号: 正文}；allow = 人看过，差异大、多出卷、「□」变多也放行。"""
     if not parsed:
         return WorkPlan("skip", "没有 XML")
-    if set(stored) != set(parsed):
+    gone, added = set(stored) - set(parsed), sorted(set(parsed) - set(stored))
+    if gone or (added and not allow):
         return WorkPlan(
-            "skip", f"卷数对不上：库里独有 {sorted(set(stored) - set(parsed))}，新版独有 {sorted(set(parsed) - set(stored))}"
+            "skip", f"卷数对不上：库里独有 {sorted(gone)}，新版独有 {added}"
         )  # fmt: skip
     maps = {}
     for jn in sorted(stored):
         if stored[jn] == parsed[jn]:
             continue
-        if parsed[jn].count("□") > stored[jn].count("□"):  # --allow 也不放行
+        if not allow and parsed[jn].count("□") > stored[jn].count("□"):
             return WorkPlan("skip", f"卷 {jn} 的「□」比库里多（缺字表不全？）")
         m = OffsetMap(stored[jn], parsed[jn])
         if not allow and m.changed > MAX_CHANGED_CHARS and m.changed > MAX_CHANGED_RATIO * max(1, len(stored[jn])):
             return WorkPlan("skip", f"卷 {jn} 用字差异 {m.changed} 字，不像同一底本（手工修过？）")
         maps[jn] = m
-    return WorkPlan("changed" if maps else "same", maps=maps)
+    return WorkPlan("changed" if maps or added else "same", maps=maps, new_juans=added)
 
 
 @dataclass
@@ -244,6 +252,7 @@ class JuanChunks:
 
     old: dict[int, str]
     updates: list[tuple[int, str, bool]]
+    spans: dict[int, tuple[int, int]] = field(default_factory=dict)  # {片段编号: 在新正文里的位置}
 
 
 async def plan_chunks(session: AsyncSession, text_id: int, jn: int, m: OffsetMap, tally: Counter) -> JuanChunks:
@@ -254,15 +263,78 @@ async def plan_chunks(session: AsyncSession, text_id: int, jn: int, m: OffsetMap
         )
     ).all()
     flat = ("".join(c for c in m.old if is_text(c)), [i for i, c in enumerate(m.old) if is_text(c)])
-    updates = []
+    updates, spans, lost = [], {}, 0
     for cid, idx, chunk in rows:
         at = locate_chunk(m.old, chunk, idx * 450, flat)
-        new = "" if at is None else m.new[slice(*m.span(*at, whole=True))]
-        if len(new.strip()) < 10:
-            tally["片段没找到位置，保持原样"] += 1
-        elif new != chunk:
+        new = ""
+        if at is not None:
+            span = m.span(*at, whole=True)
+            new = m.new[slice(*span)]
+        if len(new.strip()) < MIN_CHUNK_CHARS:  # 找不到，或那一段新版已经没有了
+            lost += 1
+            continue
+        spans[idx] = span
+        if new != chunk:
             updates.append((cid, new, bare(new) != bare(chunk)))
-    return JuanChunks({r[1]: r[2] for r in rows}, updates)
+    out = JuanChunks({r[1]: r[2] for r in rows}, updates, spans)
+    if lost and not needs_rechunk(m, out):
+        tally["片段没找到位置，保持原样"] += lost
+    return out
+
+
+def needs_rechunk(m: OffsetMap, c: JuanChunks) -> bool:
+    """补进来的字太多，原地换文字会留下超长片段；或者有旧片段在新正文里没有了着落。"""
+    return m.changed > MAX_CHANGED_CHARS and (
+        len(c.spans) < len(c.old) or any(len(new) > MAX_CHUNK_CHARS for _, new, _ in c.updates)
+    )
+
+
+def cut(content: str) -> dict[int, str]:
+    """{片段编号: 文字}，与 repair_stale_embeddings.py 同一切法。"""
+    return {i: c for i, c in enumerate(chunk_text(content)) if len(c.strip()) >= MIN_CHUNK_CHARS}
+
+
+def new_chunk_index(zh: str, chunks: dict[int, str], hint: int) -> int | None:
+    """对读的汉文句子现在落在哪个片段：含有整句的片段里取离旧位置最近的；一个都没有就取旧位置所在的。"""
+    want = bare(zh)
+    near = min(chunks, key=lambda i: abs(i * 450 + 250 - hint), default=None)
+    holding = [i for i, c in chunks.items() if want and want in bare(c)]
+    return min(holding, key=lambda i: abs(i * 450 + 250 - hint)) if holding else near
+
+
+async def rechunk(session: AsyncSession, text_id: int, jn: int, chunks: dict[int, str], vectors: list,
+                  was: JuanChunks | None) -> None:  # fmt: skip
+    where = {"t": text_id, "j": jn}
+    await session.execute(sql("DELETE FROM text_embeddings WHERE text_id=:t AND juan_num=:j"), where)
+    if chunks:
+        await session.execute(
+            sql("""INSERT INTO text_embeddings (text_id, juan_num, chunk_index, chunk_text, embedding)
+                   VALUES (:t, :j, :i, :c, CAST(:e AS vector))"""),
+            [{**where, "i": i, "c": c, "e": "[" + ",".join(map(str, v)) + "]"}
+             for (i, c), v in zip(chunks.items(), vectors, strict=True)],  # fmt: skip
+        )
+    rows = (
+        await session.execute(
+            sql("""SELECT id, chunk_index, zh_text FROM mitra_alignments
+                   WHERE text_id=:t AND juan_num=:j AND chunk_index IS NOT NULL"""),
+            where,
+        )
+    ).all()
+    moved = []
+    for i, idx, zh in rows:
+        s, e = (was.spans if was else {}).get(idx, (idx * 450, idx * 450 + 500))
+        moved.append({"i": i, "c": new_chunk_index(zh, chunks, (s + e) // 2)})
+    if moved:
+        await session.execute(sql("UPDATE mitra_alignments SET chunk_index=:c WHERE id=:i"), moved)
+
+
+async def has_pairs(session: AsyncSession, text_id: int, jn: int) -> bool:
+    """有没有跨藏对读（或待审的候选）按片段编号指着这一卷。"""
+    q = " UNION ALL ".join(
+        f"SELECT 1 FROM {t} WHERE text_{s}_id=:t AND text_{s}_juan_num=:j"
+        for t in ("alignment_pairs", "alignment_candidates") for s in "ab"
+    )  # fmt: skip
+    return (await session.execute(sql(f"SELECT EXISTS ({q})"), {"t": text_id, "j": jn})).scalar()
 
 
 async def embed(texts: list[str]) -> list[list[float]]:
@@ -480,8 +552,10 @@ async def upgrade_work(factory, es, bt_id: int, args, normalizer, tally: Counter
             return plan.status
         tally["卷：只动标点空白"] += sum(m.same_text for m in plan.maps.values())
         tally["卷：用字有变"] += sum(not m.same_text for m in plan.maps.values())
+        tally["卷：新增"] += len(plan.new_juans)
         if args.dry_run:
             words = {jn: m.changed for jn, m in plan.maps.items() if not m.same_text}
+            words |= {jn: f"新增 {len(parsed[jn])}" for jn in plan.new_juans}
             if words:
                 print(f"  用字有变 {cbeta_id}：" + "，".join(f"卷{jn} {n} 字" for jn, n in words.items()), flush=True)
             return plan.status
@@ -499,8 +573,18 @@ async def upgrade_work(factory, es, bt_id: int, args, normalizer, tally: Counter
                 return plan.status
         else:
             chunks = {jn: await plan_chunks(session, bt_id, jn, m, tally) for jn, m in plan.maps.items()}
+            redo = {jn: cut(parsed[jn]) for jn in plan.new_juans}
+            for jn, m in plan.maps.items():
+                if not needs_rechunk(m, chunks[jn]):
+                    continue
+                if await has_pairs(session, bt_id, jn):
+                    tally["⚠️ 有跨藏对读，没重切片段"] += 1
+                    print(f"  没重切 {cbeta_id} 卷 {jn}：有跨藏对读指着旧片段", flush=True)
+                else:
+                    redo[jn] = cut(parsed[jn])
             await session.rollback()  # 等上游算向量时不占着事务
-            updates = [u for c in chunks.values() for u in c.updates]
+            fresh = {jn: await embed(list(c.values())) for jn, c in redo.items()}
+            updates = [u for jn, c in chunks.items() if jn not in redo for u in c.updates]
             todo = [(cid, new) for cid, new, changed in updates if changed]
             vectors = await embed([new for _, new in todo])
 
@@ -514,6 +598,8 @@ async def upgrade_work(factory, es, bt_id: int, args, normalizer, tally: Counter
                     sql("UPDATE text_embeddings SET embedding=CAST(:e AS vector) WHERE id=:i"),
                     [{"i": t[0], "e": "[" + ",".join(map(str, v)) + "]"} for t, v in zip(todo, vectors, strict=True)],
                 )
+            for jn, c in redo.items():
+                await rechunk(session, bt_id, jn, c, fresh[jn], chunks.get(jn))
             for jn, m in plan.maps.items():
                 await move_pairs(session, bt_id, jn, m, chunks[jn].old, tally)
                 await move_annotations_and_audio(session, bt_id, jn, m, tally)
@@ -523,6 +609,7 @@ async def upgrade_work(factory, es, bt_id: int, args, normalizer, tally: Counter
             await session.commit()
             tally["片段换文字"] += len(updates)
             tally["片段重算向量"] += len(todo)
+            tally["卷：重切片段"] += len(redo)
     await rewrite_derived(factory, es, bt_id, args.xml_dir, tally)
     return plan.status
 
